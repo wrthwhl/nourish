@@ -21,11 +21,19 @@ export async function whoIs(req: Request, env: AuthSettings): Promise<Who | null
 }
 
 async function keyHolder(req: Request, env: AuthSettings): Promise<Who | null> {
-  const key = req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
-  if (!key) return null;
+  const sent = req.headers.get('authorization') ?? '';
+  const key = sent.match(/^Bearer (\S+)$/i)?.[1];
+  if (!key) {
+    // Only the form, never the value.
+    if (sent) console.warn('Key refused, unexpected form:', sent.split(/\s/).map((p) => (/^(bearer|basic)$/i.test(p) ? p : `${p.length} characters`)).join(' + '));
+    return null;
+  }
   const print = await fingerprint(key);
   if (env.MAC_KEY_SHA256 && print === env.MAC_KEY_SHA256) return 'mac';
-  if (!env.CLAUDE_KEY_SHA256 || print !== env.CLAUDE_KEY_SHA256) return null;
+  if (!env.CLAUDE_KEY_SHA256 || print !== env.CLAUDE_KEY_SHA256) {
+    console.warn(`Key refused: ${key.length} characters, fingerprint ${print.slice(0, 8)}, Claude's is ${env.CLAUDE_KEY_SHA256?.slice(0, 8) ?? 'not set'}`);
+    return null;
+  }
   const from = req.headers.get('cf-connecting-ip') ?? '';
   if (list(env.CLAUDE_FROM).some((range) => inRange(from, range))) return 'claude';
   console.warn('Right key for Claude, but from an address that is not Anthropic\'s:', from);

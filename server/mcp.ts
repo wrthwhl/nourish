@@ -11,7 +11,8 @@ const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recip
 - Macros are calculated. Do not write them into notes. Mention anything listed under gaps.
 - Put {key} in step text instead of typed amounts, so amounts scale.
 - Link shared batch food (cooked lentils, seared chicken) as a component instead of repeating its steps.
-- Acid (yuzu, lime) goes in per serving, never into a batch. Greens, spinach, avocado and quark dollops go in at reheat or serving. Sear mushrooms dry, first.`;
+- Acid (yuzu, lime) goes in per serving, never into a batch. Greens, spinach, avocado and quark dollops go in at reheat or serving. Sear mushrooms dry, first.
+- Known limit: Nourish runs on Cloudflare's free plan, meant for 10 ms of computing time per request. Some connector calls have taken up to 14 ms without being refused. If a call fails with a server error (such as 503 or Cloudflare error 1102), this may be why. For a read, try once more. For a save, read the record first to see whether it was saved. If it keeps failing, tell Marco and mention this limit instead of retrying.`;
 
 const baseVersion = z.number().int().nullable().default(null).describe('version you read; leave out only for a new record');
 const read = { readOnlyHint: true, openWorldHint: false };

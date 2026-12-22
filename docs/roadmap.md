@@ -7,7 +7,7 @@ Last updated: Dec 22 2026. Marco decides when each stage starts.
 | Stage | What you get | Status |
 |---|---|---|
 | 1 | Recipes, components, Claude connector | Built, a few items open |
-| 1b | Login and access away from home, on Cloudflare | In progress |
+| 1b | Login and access away from home, on Cloudflare | Works, cleanup open |
 | 2 | Weekly plan | Later |
 | 3 | Simple stock list, shopping list sent to Migros | Later |
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
@@ -40,13 +40,12 @@ Done
 - [x] Published, still empty. Checked from outside: strangers are refused
 - [x] Data moved: 79 ingredients and 5 recipes, every record compared
 - [x] Claude Code on the Mac connects to the new address with the Mac's key
+- [x] Marco logged in on the Mac and the phone, installed the app and started a timer
+- [x] Claude chat connected, on the web and the phone. Claude's key works only from Anthropic's addresses
+- [x] Claude knows about the free plan's computing limit (10 ms): some connector calls took up to 14 ms, none was refused
+- [x] NAS version stopped and taken out of the NAS setup. Its data is the same as what was moved
 
 Open
-- [x] Marco logged in to the live app and sees the recipes
-- [ ] Stop the NAS version. Its data stays until Marco says it can go
-- [ ] Connect Claude chat, then try it on the web and the phone. Claude's key works only from Anthropic's addresses
-- [ ] Phone: install the app, log in inside it, cook with a timer
-- [ ] Remove the test app and the NAS setup (container, its line in the NAS compose file, compose.yaml, Dockerfile), after Marco's OK
 
 ## 2. Weekly plan
 - [ ] First: bring in Marco's daily targets, which are only in Claude's memory
