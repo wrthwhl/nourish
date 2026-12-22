@@ -2,14 +2,14 @@
 
 What is done, what is open and what comes next. This is the only place that tracks progress. What the app should do, including the user stories, is in [spec.md](spec.md).
 
-Last updated: Dec 22 2026. Marco decides when each stage starts.
+Last updated: Dec 23 2026. Marco decides when each stage starts.
 
 | Stage | What you get | Status |
 |---|---|---|
 | 1 | Recipes, components, Claude connector | Built, a few items open |
 | 1b | Login and access away from home, on Cloudflare | Done |
 | 2 | Weekly plan | Done |
-| 3 | Simple stock list, shopping list sent to Migros | Later |
+| 3 | Simple stock list, shopping list sent to Migros | Started, Migros login comes first |
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log and summaries, then offline use | Later |
@@ -62,10 +62,14 @@ Done
 - [x] Dec 23–27 moved from the Claude doc. Totals match the doc
 
 ## 3. Stock and shopping list
-- [ ] First: test the Migros connector with one product. Reading the shopping lists failed on Dec 22, and sending is untested
-- [ ] Simple stock list with amount, use-by date and place (fridge, freezer, cupboard), such as the raw chicken packs kept in the freezer for emergencies
-- [ ] Move the kitchen inventory over from Thymer, so there is only one list
-- [ ] Shopping list: the plan minus what is in stock, sent to Migros
+- [ ] First: test the Migros connector with one product. The login failed on Dec 22 and 23, most likely because its email and password fields are empty. Marco fills them in
+- [ ] Stock with amount, use-by date and place. Emergency packs in the freezer are never used up by the plan
+- [ ] Meals get Eaten and Skipped. Only confirmed meals come off the stock, open ones are pointed out
+- [ ] Shopping list: what the plan needs minus the stock, staples running low, and extras. Food that cannot be counted is named
+- [ ] Claude reads and changes the stock, suggests extras and sends the list to Migros
+- [ ] Backup and restore include the stock
+- [ ] Published
+- [ ] Move the kitchen inventory over from Thymer after Marco has checked it, so there is only one list
 
 ## 4. Prep, boxes and Fridge screen
 - [ ] Start a prep session at any time: one ordered task list across recipes, with combined amounts, timers and ticks

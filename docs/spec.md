@@ -26,6 +26,9 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
 - Stock: other perishables and opened items, with amounts.
   - **Decided:** use-by dates belong to stock and boxes. An ingredient only holds the general rule ("use within 2 days of opening").
   - **Decided:** stock also has a place. Marco keeps one or two packs of raw chicken in the freezer for emergencies, and does not plan to freeze cooked lentils or chicken.
+  - **Decided:** a meal only comes off the stock when Marco confirms it as eaten. Nothing is assumed at the end of a day. The app points out meals that are still open.
+  - **Decided:** a count by Marco replaces the calculated number.
+  - **Decided:** oil and spices are only "have it", "running low" or "empty". Oats, lentils and similar have rough amounts.
 - Log: what was eaten (from boxes or fresh), with grams.
 
 ## Screens
@@ -38,7 +41,7 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
 
 ## Integrations
 - **Claude (Decided, essential):** a connector (MCP) on the app's own API. An "Ask Claude" box inside the app would need a separate API key and may come later.
-- **Migros:** Marco mostly shops with the Migros app. The app calculates the shopping list and Claude sends it through the Migros connector. Test with one product before building it.
+- **Migros:** Marco mostly shops with the Migros app. The app calculates the shopping list and Claude sends it through the Migros connector. Test with one product before building it. **Decided:** Marco ticks things off in the Migros app. The list covers what is planned. Claude adds foresight (days after the plan, closures, promotions) as suggestions.
 - Macro summaries must be publishable as text, e.g. into Thymer (daily or weekly). The app stays the source. Keep a "last published" marker and retry later (Thymer is reachable only while Marco's Mac is on).
   - **Decided:** no systematic migration. An old recipe moves when Marco wants to cook it again.
 - **Decided:** ingredient values live only in this app. Until now they were in Claude's memory (food-values file). Once moved, that file becomes a pointer.
