@@ -1,0 +1,31 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "test-data",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "[ -f data/test.db ] || node scripts/seed-test.ts data/test.db; DB_FILE=data/test.db BACKUP_DIR=data/test-backups PORT=3041 exec node server/index.ts"
+      ],
+      "port": 3041
+    },
+    {
+      "name": "drafts",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "DB_FILE=data/drafts.db BACKUP_DIR=data/drafts-backups PORT=3042 exec node server/index.ts"
+      ],
+      "port": 3042
+    },
+    {
+      "name": "nourish",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "start"
+      ],
+      "port": 3040
+    }
+  ]
+}

@@ -1,0 +1,258 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { RecipeView } from '../../server/db.ts';
+import { formatAmount, scale, splitText, unscale } from '../../shared/amounts.ts';
+import type { Component, Item, Phase } from '../../shared/schema.ts';
+import { Cook } from './cook.tsx';
+import { ApiError, load, parseNumber, save, useData, useLocal } from './data.ts';
+import { MacroCard } from './macros.tsx';
+import { Link, go, goUp } from './nav.tsx';
+import { clock } from './timers.tsx';
+
+export const PHASE: Record<Phase, string> = { batch: 'Batch', store: 'Store', reheat: 'Reheat', cook_now: 'Cook now', finish: 'Finish' };
+const STATE = { dry: 'dry', raw: 'raw', cooked: 'cooked', as_sold: '' };
+
+/** Where you are in this recipe. Kept on this phone only. used: item key -> steps where it was used (-1: ticked by hand). */
+export type Progress = { servings: number; step: number; finishOnly: boolean; used: Record<string, number[]> };
+
+export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
+  const { data: recipe, error } = useData<RecipeView>(`recipes/${id}`);
+  const [progress, setProgress] = useLocal<Progress>(`recipe.${id}`, { servings: 0, step: 0, finishOnly: false, used: {} });
+  const [tab, setTab] = useState<'items' | 'steps'>('items');
+  if (!recipe) return <><BackButton /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
+
+  const servings = progress.servings || recipe.base_servings;
+  const update = (p: Partial<Progress>) => setProgress({ ...progress, ...p });
+  if (cooking) return <Cook recipe={recipe} servings={servings} progress={progress} update={update} />;
+
+  return (
+    <>
+      <BackButton />
+      <h1 class="glide" style={{ viewTransitionName: `title-${id}` }}>{recipe.title}</h1>
+      {error && <p class="message bad">{error}. You see the last loaded version.</p>}
+      <Scaling recipe={recipe} servings={servings} onChange={(s) => update({ servings: s })} />
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'items'} onClick={() => setTab('items')}>Ingredients</button>
+        <button role="tab" aria-selected={tab === 'steps'} onClick={() => setTab('steps')}>Steps</button>
+        <button class="cook" disabled={!recipe.steps.length} onClick={() => go(`/r/${id}/cook`)}>Cook ▸</button>
+      </div>
+      {tab === 'items' ? (
+        <>
+          <Items recipe={recipe} servings={servings} progress={progress} update={update} />
+          {recipe.component && <Storage component={recipe.component} />}
+          <RecipeMacros recipe={recipe} servings={servings} />
+          <EditableText label="Concept" recipe={recipe} value={recipe.concept} change={(concept) => ({ concept })} />
+          <EditableText label="Notes" recipe={recipe} value={recipe.notes} change={(notes) => ({ notes })} />
+          {recipe.used_in.length > 0 && (
+            <section class="card"><h2>Used in</h2>{recipe.used_in.map((u) => <p key={u.id}><Link to={`/r/${u.id}`}>{u.title}</Link></p>)}</section>
+          )}
+        </>
+      ) : (
+        <ol class="steps">
+          {recipe.steps.map((s, i) => (
+            <li key={i} class="card">
+              <p class="step-head"><span class={`phase ${s.phase}`}>{PHASE[s.phase]}</span> <b>{i + 1}. {s.title}</b>{s.timer_s && <span class="quiet"> · {clock(s.timer_s)}</span>}</p>
+              <EditableText recipe={recipe} value={s.text} required
+                show={<StepText text={s.text} recipe={recipe} servings={servings} />}
+                change={(text) => ({ steps: recipe.steps.map((x, j) => (j === i ? { ...x, text } : x)) })} />
+            </li>
+          ))}
+        </ol>
+      )}
+    </>
+  );
+}
+
+function RecipeMacros({ recipe, servings }: { recipe: RecipeView; servings: number }) {
+  const per = recipe.macros_per_serving;
+  const main = recipe.component && recipe.items.find((i) => i.key === recipe.component!.main_item);
+  if (main) return <MacroCard perServing={per} title={`Per 100 g ${recipe.component!.basis}`} factor={(recipe.base_servings * 100) / main.amount} />;
+  return <MacroCard perServing={per} title="Per serving" note={servings === 1 ? undefined : `${+servings.toFixed(2)} servings: ${Math.round(per.totals.kcal * servings)} kcal`} />;
+}
+
+const BackButton = () => <button class="back" onClick={() => goUp('/')}>‹ Back</button>;
+
+/** Servings for a dish; the weight you have for a component ("I have a 300 g pack"). */
+function Scaling({ recipe, servings, onChange }: { recipe: RecipeView; servings: number; onChange: (s: number) => void }) {
+  const main = recipe.component && recipe.items.find((i) => i.key === recipe.component!.main_item);
+  const reset = servings !== recipe.base_servings && <button class="link" onClick={() => onChange(0)}>Reset</button>;
+  if (recipe.component && main) {
+    return (
+      <div class="scaling">
+        <label>Making <NumberInput value={+scale(main.amount, recipe.base_servings, servings).toFixed(1)}
+          onSave={(g) => g && onChange((g * recipe.base_servings) / main.amount)} /> g {recipe.component.basis}</label>
+        {reset}
+      </div>
+    );
+  }
+  return (
+    <div class="scaling">
+      <button aria-label="Fewer servings" disabled={servings <= 1} onClick={() => onChange(Math.max(1, Math.ceil(servings) - 1))}>−</button>
+      <output>{+servings.toFixed(2)} {servings === 1 ? 'serving' : 'servings'}</output>
+      <button aria-label="More servings" onClick={() => onChange(Math.floor(servings) + 1)}>+</button>
+      {reset}
+    </div>
+  );
+}
+
+function NumberInput({ value, onSave }: { value: number; onSave: (n: number) => void }) {
+  const [draft, setDraft] = useState<string>();
+  const done = () => {
+    const n = parseNumber(draft ?? '');
+    if (n) onSave(n);
+    setDraft(undefined);
+  };
+  return <input class="number" inputMode="decimal" value={draft ?? String(value)} onFocus={(e) => e.currentTarget.select()}
+    onInput={(e) => setDraft(e.currentTarget.value)} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />;
+}
+
+/** Steps that mention an item. */
+export const stepsUsing = (recipe: RecipeView, key: string) =>
+  recipe.steps.flatMap((s, i) => (splitText(s.text).some((p) => typeof p !== 'string' && p.key === key) ? [i] : []));
+
+/** A component is often counted in dry or raw weight while you hold it cooked, so its amount always says which. */
+export const itemAmount = (recipe: RecipeView, item: Item, servings: number) =>
+  formatAmount(scale(item.amount, recipe.base_servings, servings), item.unit) + (item.component_id && STATE[item.state] ? ` (${STATE[item.state]})` : '');
+
+function Items({ recipe, servings, progress, update }: { recipe: RecipeView; servings: number; progress: Progress; update: (p: Partial<Progress>) => void }) {
+  const groups = [...new Set(recipe.items.map((i) => i.group))];
+  return (
+    <>
+      {groups.map((g) => (
+        <section class="card items" key={g}>
+          {g && <h2>{g}</h2>}
+          {recipe.items.filter((i) => i.group === g).map((item) => {
+            const steps = stepsUsing(recipe, item.key);
+            const used = progress.used[item.key] ?? [];
+            const state = !used.length ? 'false' : used.includes(-1) || steps.every((s) => used.includes(s)) ? 'true' : 'mixed';
+            const toggle = () => {
+              const { [item.key]: _, ...rest } = progress.used;
+              update({ used: state === 'true' ? rest : { ...rest, [item.key]: [-1] } });
+            };
+            const name = recipe.names[item.key];
+            return (
+              <div class={`item ${state}`} key={item.key}>
+                <button class="tick" role="checkbox" aria-checked={state} aria-label={`${name} used`} onClick={toggle}>{{ true: '✓', mixed: '½', false: '' }[state]}</button>
+                <div class="name">
+                  {item.component_id ? <Link to={`/r/${item.component_id}`}>{name}</Link> : name}
+                  {!item.component_id && STATE[item.state] && <small> {STATE[item.state]}</small>}
+                  {item.note && <small class="note">{item.note}</small>}
+                </div>
+                <Amount recipe={recipe} item={item} servings={servings} />
+              </div>
+            );
+          })}
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** Saves a change. If the recipe changed elsewhere, shows the new version and keeps what was typed. */
+function useSave(recipe: RecipeView) {
+  const [message, setMessage] = useState('');
+  const [base, setBase] = useState(recipe.version);
+  return {
+    message,
+    begin: () => {
+      setBase(recipe.version);
+      setMessage('');
+    },
+    run: async (change: object) => {
+      try {
+        await save(`recipes/${recipe.id}`, change, base);
+        return true;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          const now = await load<RecipeView>(`recipes/${recipe.id}`).catch(() => null);
+          if (now) setBase(now.version);
+          setMessage('This recipe was changed elsewhere meanwhile. Check it, then save again.');
+        } else setMessage((e as Error).message);
+        return false;
+      }
+    },
+  };
+}
+
+function Amount({ recipe, item, servings }: { recipe: RecipeView; item: Item; servings: number }) {
+  const [draft, setDraft] = useState<string>();
+  const saving = useSave(recipe);
+  const input = useRef<HTMLInputElement>(null);
+  const editing = draft !== undefined;
+  useEffect(() => input.current?.select(), [editing]);
+  const shown = +scale(item.amount, recipe.base_servings, servings).toFixed(2);
+  if (draft === undefined) {
+    return <button class="amount" aria-label={`Change amount of ${recipe.names[item.key]}`} onClick={() => {
+      saving.begin();
+      setDraft(String(shown));
+    }}>{itemAmount(recipe, item, servings)}</button>;
+  }
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    const n = parseNumber(draft);
+    if (n === null || n === undefined) return;
+    if (n === shown) return setDraft(undefined);
+    const amount = unscale(n, recipe.base_servings, servings);
+    if (await saving.run({ items: recipe.items.map((i) => (i.key === item.key ? { ...i, amount } : i)) })) setDraft(undefined);
+  };
+  return (
+    <form class="amount-form" onSubmit={submit}>
+      <input class="number" inputMode="decimal" ref={input} aria-label={`Amount in ${item.unit}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {item.unit}
+      <button class="primary">Save</button>
+      <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
+      {saving.message && <p class="bad">{saving.message}</p>}
+    </form>
+  );
+}
+
+function EditableText({ recipe, label, value, show, required, change }: {
+  recipe: RecipeView; label?: string; value: string; show?: preact.ComponentChildren; required?: boolean; change: (text: string) => object;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const saving = useSave(recipe);
+  const edit = () => {
+    saving.begin();
+    setDraft(value);
+  };
+  const body = draft === undefined ? (
+    <div class="editable">
+      <div class="text">{show ?? (value || <span class="quiet">Nothing yet</span>)}</div>
+      <button class="link" aria-label={`Edit ${label ?? 'step'}`} onClick={edit}>Edit</button>
+    </div>
+  ) : (
+    <form onSubmit={async (e) => {
+      e.preventDefault();
+      if (required && !draft.trim()) return;
+      if (draft === value || (await saving.run(change(draft)))) setDraft(undefined);
+    }}>
+      <textarea aria-label={label ?? 'Step text'} rows={Math.max(4, Math.ceil(draft.length / 38))} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} />
+      {!label && <p class="quiet">{recipe.items.map((i) => `{${i.key}} ${recipe.names[i.key]}`).join(' · ')}</p>}
+      {saving.message && <p class="bad">{saving.message}</p>}
+      <button class="primary">Save</button> <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
+    </form>
+  );
+  return label ? <section class="card"><h2>{label}</h2>{body}</section> : body;
+}
+
+export function StepText({ text, recipe, servings }: { text: string; recipe: RecipeView; servings: number }) {
+  return (
+    <>
+      {splitText(text).map((p) => {
+        if (typeof p === 'string') return p;
+        const item = recipe.items.find((i) => i.key === p.key);
+        if (!item) return `{${p.key}}`;
+        return <><b>{itemAmount(recipe, item, servings)}</b>{!p.amountOnly && ` ${recipe.names[p.key]}`}</>;
+      })}
+    </>
+  );
+}
+
+export function Storage({ component, title = 'Storage' }: { component: Component; title?: string }) {
+  return (
+    <section class="card storage">
+      <h2>{title}</h2>
+      <p>{component.fridge_days ? <>Fridge <b>{component.fridge_days} days</b></> : 'Fridge days unknown'} · Freezer <b>{component.freezer ? 'yes' : 'no'}</b></p>
+      {component.thaw && <p><span class="quiet">Thaw:</span> {component.thaw}</p>}
+      {component.reheat && <p><span class="quiet">Reheat:</span> {component.reheat}</p>}
+    </section>
+  );
+}

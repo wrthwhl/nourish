@@ -1,0 +1,65 @@
+// Scaling and showing amounts. Formatting rules come from the "Kitchen recipes" page.
+import type { Unit } from './schema.ts';
+
+export const TSP_ML = 5;
+
+export const scale = (amount: number, base: number, servings: number) => (amount * servings) / base;
+/** The amount to store when someone types an amount while looking at `servings`. */
+export const unscale = (shown: number, base: number, servings: number) => +((shown * base) / servings).toFixed(4);
+
+const trim = (x: number, digits = 1) => String(+x.toFixed(digits));
+
+function fraction(x: number, step: number): string {
+  const r = Math.round(x / step) * step;
+  const whole = Math.floor(r + 1e-9);
+  const quarters = Math.round((r - whole) * 4);
+  return (whole > 0 || quarters === 0 ? String(whole) : '') + ['', '¼', '½', '¾'][quarters];
+}
+
+const weight = (q: number, small: string, big: string) =>
+  q >= 1000 ? `${trim(q / 1000, 3)} ${big}` : `${q < 10 ? trim(q) : Math.round(q)} ${small}`;
+
+export function formatAmount(q: number, unit: Unit): string {
+  switch (unit) {
+    case 'g':
+      return weight(q, 'g', 'kg');
+    case 'ml':
+      return weight(q, 'ml', 'l');
+    case 'pc':
+      return q > 0 && q < 0.25 ? `${trim(q, 2)} pc` : `${fraction(q, 0.25)} pc`;
+    case 'pinch':
+      return q <= 1 ? 'a pinch' : `${Math.round(q)} pinches`;
+    case 'tsp':
+    case 'tbsp': {
+      let tsp = unit === 'tbsp' ? q * 3 : q;
+      if (tsp > 0 && tsp < 0.2) return 'a pinch';
+      const tbsp = tsp / 3;
+      const neat = Math.abs(tbsp * 4 - Math.round(tbsp * 4)) < 0.05;
+      return tsp >= 3 && (unit === 'tbsp' || neat) ? `${fraction(tbsp, 0.25)} tbsp` : `${fraction(tsp, 0.25)} tsp`;
+    }
+  }
+}
+
+/** Grams for an amount, or null when the ingredient's weight per piece or teaspoon is unknown. */
+export function toGrams(q: number, unit: Unit, per: { g_per_pc: number | null; g_per_tsp: number | null }): number | null {
+  if (unit === 'g') return q;
+  if (unit === 'pc') return per.g_per_pc === null ? null : q * per.g_per_pc;
+  if (per.g_per_tsp === null) return null;
+  const tsp = { tsp: q, tbsp: q * 3, ml: q / TSP_ML, pinch: q / 16 }[unit];
+  return tsp * per.g_per_tsp;
+}
+
+export type TextPart = string | { key: string; amountOnly: boolean };
+
+/** Splits step text into plain text and {item} references. */
+export function splitText(text: string): TextPart[] {
+  const parts: TextPart[] = [];
+  let at = 0;
+  for (const m of text.matchAll(/\{(\w+)(#?)\}/g)) {
+    if (m.index > at) parts.push(text.slice(at, m.index));
+    parts.push({ key: m[1]!, amountOnly: m[2] === '#' });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) parts.push(text.slice(at));
+  return parts;
+}

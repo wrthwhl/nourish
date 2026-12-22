@@ -1,0 +1,117 @@
+// The shape of every record. The API, the Claude connector and the phone all use these.
+import * as z from 'zod';
+
+export const UNITS = ['g', 'ml', 'tsp', 'tbsp', 'pc', 'pinch'] as const;
+export const STATES = ['dry', 'raw', 'cooked', 'as_sold'] as const;
+export const PHASES = ['batch', 'store', 'reheat', 'cook_now', 'finish'] as const;
+export const NUTRIENTS = ['kcal', 'protein_g', 'fat_g', 'carbs_g', 'fibre_g', 'sodium_mg'] as const;
+
+export type Unit = (typeof UNITS)[number];
+export type State = (typeof STATES)[number];
+export type Phase = (typeof PHASES)[number];
+export type Nutrient = (typeof NUTRIENTS)[number];
+
+const id = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'use lowercase words joined by hyphens, e.g. "beluga-lentils"');
+const value = z.number().nonnegative().nullable();
+const text = z.string().default('');
+
+// Fields left out of a save keep their stored value. For a new record they get the defaults below.
+export const ingredientSchema = z.object({
+  id,
+  name: z.string().min(1),
+  kcal: value.describe('per 100 g; null means unknown, never guess'),
+  protein_g: value,
+  fat_g: value,
+  carbs_g: value,
+  fibre_g: value,
+  sodium_mg: value.describe('per 100 g. From a label: salt in g x 400'),
+  values_state: z.enum(['dry', 'raw', 'as_sold']).describe('what the values per 100 g refer to'),
+  source: z.string().describe('where the values come from, e.g. "Migros Bio Belugalinsen label"'),
+  verified_on: z.iso.date().nullable().describe('date the values were checked against the source'),
+  loss_notes: z.string().describe('what happens to the weight in cooking'),
+  g_per_pc: z.number().positive().nullable(),
+  g_per_tsp: z.number().positive().nullable(),
+  opened_days: z.number().int().positive().nullable().describe('days it keeps once opened'),
+  migros_id: z.string().nullable().describe('Migros product uid'),
+  pack_g: z.number().positive().nullable(),
+});
+export const ingredientChange = ingredientSchema.partial().required({ id: true });
+export const INGREDIENT_DEFAULTS = {
+  kcal: null, protein_g: null, fat_g: null, carbs_g: null, fibre_g: null, sodium_mg: null,
+  values_state: 'as_sold', source: '', verified_on: null, loss_notes: '',
+  g_per_pc: null, g_per_tsp: null, opened_days: null, migros_id: null, pack_g: null,
+};
+
+export const itemSchema = z.object({
+  key: z.string().regex(/^\w+$/).describe('short name used as {key} in step text; {key#} shows only the amount'),
+  group: text.describe('heading, e.g. "Pan" or "Finish"'),
+  ingredient_id: z.string().nullable().default(null),
+  component_id: z.string().nullable().default(null).describe('id of a recipe that is a component'),
+  amount: z.number().nonnegative().describe('for base_servings'),
+  unit: z.enum(UNITS),
+  state: z.enum(STATES).default('as_sold').describe('state in which the amount is weighed'),
+  note: text,
+});
+
+export const stepSchema = z.object({
+  title: text,
+  text: z.string().min(1).describe('use {key} for amounts so they scale'),
+  phase: z.enum(PHASES),
+  timer_s: z.number().int().positive().nullable().default(null),
+  components: z.array(z.string()).default([]),
+});
+
+export const componentSchema = z.object({
+  basis: z.enum(['dry', 'raw']),
+  main_item: z.string().describe('key of the item whose weight the component is measured by'),
+  fridge_days: z.number().int().positive().nullable().default(null),
+  freezer: z.boolean().default(false),
+  thaw: text,
+  reheat: text,
+});
+
+const recipeFields = z.object({
+  id,
+  title: z.string().min(1),
+  concept: z.string().describe('the idea and preferences behind the dish'),
+  notes: z.string(),
+  base_servings: z.number().positive().describe('the servings all amounts are written for'),
+  component: componentSchema.nullable().describe('set when this recipe makes storable food'),
+  items: z.array(itemSchema).describe('replaces the whole list'),
+  steps: z.array(stepSchema).describe('replaces the whole list'),
+});
+export const recipeChange = recipeFields.partial().required({ id: true });
+export const RECIPE_DEFAULTS = { concept: '', notes: '', base_servings: 1, component: null, items: [], steps: [] };
+
+export const recipeSchema = recipeFields
+  .superRefine((r, ctx) => {
+    const fail = (message: string, path: (string | number)[]) => ctx.addIssue({ code: 'custom', message, path });
+    const keys = new Set<string>();
+    r.items.forEach((it, i) => {
+      if (keys.has(it.key)) fail(`key "${it.key}" is used twice`, ['items', i, 'key']);
+      keys.add(it.key);
+      if (!it.ingredient_id === !it.component_id) fail('set either ingredient_id or component_id', ['items', i]);
+    });
+    r.steps.forEach((s, i) => {
+      for (const k of placeholderKeys(s.text)) if (!keys.has(k)) fail(`{${k}} is not an item of this recipe`, ['steps', i, 'text']);
+    });
+    if (r.component) {
+      const main = r.items.find((it) => it.key === r.component!.main_item);
+      if (!main) fail('main_item is not an item of this recipe', ['component', 'main_item']);
+      else if (main.unit !== 'g' || main.amount <= 0) fail('the main item must be weighed in g', ['component', 'main_item']);
+    }
+  });
+
+export function placeholderKeys(t: string): string[] {
+  return [...new Set([...t.matchAll(/\{(\w+)#?\}/g)].map((m) => m[1]!))];
+}
+
+type Stamps = { version: number; created_at: string; updated_at: string };
+export type IngredientInput = z.input<typeof ingredientSchema>;
+export type Ingredient = z.output<typeof ingredientSchema> & Stamps;
+export type RecipeInput = z.input<typeof recipeSchema>;
+export type RecipeData = z.output<typeof recipeSchema>;
+export type Item = z.output<typeof itemSchema>;
+export type Step = z.output<typeof stepSchema>;
+export type Component = z.output<typeof componentSchema>;
+export type Recipe = RecipeData & Stamps;

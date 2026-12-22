@@ -1,0 +1,130 @@
+// One step at a time, with big buttons.
+import { createPortal } from 'preact/compat';
+import { useEffect, useState } from 'preact/hooks';
+import type { RecipeView } from '../../server/db.ts';
+import { splitText } from '../../shared/amounts.ts';
+import { useData } from './data.ts';
+import { goUp, transition } from './nav.tsx';
+import { PHASE, StepText, Storage, itemAmount, stepsUsing, type Progress } from './recipe.tsx';
+import { clock, startTimer } from './timers.tsx';
+
+const isBatch = (p: string) => p === 'batch' || p === 'store';
+
+export function Cook({ recipe, servings, progress, update }: { recipe: RecipeView; servings: number; progress: Progress; update: (p: Partial<Progress>) => void }) {
+  const awake = useScreenOn();
+  const all = recipe.steps.map((_, i) => i);
+  const short = all.filter((i) => !isBatch(recipe.steps[i]!.phase));
+  const canFilter = short.length > 0 && short.length < all.length;
+  const visible = canFilter && progress.finishOnly ? short : all;
+  const index = visible.find((i) => i >= progress.step) ?? visible.at(-1);
+  const step = index === undefined ? undefined : recipe.steps[index];
+  if (index === undefined || !step) return <p class="message">This recipe has no steps.</p>;
+
+  const at = visible.indexOf(index);
+  const last = at === visible.length - 1;
+  const keys = [...new Set(splitText(step.text).flatMap((p) => (typeof p === 'string' ? [] : [p.key])))];
+  const items = recipe.items.filter((i) => keys.includes(i.key));
+  const leave = () => goUp(`/r/${recipe.id}`);
+
+  const mark = (key: string, on: boolean) => {
+    const rest = (progress.used[key] ?? []).filter((s) => s !== index && s !== -1);
+    return { ...progress.used, [key]: on ? [...rest, index] : rest };
+  };
+  const next = () => {
+    if (last) {
+      update({ step: 0, used: {} });
+      return leave();
+    }
+    let used = progress.used;
+    for (const k of keys) used = { ...used, [k]: [...new Set([...(used[k] ?? []), index])] };
+    transition('next-step', () => update({ step: visible[at + 1]!, used }));
+    scrollTo(0, 0);
+  };
+  const previous = () => {
+    transition('previous-step', () => update({ step: visible[at - 1]! }));
+    scrollTo(0, 0);
+  };
+
+  return (
+    <div class="cooking">
+      <header>
+        <button class="back" onClick={leave}>‹ Close</button>
+        {canFilter && (
+          <button class="toggle" role="switch" aria-checked={progress.finishOnly} onClick={() => update({ finishOnly: !progress.finishOnly })}>Finish only</button>
+        )}
+      </header>
+      <div class="progress" role="progressbar" aria-label="Steps" aria-valuemin={1} aria-valuemax={visible.length} aria-valuenow={at + 1}>
+        {visible.map((i) => <i key={i} class={i <= index ? 'on' : ''} />)}
+      </div>
+      <article class="step" aria-live="polite">
+        <p class="step-head"><span class={`phase ${step.phase}`}>{PHASE[step.phase]}</span> <span class="quiet">Step {at + 1} of {visible.length}</span></p>
+        {step.title && <h1>{step.title}</h1>}
+        <p class="big"><StepText text={step.text} recipe={recipe} servings={servings} /></p>
+        {step.timer_s && <button class="timer" onClick={() => startTimer(step.title || `Step ${index + 1}`, step.timer_s!)}>Start {clock(step.timer_s)} timer</button>}
+        {items.length > 0 && (
+          <div class="needed">
+            {items.map((i) => {
+              const uses = stepsUsing(recipe, i.key);
+              const on = (progress.used[i.key] ?? []).some((s) => s === index || s === -1);
+              return (
+                <button key={i.key} aria-pressed={on} onClick={() => update({ used: mark(i.key, !on) })}>
+                  {on && '✓ '}{recipe.names[i.key]} <b>{itemAmount(recipe, i, servings)}</b>
+                  {uses.length > 1 && <small> {uses.indexOf(index) + 1} of {uses.length}</small>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {step.phase === 'store' && recipe.component && <Storage component={recipe.component} />}
+        {step.components.map((id) => <LinkedStorage key={id} id={id} />)}
+      </article>
+      <p class={`awake ${awake.on ? 'on' : ''}`}>{awake.on ? 'Screen stays on' : <button class="link" onClick={awake.retry}>Screen can lock. {awake.reason}</button>}</p>
+      <CookButtons>
+        <button disabled={at === 0} onClick={previous}>Back</button>
+        <button class="primary" onClick={next}>{last ? 'Done ✓' : 'Next'}</button>
+      </CookButtons>
+    </div>
+  );
+}
+
+function CookButtons({ children }: { children: preact.ComponentChildren }) {
+  const [slot, setSlot] = useState<Element | null>(null);
+  useEffect(() => setSlot(document.getElementById('dock-slot')), []);
+  return slot && createPortal(<div class="cook-buttons">{children}</div>, slot);
+}
+
+function LinkedStorage({ id }: { id: string }) {
+  const { data } = useData<RecipeView>(`recipes/${id}`);
+  return data?.component ? <Storage component={data.component} title={data.title} /> : null;
+}
+
+/** Keeps the screen on while cooking. Browsers allow this only over HTTPS (or on this computer). */
+function useScreenOn() {
+  const [on, setOn] = useState(false);
+  const [reason, setReason] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let lock: WakeLockSentinel | undefined;
+    let left = false;
+    const ask = async () => {
+      if (document.visibilityState !== 'visible' || (lock && !lock.released)) return;
+      if (!navigator.wakeLock) return setReason(isSecureContext ? 'This browser cannot keep it on.' : 'Keeping it on needs HTTPS.');
+      try {
+        lock = await navigator.wakeLock.request('screen');
+        if (left) return void lock.release();
+        setOn(true);
+        lock.addEventListener('release', () => setOn(false));
+      } catch {
+        setReason('Tap to try again.');
+      }
+    };
+    void ask();
+    document.addEventListener('visibilitychange', ask);
+    return () => {
+      left = true;
+      document.removeEventListener('visibilitychange', ask);
+      void lock?.release();
+    };
+  }, [attempt]);
+  return { on, reason, retry: () => setAttempt((n) => n + 1) };
+}

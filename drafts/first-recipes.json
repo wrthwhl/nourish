@@ -1,0 +1,71 @@
+{
+  "ingredients": [
+    {
+      "id": "lentils",
+      "name": "Lentils",
+      "values_state": "dry",
+      "kcal": 300,
+      "protein_g": 25,
+      "source": "made up"
+    },
+    {
+      "id": "egg",
+      "name": "Egg",
+      "g_per_pc": 50
+    }
+  ],
+  "recipes": [
+    {
+      "id": "eggs-on-lentils",
+      "title": "Eggs on lentils",
+      "items": [
+        {
+          "key": "e",
+          "ingredient_id": "egg",
+          "amount": 2,
+          "unit": "pc"
+        },
+        {
+          "key": "l",
+          "component_id": "boiled-lentils",
+          "amount": 60,
+          "unit": "g",
+          "state": "dry"
+        }
+      ],
+      "steps": [
+        {
+          "title": "Eggs",
+          "phase": "cook_now",
+          "timer_s": 120,
+          "text": "Fry {e} and put them on {l}."
+        }
+      ]
+    },
+    {
+      "id": "boiled-lentils",
+      "title": "Boiled lentils",
+      "component": {
+        "basis": "dry",
+        "main_item": "l",
+        "fridge_days": 4
+      },
+      "items": [
+        {
+          "key": "l",
+          "ingredient_id": "lentils",
+          "amount": 200,
+          "unit": "g",
+          "state": "dry"
+        }
+      ],
+      "steps": [
+        {
+          "title": "Boil",
+          "phase": "batch",
+          "text": "Boil {l}."
+        }
+      ]
+    }
+  ]
+}

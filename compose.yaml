@@ -1,0 +1,19 @@
+# No login yet: keep it on the home network.
+services:
+  nourish:
+    image: nourish:latest
+    pull_policy: never # built on the Mac, loaded from nourish-image.tar.gz
+    container_name: nourish
+    user: "${UID}:${GID}"
+    environment:
+      - TZ=${TIMEZONE}
+      - HOSTS=nourish.home.example
+      - BACKUP_DIR=/data/backups
+    volumes:
+      - ./data:/data
+    networks:
+      - proxy
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.nourish.loadbalancer.server.port=3040
