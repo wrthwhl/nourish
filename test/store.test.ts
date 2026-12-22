@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
 import { Store } from '../server/db.ts';
 import { seed } from './fixtures.ts';
+import { emptySql } from '#empty-sql';
 
 let store: Store;
 beforeEach(() => {
-  store = new Store(':memory:');
+  store = new Store(emptySql());
   seed(store);
 });
 
@@ -84,13 +82,3 @@ test('will not delete what is still used', () => {
   assert.deepEqual(store.listRecipes(), []);
 });
 
-test('backups can be opened and only the newest are kept', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'nourish-'));
-  for (let d = 10; d < 26; d++) store.backup(dir, `2026-12-${d}`);
-  const files = readdirSync(dir).sort();
-  assert.equal(files.length, 14);
-  assert.equal(files[0], 'nourish-2026-12-12.db');
-  const copy = new Store(join(dir, files.at(-1)!));
-  assert.equal(copy.listRecipes().length, 2);
-  copy.close();
-});

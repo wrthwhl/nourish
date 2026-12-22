@@ -1,0 +1,27 @@
+{
+  // Settings for Cloudflare. No secrets in here: the fingerprints of the two connector keys are set by scripts/new-key.ts.
+  "name": "nourish",
+  "main": "server/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [{ "pattern": "nourish.example.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/mcp"]
+  },
+  "durable_objects": { "bindings": [{ "name": "DB", "class_name": "Nourish" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Nourish"] }],
+  "vars": {
+    "HOST": "nourish.example.com",
+    "REGION": "eu",
+    "TEAM": "https://your-team.cloudflareaccess.com",
+    "AUD": "", // id of the app in the login service. Empty: every login is refused
+    "OWNERS": "me@example.com",
+    // Anthropic's outgoing addresses: https://platform.claude.com/docs/en/api/ip-addresses
+    "CLAUDE_FROM": "160.79.104.0/21,153.61.208.0/20"
+  },
+  "observability": { "enabled": true }
+}

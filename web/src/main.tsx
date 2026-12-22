@@ -1,6 +1,7 @@
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource-variable/manrope';
 import { render } from 'preact';
+import { logInAgain, useLoginExpired } from './data.ts';
 import { IngredientList, IngredientPage } from './ingredients.tsx';
 import { Link, usePath } from './nav.tsx';
 import { RecipeList } from './recipes.tsx';
@@ -22,6 +23,9 @@ function App() {
           : <RecipeList />}
       </main>
       <div class="dock">
+        {useLoginExpired() && (
+          <div class="login" role="alert">Your login has expired. <button class="primary" onClick={logInAgain}>Log in again</button></div>
+        )}
         <Timers />
         {!cooking && (
           <nav>

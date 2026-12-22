@@ -1,19 +1,21 @@
 # Nourish
 
-Marco's kitchen app. What it should do and what is decided: `docs/spec.md`.
+Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What is done and what comes next: `docs/roadmap.md`.
 
 ## Rules
 - Build one stage at a time and ask Marco before starting the next.
+- Keep `docs/roadmap.md` current: update it in the same commit as the work.
 - Nothing is stored twice. Macros and views are calculated. If something cannot be counted, name it; never treat it as zero.
 - The cooking factor (cooked / dry or raw weight) varies per batch. Never make it a constant.
 - Data changes: show Marco first, save after his OK, never delete without asking. Use the connector or API, not SQL, so version checks apply.
 - Never invent nutrition values. Leave them empty and name the source of those you add.
-- There is no login yet. Do not expose the app outside the home network.
+- The app refuses everyone when a login setting is missing. Keep it that way.
 - Wording in the app: short, plain, metric. Phone first, big tap targets.
 
 ## Where things are
 - `shared/schema.ts`: the shape of every record. Start here for data changes, then `server/schema.sql`.
 - `shared/amounts.ts`, `shared/macros.ts`: scaling, units, macros.
+- `server/index.ts` starts the app on a normal computer (`server/sqlite.ts`), `server/worker.ts` on Cloudflare. `server/auth.ts` decides who gets in on Cloudflare.
 - `server/db.ts`: all reading and writing. `server/app.ts` (API) and `server/mcp.ts` (Claude connector) only call it.
 - `web/src/`: phone screens (Preact).
 
@@ -24,9 +26,17 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`.
 - `npm run build`: builds the screens into `web/dist`
 - `npm start`: runs the app on http://localhost:3040 with `data/nourish.db`
 - `npm run dev` with `npm run dev:web`: same, with live reload of the screens
-- `node scripts/load.ts <file.json> <url>`: adds new records from a draft file, skips existing ones
+- `npm run test:cloudflare`: the same tests plus login and connector checks in Cloudflare's engine
+- `node scripts/load.ts <file or address> <address>`: adds missing records from a draft, a backup or another copy, skips existing ones, then compares
+- `node scripts/backup.ts [address]`: saves everything to `data/backups` on the Mac. Restore with `load.ts` into an empty app
+- `node scripts/new-key.ts claude|mac`: replaces a connector key. Marco runs `claude` himself, it shows a secret
 
 Settings (environment): `DB_FILE`, `BACKUP_DIR`, `PORT`, `BIND`, `HOSTS` (names the app answers to, comma-separated).
 
 ## The real app
+Runs on Cloudflare's free plan at https://nourish.example.com, data stored in the EU. `.mcp.json` points there, so connector changes are real.
+- Settings are in `wrangler.jsonc`. The fingerprints of the connector keys are secrets there. The Mac's key is in its keychain (`nourish-mac-key`).
+- Login is a Cloudflare Access app ("nourish", policy "Only me") where `/mcp` is a public path, because the connector has its own keys.
+- To publish: ask Marco, run `node scripts/backup.ts`, then `npm run deploy` (runs all tests first).
+- To cut off access: a new key locks out the old one, removing the custom domain locks out everyone.
 

@@ -1,0 +1,86 @@
+# Roadmap
+
+What is done, what is open and what comes next. This is the only place that tracks progress. What the app should do, including the user stories, is in [spec.md](spec.md).
+
+Last updated: Dec 22 2026. Marco decides when each stage starts.
+
+| Stage | What you get | Status |
+|---|---|---|
+| 1 | Recipes, components, Claude connector | Built, a few items open |
+| 1b | Login and access away from home, on Cloudflare | In progress |
+| 2 | Weekly plan | Later |
+| 3 | Simple stock list, shopping list sent to Migros | Later |
+| 4 | Prep with the weigh step, boxes, Fridge screen | Later |
+| 5 | Today view with basic food log | Later |
+| 6 | Full food log and summaries, then offline use | Later |
+
+## 1. Recipes, components, Claude connector
+Done
+- [x] Browse, scale, edit and cook recipes, with timers and "finish only"
+- [x] Macros are calculated, and anything not counted is named
+- [x] Connector for Claude, with protection against silent overwrites
+- [x] First ran on the NAS, moved to Cloudflare in 1b
+- [x] First two recipes with three components, and 79 ingredients
+- [x] Checked on the phone: screen stays on, timer makes a sound
+- [x] Note added to Claude's food-values file
+
+Open
+- [ ] Voice in the cook view (may need internet, depending on the phone)
+- [ ] Read and save something with the connector from Claude Code (so far only the connection is checked)
+- [ ] Values for spring onion, black pepper, jerk blend and lime
+
+## 1b. Login and access away from home
+Claude chat and the Claude phone app can only use Nourish once this is done.
+Decided Dec 22 2026: move from the NAS to Cloudflare's free plan, at https://nourish.example.com, data stored in the EU.
+
+Done
+- [x] Free plan tested with made-up data: fast enough, and the passkey in the password manager works on the Mac and the phone
+- [x] App adapted and tested in Cloudflare's engine on the Mac: login, separate keys for Claude and the Mac, "Log in again", home screen app
+- [x] Backup to the Mac and restore, tried with the real data from the NAS
+- [x] Published, still empty. Checked from outside: strangers are refused
+- [x] Data moved: 79 ingredients and 5 recipes, every record compared
+- [x] Claude Code on the Mac connects to the new address with the Mac's key
+
+Open
+- [x] Marco logged in to the live app and sees the recipes
+- [ ] Stop the NAS version. Its data stays until Marco says it can go
+- [ ] Connect Claude chat, then try it on the web and the phone. Claude's key works only from Anthropic's addresses
+- [ ] Phone: install the app, log in inside it, cook with a timer
+- [ ] Remove the test app and the NAS setup (container, its line in the NAS compose file, compose.yaml, Dockerfile), after Marco's OK
+
+## 2. Weekly plan
+- [ ] First: bring in Marco's daily targets, which are only in Claude's memory
+- [ ] Week view with meal slots, and macros against targets
+- [ ] A meal can differ from its recipe without changing the recipe
+- [ ] The app and Claude suggest changes, only Marco accepts them
+- [ ] A fact Marco gives ("3 eggs left") never changes the plan or shopping list by itself. Also a rule for the connector
+
+## 3. Stock and shopping list
+- [ ] First: test the Migros connector with one product. Reading the shopping lists failed on Dec 22, and sending is untested
+- [ ] Simple stock list with amount, use-by date and place (fridge, freezer, cupboard), such as the raw chicken packs kept in the freezer for emergencies
+- [ ] Move the kitchen inventory over from Thymer, so there is only one list
+- [ ] Shopping list: the plan minus what is in stock, sent to Migros
+
+## 4. Prep, boxes and Fridge screen
+- [ ] Start a prep session at any time: one ordered task list across recipes, with combined amounts, timers and ticks
+- [ ] Weigh the cooked food. The app works out the factor for that batch and creates the boxes
+- [ ] One box per ingredient by default, mixed only if quality does not suffer, amounts kept economical
+- [ ] Fridge screen: what to eat first, and a freezer count
+- [ ] Warning when a box nears the end of its fridge days
+- [ ] Cooked amounts count in the macros, such as the roasted squash in the jerk dinner
+
+## 5. Today view with basic food log
+- [ ] Each part of the meal with its action: take out, reheat, cook now or add at serving, longest job first
+- [ ] Ticking a part adds it to the food log, with grams
+
+## 6. Full food log and summaries, then offline use
+- [ ] Log anything else that was eaten, with grams
+- [ ] Move bars, sweets, ready meals and drinks over from the food-values file
+- [ ] Shrink Claude's food-values file to a pointer (also needs 1b)
+- [ ] Daily or weekly macro summary as text, e.g. for Thymer
+- [ ] Use the app offline
+
+## Maybe later
+- An "Ask Claude" box in the app (needs a paid API key)
+- More page transitions
+- A way to change existing database tables. Needed before the first stage that changes one

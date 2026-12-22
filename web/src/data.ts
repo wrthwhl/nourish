@@ -14,9 +14,17 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api/${path}`, init).catch(() => {
+  // The header asks the login service for a plain "401" instead of sending us to its login page.
+  const headers = { ...init?.headers, 'X-Requested-With': 'XMLHttpRequest' };
+  const res = await fetch(`/api/${path}`, { ...init, headers, redirect: 'manual' }).catch(() => {
     throw new ApiError(0, 'No connection to Nourish');
   });
+  const expired = res.status === 401 || res.type === 'opaqueredirect';
+  if (expired !== loginExpired) {
+    loginExpired = expired;
+    changed();
+  }
+  if (expired) throw new ApiError(401, 'You need to log in again');
   const data = await res.json().catch(() => null);
   if (!res.ok || data === null) throw new ApiError(res.status, data?.error ?? 'Something went wrong');
   return data as T;
@@ -59,6 +67,55 @@ export function useData<T>(path: string): { data?: T; error?: string } {
     };
   }, [path]);
   return { data: cache.get(path) as T | undefined, error };
+}
+
+let loginExpired = false;
+
+export function useLoginExpired(): boolean {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const onChange = () => tick((n) => n + 1);
+    listeners.add(onChange);
+    return () => void listeners.delete(onChange);
+  }, []);
+  return loginExpired;
+}
+
+const TYPED = 'nourish.typed';
+const typed = new Map<string, unknown>();
+const kept: Record<string, unknown> = takeTyped();
+
+function takeTyped() {
+  try {
+    const text = sessionStorage.getItem(TYPED) ?? '{}';
+    sessionStorage.removeItem(TYPED);
+    return JSON.parse(text);
+  } catch {
+    return {};
+  }
+}
+
+/** Loading the page again opens the login. What was typed is put back afterwards. */
+export function logInAgain() {
+  try {
+    sessionStorage.setItem(TYPED, JSON.stringify(Object.fromEntries(typed)));
+  } catch {}
+  location.reload();
+}
+
+/** Like useState, for unsaved input that must survive logging in again. */
+export function useDraft<T>(key: string, initial: T): [T, (v: T) => void] {
+  const [value, setValue] = useState<T>(() => {
+    if (!(key in kept)) return initial;
+    const v = kept[key] as T;
+    delete kept[key];
+    return v;
+  });
+  useEffect(() => {
+    typed.set(key, value);
+    return () => void typed.delete(key);
+  }, [key, value]);
+  return [value, setValue];
 }
 
 /** State that survives closing the page, on this phone only. */

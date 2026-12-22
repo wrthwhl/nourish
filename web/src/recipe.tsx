@@ -3,7 +3,7 @@ import type { RecipeView } from '../../server/db.ts';
 import { formatAmount, scale, splitText, unscale } from '../../shared/amounts.ts';
 import type { Component, Item, Phase } from '../../shared/schema.ts';
 import { Cook } from './cook.tsx';
-import { ApiError, load, parseNumber, save, useData, useLocal } from './data.ts';
+import { ApiError, load, parseNumber, save, useData, useDraft, useLocal } from './data.ts';
 import { MacroCard } from './macros.tsx';
 import { Link, go, goUp } from './nav.tsx';
 import { clock } from './timers.tsx';
@@ -17,7 +17,7 @@ export type Progress = { servings: number; step: number; finishOnly: boolean; us
 export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
   const { data: recipe, error } = useData<RecipeView>(`recipes/${id}`);
   const [progress, setProgress] = useLocal<Progress>(`recipe.${id}`, { servings: 0, step: 0, finishOnly: false, used: {} });
-  const [tab, setTab] = useState<'items' | 'steps'>('items');
+  const [tab, setTab] = useDraft<'items' | 'steps'>(`${id}/tab`, 'items');
   if (!recipe) return <><BackButton /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
 
   const servings = progress.servings || recipe.base_servings;
@@ -51,7 +51,7 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
           {recipe.steps.map((s, i) => (
             <li key={i} class="card">
               <p class="step-head"><span class={`phase ${s.phase}`}>{PHASE[s.phase]}</span> <b>{i + 1}. {s.title}</b>{s.timer_s && <span class="quiet"> · {clock(s.timer_s)}</span>}</p>
-              <EditableText recipe={recipe} value={s.text} required
+              <EditableText recipe={recipe} name={`step${i}`} value={s.text} required
                 show={<StepText text={s.text} recipe={recipe} servings={servings} />}
                 change={(text) => ({ steps: recipe.steps.map((x, j) => (j === i ? { ...x, text } : x)) })} />
             </li>
@@ -148,9 +148,9 @@ function Items({ recipe, servings, progress, update }: { recipe: RecipeView; ser
 }
 
 /** Saves a change. If the recipe changed elsewhere, shows the new version and keeps what was typed. */
-function useSave(recipe: RecipeView) {
+function useSave(recipe: RecipeView, field: string) {
   const [message, setMessage] = useState('');
-  const [base, setBase] = useState(recipe.version);
+  const [base, setBase] = useDraft(`${field}/base`, recipe.version);
   return {
     message,
     begin: () => {
@@ -174,8 +174,9 @@ function useSave(recipe: RecipeView) {
 }
 
 function Amount({ recipe, item, servings }: { recipe: RecipeView; item: Item; servings: number }) {
-  const [draft, setDraft] = useState<string>();
-  const saving = useSave(recipe);
+  const field = `${recipe.id}/amount/${item.key}`;
+  const [draft, setDraft] = useDraft<string | undefined>(field, undefined);
+  const saving = useSave(recipe, field);
   const input = useRef<HTMLInputElement>(null);
   const editing = draft !== undefined;
   useEffect(() => input.current?.select(), [editing]);
@@ -204,11 +205,12 @@ function Amount({ recipe, item, servings }: { recipe: RecipeView; item: Item; se
   );
 }
 
-function EditableText({ recipe, label, value, show, required, change }: {
-  recipe: RecipeView; label?: string; value: string; show?: preact.ComponentChildren; required?: boolean; change: (text: string) => object;
+function EditableText({ recipe, label, name = label ?? '', value, show, required, change }: {
+  recipe: RecipeView; label?: string; name?: string; value: string; show?: preact.ComponentChildren; required?: boolean; change: (text: string) => object;
 }) {
-  const [draft, setDraft] = useState<string>();
-  const saving = useSave(recipe);
+  const field = `${recipe.id}/text/${name}`;
+  const [draft, setDraft] = useDraft<string | undefined>(field, undefined);
+  const saving = useSave(recipe, field);
   const edit = () => {
     saving.begin();
     setDraft(value);

@@ -2,6 +2,7 @@
 
 v1 from the design chat, Dec 22 2026. Updated the same day with the decisions made while planning stage 1 (marked **Decided**).
 
+
 ## Purpose
 A personal app for Marco (batch cooks, uses the phone at the stove). One place for recipes, the weekly plan, prep sessions, stored boxes and the food log. Things are linked, never copied.
 
@@ -24,6 +25,7 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
 - Box: batch, cooked grams, place (fridge or freezer), use-by, remaining grams.
 - Stock: other perishables and opened items, with amounts.
   - **Decided:** use-by dates belong to stock and boxes. An ingredient only holds the general rule ("use within 2 days of opening").
+  - **Decided:** stock also has a place. Marco keeps one or two packs of raw chicken in the freezer for emergencies, and does not plan to freeze cooked lentils or chicken.
 - Log: what was eaten (from boxes or fresh), with grams.
 
 ## Screens
@@ -44,15 +46,47 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
 ## Tech
 **Decided:** TypeScript, Hono, SQLite, Preact with Vite. One container and one database file. Records are small and timestamped so syncing is easy later.
 
-**Hosting:** on the NAS at home first (Docker, behind Traefik). Soon after, reachable from outside, either from the NAS or a cloud host (open). That needs a login first, and the Claude phone app needs it too.
+**Hosting:** started on the NAS at home. Decided Dec 22 2026: move to Cloudflare's free plan, one address everywhere, data stored in the EU. Marco logs in with a passkey, Claude and the Mac each have their own key for the connector. Until offline use is built, there is no Nourish without internet.
 
 ## Stages
-**Decided** order:
-1. Recipes, components, Claude connector
-2. Plan
-3. Shopping list, sent to Migros
-4. Prep with the weigh step, then boxes and stock
-5. Today view
-6. Food log, then offline PWA (useful in shops and when cooking elsewhere; low priority)
+Order and progress are in [roadmap.md](roadmap.md). Ask Marco before starting each next stage.
 
-Ask Marco before starting each next stage.
+## User stories
+
+Today
+- At lunch I open the app and see what the meal is and what I need to do: take out, reheat, cook now, or add at serving. The longest job comes first, so I know to start the frozen greens before reheating chicken and lentils.
+- A meal can mix reheated parts and freshly cooked ones, and the Today view shows each part with its own action.
+- I can tick a part as done, and that adds it to my food log.
+
+Prep
+- I can start a prep session at any time, not only on a set day (e.g. a new lentil batch on Wednesday noon).
+- A session shows one ordered task list across several recipes, with combined amounts, timers and ticks.
+- When a component is done I weigh it cooked and type the weight. The app works out the cooking factor for that batch and creates the boxes.
+- Boxes default to one per ingredient, or mixed only if quality does not suffer. I keep the amounts economical.
+
+Fridge
+- I can see my boxes with use-by dates, so I know what to eat first.
+- The app prefers fridge storage and shows how many boxes are in the freezer, because my freezer space is tiny.
+- The app warns me when a box is near the end of its fridge days, about 4 for cooked lentils and chicken, so I can decide to freeze it.
+
+Recipes and Cook
+- Recipes are base recipes with my general preferences. A meal can deviate from them depending on inventory or the role of the meal, without changing the base recipe.
+- In Cook mode I get big buttons, the screen stays on, I can use voice, and amounts scale with servings.
+- Acid (yuzu, lime) is added per serving, never batched. Greens, spinach, avocado and the quark dollop go in at reheat or serving. Mushrooms are seared dry first.
+- I can filter Cook mode to the steps I need at mealtime and hide batch and store steps.
+
+Plan
+- I can see the week with its meals and my macros against targets.
+- The app can propose plan changes, but only I accept them. It never changes my plan on its own.
+- A count or fact I give (eggs left, peppers used) is information. It does not change my plan or shopping list unless I say so.
+
+Food log and macros
+- What I eat is logged from boxes or fresh cooking, with grams.
+- Macros are calculated from the plan and the log. I can publish a daily or weekly summary as text, e.g. into Thymer.
+
+Shopping (later)
+- The app builds my shopping list from the plan minus what I have in stock.
+
+General
+- Every piece of information lives in one place only.
+- It works on my phone with big tap targets and short text. Online is fine at first, and it should work offline later as a PWA.

@@ -1,16 +1,20 @@
-// Adds new records from a draft file through the API: node scripts/load.ts drafts/x.json http://localhost:3040
-// Existing records are skipped, never overwritten.
-import { readFileSync } from 'node:fs';
+// Adds missing records: node scripts/load.ts <file.json or address> <address>
+// The source is a draft, a backup or another copy of the app. Existing records are skipped, never overwritten.
+import { addMissing, connect, differences, readAll, source } from './records.ts';
 
-const [file, url] = process.argv.slice(2);
-if (!file || !url) throw new Error('Usage: node scripts/load.ts <file.json> <url>');
-const draft: Record<'ingredients' | 'recipes', { id: string }[]> = JSON.parse(readFileSync(file, 'utf8'));
+const [from, url] = process.argv.slice(2);
+if (!from || !url) throw new Error('Usage: node scripts/load.ts <file.json or address> <address>');
 
-for (const kind of ['ingredients', 'recipes'] as const) {
-  for (const record of draft[kind]) {
-    const res = await fetch(`${url}/api/${kind}/${record.id}`, { method: 'PUT', body: JSON.stringify(record) });
-    const answer = await res.json();
-    console.log(res.ok ? 'added  ' : res.status === 409 ? 'skipped' : 'FAILED ', kind, record.id, res.ok ? '' : answer.error);
-    if (!res.ok && res.status !== 409) process.exit(1);
-  }
+const records = await source(from);
+const app = await connect(url);
+const { added, skipped } = await addMissing(app, records);
+console.log(`Added ${added.length}${added.length ? `: ${added.join(', ')}` : ''}`);
+console.log(`Skipped ${skipped.length} that already exist`);
+
+// Drafts leave out empty fields, so only complete sources can be compared.
+if ([...records.ingredients, ...records.recipes].every((r) => r.version)) {
+  const diff = differences(records, await readAll(app));
+  console.log(diff.length ? `Differences:\n${diff.join('\n')}` : `Compared ${records.ingredients.length} ingredients and ${records.recipes.length} recipes: all the same`);
+  if (diff.length) process.exitCode = 1;
 }
+await app.close();

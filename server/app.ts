@@ -1,11 +1,10 @@
 // The web server: API, Claude connector and the built phone interface.
-import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
 import { StoreError, type Store } from './db.ts';
 import { mcpHandler } from './mcp.ts';
 
 /** `hosts` are the names the app answers to. This stops other websites from reaching it through your browser. */
-export function createApp(store: Store, hosts: string[], webRoot = './web/dist') {
+export function createApp(store: Store, hosts: string[]) {
   const app = new Hono();
 
   app.use(async (c, next) => {
@@ -47,13 +46,6 @@ export function createApp(store: Store, hosts: string[], webRoot = './web/dist')
 
   const mcp = mcpHandler(store);
   app.all('/mcp', (c) => mcp.fetch(c.req.raw));
-
-  app.use('/assets/*', async (c, next) => {
-    await next();
-    if (c.res.ok) c.header('Cache-Control', 'public, max-age=31536000, immutable');
-  });
-  app.use(serveStatic({ root: webRoot }));
-  app.get('*', serveStatic({ root: webRoot, path: 'index.html' }));
   return app;
 }
 

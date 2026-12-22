@@ -5,8 +5,9 @@ import { after, before, test } from 'node:test';
 import { createApp } from '../server/app.ts';
 import { Store } from '../server/db.ts';
 import { seed } from './fixtures.ts';
+import { emptySql } from '#empty-sql';
 
-const store = new Store(':memory:');
+const store = new Store(emptySql());
 seed(store);
 const app = createApp(store, ['localhost', '127.0.0.1']);
 let server: ReturnType<typeof serve>;

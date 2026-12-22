@@ -1,0 +1,9 @@
+{
+  "name": "nourish-engine-test",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "alias": { "node:test": "./node-test.ts" },
+  "durable_objects": { "bindings": [{ "name": "DB", "class_name": "Tests" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Tests"] }]
+}

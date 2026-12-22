@@ -1,7 +1,4 @@
 // Opens the database and does all reading and writing. The API and the Claude connector both go through here.
-import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import type * as z from 'zod';
 import { recipeMacros, servingMacros, type Lookup, type Macros } from '../shared/macros.ts';
 import { INGREDIENT_DEFAULTS, RECIPE_DEFAULTS, ingredientSchema, recipeSchema, type Ingredient, type Item, type Recipe, type RecipeData, type Step } from '../shared/schema.ts';
@@ -21,18 +18,18 @@ export type RecipeSummary = { id: string; title: string; is_component: boolean; 
 export type RecipeView = Recipe & { macros_per_serving: Macros; names: Record<string, string>; used_in: { id: string; title: string }[] };
 export type IngredientView = Ingredient & { used_in: { id: string; title: string }[] };
 
+/** The few database functions the store needs. One version for a normal computer, one for Cloudflare. */
+export interface Sql {
+  all(sql: string, ...args: any[]): Record<string, any>[];
+  /** Runs fn completely or not at all. */
+  tx<T>(fn: () => T): T;
+}
+
 export class Store {
-  db: DatabaseSync;
+  private sql: Sql;
 
-  constructor(file: string) {
-    if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
-    this.db = new DatabaseSync(file);
-    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
-    this.db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
-  }
-
-  close() {
-    this.db.close();
+  constructor(sql: Sql) {
+    this.sql = sql;
   }
 
   // ---------- ingredients ----------
@@ -70,7 +67,7 @@ export class Store {
       const used = this.listIngredients().find((i) => i.id === id)!.used_in;
       if (used.length) throw new StoreError(409, `${ing.name} is used in: ${used.map((u) => u.title).join(', ')}`);
       this.markDeleted('ingredients', id);
-      this.db.prepare('UPDATE ingredients SET version = version + 1 WHERE id = ?').run(id);
+      this.sql.all('UPDATE ingredients SET version = version + 1 WHERE id = ?', id);
     });
   }
 
@@ -140,7 +137,7 @@ export class Store {
       if (used.length) throw new StoreError(409, `${r.title} is used in: ${used.map((u) => u.title).join(', ')}`);
       this.markDeleted('recipes', id);
       this.markDeleted('components', id);
-      this.db.prepare('UPDATE recipes SET version = version + 1 WHERE id = ?').run(id);
+      this.sql.all('UPDATE recipes SET version = version + 1 WHERE id = ?', id);
     });
   }
 
@@ -172,38 +169,17 @@ export class Store {
     if (id === data.id ? !data.component : !this.getRecipe(id)?.component) throw new StoreError(400, `"${id}" is not a component. Save it first.`);
   }
 
-  // ---------- backup ----------
-
-  /** Writes one copy per day into the folder and keeps the newest `keep`. */
-  backup(folder: string, day = new Date().toISOString().slice(0, 10), keep = 14): string {
-    mkdirSync(folder, { recursive: true });
-    const file = join(folder, `nourish-${day}.db`);
-    rmSync(file, { force: true });
-    this.db.prepare('VACUUM INTO ?').run(file);
-    const old = readdirSync(folder).filter((f) => /^nourish-\d{4}-\d\d-\d\d\.db$/.test(f)).sort().slice(0, -keep);
-    for (const f of old) rmSync(join(folder, f));
-    return file;
-  }
-
   // ---------- helpers ----------
 
   private all(sql: string, ...args: any[]): Row[] {
-    return this.db.prepare(sql).all(...args) as Row[];
+    return this.sql.all(sql, ...args);
   }
   private one(sql: string, ...args: any[]): Row | undefined {
-    return this.db.prepare(sql).get(...args) as Row | undefined;
+    return this.sql.all(sql, ...args)[0];
   }
 
   private tx<T>(fn: () => T): T {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      const out = fn();
-      this.db.exec('COMMIT');
-      return out;
-    } catch (e) {
-      this.db.exec('ROLLBACK');
-      throw e;
-    }
+    return this.sql.tx(fn);
   }
 
   /** Refuses a save that is based on an outdated version. */
@@ -225,9 +201,9 @@ export class Store {
     const cols = Object.keys(row);
     if (!old) {
       const all = [...cols, 'created_at', 'updated_at'];
-      this.db.prepare(`INSERT INTO ${table} (${all.map(quote).join(', ')}) VALUES (${all.map(() => '?').join(', ')})`).run(...cols.map((c) => row[c]), now, now);
+      this.sql.all(`INSERT INTO ${table} (${all.map(quote).join(', ')}) VALUES (${all.map(() => '?').join(', ')})`, ...cols.map((c) => row[c]), now, now);
     } else if (old.deleted_at || cols.some((c) => old[c] !== row[c])) {
-      this.db.prepare(`UPDATE ${table} SET ${cols.map((c) => `${quote(c)} = ?`).join(', ')}, updated_at = ?, deleted_at = NULL WHERE id = ?`).run(...cols.map((c) => row[c]), now, row.id);
+      this.sql.all(`UPDATE ${table} SET ${cols.map((c) => `${quote(c)} = ?`).join(', ')}, updated_at = ?, deleted_at = NULL WHERE id = ?`, ...cols.map((c) => row[c]), now, row.id);
     }
   }
 
@@ -239,7 +215,7 @@ export class Store {
 
   private markDeleted(table: string, id: string) {
     const now = new Date().toISOString();
-    this.db.prepare(`UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`).run(now, now, id);
+    this.sql.all(`UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, now, now, id);
   }
 }
 

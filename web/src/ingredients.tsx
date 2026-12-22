@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { IngredientView } from '../../server/db.ts';
 import { NUTRIENTS, type Nutrient } from '../../shared/schema.ts';
-import { ApiError, load, parseNumber, save, useData } from './data.ts';
+import { ApiError, load, parseNumber, save, useData, useDraft } from './data.ts';
 import { NUTRIENT } from './macros.tsx';
 import { Link, goUp } from './nav.tsx';
 
@@ -58,8 +58,8 @@ export function IngredientPage({ id }: { id: string }) {
 }
 
 function Form({ ing }: { ing: IngredientView }) {
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  const [base, setBase] = useState(ing.version);
+  const [draft, setDraft] = useDraft<Record<string, string>>(`ingredient/${ing.id}`, {});
+  const [base, setBase] = useDraft(`ingredient/${ing.id}/base`, ing.version);
   const [message, setMessage] = useState<{ text: string; bad: boolean }>();
   const dirty = Object.keys(draft).length > 0;
   const stored = ing as unknown as Record<string, string | number | null>;
