@@ -55,12 +55,13 @@ Built, tested with made-up data
 - [x] Rules for Claude: a fact ("3 eggs left") never changes the plan by itself, but Claude points out problems, suggests or asks
 - [x] Backup and restore include the plan
 - [x] Published. A full week takes about 3 ms to read on Cloudflare, saving five days at once took 12 ms, none refused
-- [x] Marco's targets and planning rules
+- [x] Marco's targets and planning rules. Claude's memory only points to them
+- [x] Works on Marco's phone, and Claude chat reads and changes the planning rules
+- [x] Plan-food skill in Marco's Claude account takes the plan from Nourish
 - [x] Dec 23–27 moved from the Claude doc. Totals match the doc
 
 Open
-- [ ] Marco tries it on the phone and in Claude chat
-- [ ] Replace the targets in Claude's memory with a pointer to Nourish
+- [ ] Marco tests a suggestion from Claude chat: accept it in the app, then undo it
 
 ## 3. Stock and shopping list
 - [ ] First: test the Migros connector with one product. Reading the shopping lists failed on Dec 22, and sending is untested
