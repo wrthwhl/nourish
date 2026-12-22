@@ -153,3 +153,50 @@ CREATE TABLE IF NOT EXISTS plan_changes (
   applied TEXT, -- JSON: what was there before, and the versions written
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
+
+-- ---------- stock and shopping ----------
+
+-- One row per pack or box: what was there when it was counted or bought. What is left is calculated.
+CREATE TABLE IF NOT EXISTS stock (
+  id TEXT PRIMARY KEY,
+  ingredient_id TEXT REFERENCES ingredients(id),
+  component_id TEXT REFERENCES components(id),
+  amount REAL, -- cooked food: the dry or raw weight it was made from
+  unit TEXT NOT NULL CHECK (unit IN ('g', 'pc')),
+  level TEXT CHECK (level IN ('have', 'low', 'empty')), -- instead of an amount, for oil and spices
+  rough INTEGER NOT NULL,
+  place TEXT NOT NULL CHECK (place IN ('fridge', 'freezer', 'cupboard')),
+  use_by TEXT,
+  reserve INTEGER NOT NULL, -- emergency pack, never used up by the plan
+  note TEXT NOT NULL,
+  counted_at TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT,
+  CHECK ((ingredient_id IS NULL) <> (component_id IS NULL)),
+  CHECK ((amount IS NULL) <> (level IS NULL))
+) STRICT;
+
+-- Meals Marco has confirmed. A meal without a row is still open.
+CREATE TABLE IF NOT EXISTS meals_eaten (
+  id TEXT PRIMARY KEY REFERENCES meals(id),
+  status TEXT NOT NULL CHECK (status IN ('eaten', 'skipped')),
+  at TEXT NOT NULL,
+  counted INTEGER NOT NULL, -- eaten before the food was counted that day
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+-- Extra items, and what was put on the Migros list. What the plan needs is calculated.
+CREATE TABLE IF NOT EXISTS shopping (
+  id TEXT PRIMARY KEY,
+  ingredient_id TEXT REFERENCES ingredients(id),
+  name TEXT NOT NULL,
+  amount REAL,
+  unit TEXT NOT NULL,
+  note TEXT NOT NULL,
+  wanted INTEGER NOT NULL,
+  packs INTEGER,
+  sent_at TEXT,
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;

@@ -161,14 +161,83 @@ export const mealSchema = mealFields.superRefine((m, ctx) => {
   if (m.items.some((it) => !it.ingredient_id === !it.component_id)) fail('set either ingredient_id or component_id', ['items']);
 });
 
+// ---------- stock and shopping ----------
+
+export const PLACES = ['fridge', 'freezer', 'cupboard'] as const;
+export type Place = (typeof PLACES)[number];
+export const LEVELS = ['have', 'low', 'empty'] as const;
+const moment = z.iso.datetime();
+
+const stockFields = z.object({
+  id: z.string(),
+  ingredient_id: z.string().nullable(),
+  component_id: z.string().nullable().describe('already cooked food, such as a box of lentils'),
+  amount: z.number().nonnegative().nullable().describe('what was there when it was counted or bought. For cooked food the dry or raw weight it was made from, never the cooked weight. 0 means none left'),
+  unit: z.enum(['g', 'pc']),
+  level: z.enum(LEVELS).nullable().describe('instead of an amount, for oil, spices and the like'),
+  rough: z.boolean().describe('true when the amount is not exact'),
+  place: z.enum(PLACES),
+  use_by: date.nullable(),
+  reserve: z.boolean().describe('emergency pack: the plan never uses it up'),
+  note: z.string(),
+  counted_at: moment.describe('set by the app when the amount is saved'),
+});
+export const STOCK_DEFAULTS = { ingredient_id: null, component_id: null, amount: null, unit: 'g', level: null, rough: false, use_by: null, reserve: false, note: '' };
+export const stockSchema = stockFields.superRefine((s, ctx) => {
+  const fail = (message: string) => ctx.addIssue({ code: 'custom', message, path: [] });
+  if (!s.ingredient_id === !s.component_id) fail('set either ingredient_id or component_id');
+  if ((s.amount === null) === (s.level === null)) fail('give either an amount or a level');
+  if (s.component_id && (s.unit !== 'g' || s.level)) fail('cooked food needs an amount in g');
+});
+
+/** What Marco did with a planned meal. Only an eaten meal comes off the stock. */
+const eatenFields = z.object({
+  id: z.string().describe('id of the meal'),
+  status: z.enum(['eaten', 'skipped']),
+  at: moment.describe('set by the app'),
+  counted: z.boolean().describe('true when it was eaten before Marco counted the food on the same day, so it is already in that count'),
+});
+export const eatenSchema = eatenFields;
+
+const shoppingFields = z.object({
+  id: z.string(),
+  ingredient_id: z.string().nullable(),
+  name: z.string().describe('only for things that are not an ingredient'),
+  amount: z.number().positive().nullable().describe('extra amount on top of what the plan needs'),
+  unit: z.enum(['g', 'pc']),
+  note: z.string().describe('why, e.g. "20% off this week"'),
+  wanted: z.boolean().describe('true for an extra item, false when this only records that a calculated item was sent'),
+  packs: z.number().int().positive().nullable().describe('how many packs were put on the Migros list'),
+  sent_at: moment.nullable().describe('set by the app when packs is saved'),
+});
+export const SHOPPING_DEFAULTS = { ingredient_id: null, name: '', amount: null, unit: 'g', note: '', wanted: true, packs: null, sent_at: null };
+export const shoppingSchema = shoppingFields.refine((s) => s.ingredient_id || s.name.trim(), 'set ingredient_id or name');
+
+export const boughtSchema = z.object({
+  ingredient_id: z.string().nullable().default(null),
+  shopping_id: z.string().nullable().default(null).describe('for a shopping item that is not an ingredient; it is only taken off the list'),
+  amount: z.number().positive().nullable().default(null).describe('total bought. Leave out for oil, spices and the like'),
+  unit: z.enum(['g', 'pc']).default('g'),
+  place: z.enum(PLACES).optional().describe('leave out to use the place of the last pack'),
+  use_by: date.nullable().default(null),
+  rough: z.boolean().default(false),
+}).refine((b) => b.ingredient_id || b.shopping_id, 'set ingredient_id or shopping_id');
+
 const base = z.number().int().nullable().default(null).describe('version you read; leave out only for something new');
-/** One change to the plan. Fields left out keep their value, data null removes the record. */
-export const planChangeSchema = z.discriminatedUnion('kind', [
+const stockChange = z.object({ kind: z.literal('stock'), id: z.string().optional().describe('leave out for something new, such as a new pack'), base_version: base, data: stockFields.omit({ id: true }).partial().nullable() });
+const shoppingChange = z.object({ kind: z.literal('shopping'), id: z.string().optional().describe('leave out for a new item'), base_version: base, data: shoppingFields.omit({ id: true }).partial().nullable() });
+/** One change. Fields left out keep their value, data null removes the record. */
+const planKinds = [
   z.object({ kind: z.literal('meal'), id: z.string().optional().describe('leave out for a new meal'), base_version: base, data: mealFields.omit({ id: true }).partial().nullable() }),
   z.object({ kind: z.literal('day'), id: date, base_version: base, data: daySchema.omit({ id: true }).partial().nullable() }),
   z.object({ kind: z.literal('target'), id: z.string().describe('day_type/from_date, e.g. "gym/2026-12-28"'), base_version: base, data: targetFields.omit({ id: true, day_type: true, from_date: true }).partial().nullable() }),
   z.object({ kind: z.literal('rules'), id: z.literal(RULES_ID).default(RULES_ID), base_version: base, data: z.object({ text: z.string() }) }),
-]);
+  z.object({ kind: z.literal('eaten'), id: z.string().describe('id of the meal'), base_version: base, data: eatenFields.omit({ id: true }).partial().nullable().describe('null makes the meal open again') }),
+] as const;
+export const mealPlanChange = z.discriminatedUnion('kind', planKinds);
+export const kitchenChange = z.discriminatedUnion('kind', [stockChange, shoppingChange]);
+export const extraChange = shoppingChange;
+export const planChangeSchema = z.discriminatedUnion('kind', [...planKinds, stockChange, shoppingChange]);
 
 type Stamps = { version: number; created_at: string; updated_at: string };
 export type IngredientInput = z.input<typeof ingredientSchema>;
@@ -184,5 +253,8 @@ export type MealData = z.output<typeof mealSchema>;
 export type Meal = MealData & Stamps;
 export type Target = z.output<typeof targetSchema> & Stamps;
 export type Rules = z.output<typeof rulesSchema> & Stamps;
+export type Lot = z.output<typeof stockSchema> & Stamps;
+export type Eaten = z.output<typeof eatenSchema> & Stamps;
+export type ShoppingItem = z.output<typeof shoppingSchema> & Stamps;
 export type PlanChange = z.output<typeof planChangeSchema>;
 export type PlanChangeInput = z.input<typeof planChangeSchema>;

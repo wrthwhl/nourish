@@ -4,6 +4,6 @@ import { CloudSql } from '../../server/worker.ts';
 export const current: { storage?: DurableObjectStorage } = {};
 
 export const emptySql = () => {
-  for (const t of ['plan_changes', 'meal_items', 'meal_changes', 'meals', 'plan_days', 'planning_rules', 'day_targets', 'step_components', 'steps', 'recipe_items', 'components', 'recipes', 'ingredients']) current.storage!.sql.exec(`DROP TABLE IF EXISTS ${t}`);
+  for (const t of ['shopping', 'stock', 'meals_eaten', 'plan_changes', 'meal_items', 'meal_changes', 'meals', 'plan_days', 'planning_rules', 'day_targets', 'step_components', 'steps', 'recipe_items', 'components', 'recipes', 'ingredients']) current.storage!.sql.exec(`DROP TABLE IF EXISTS ${t}`);
   return new CloudSql(current.storage!);
 };

@@ -1,0 +1,282 @@
+// Stock and shopping list. Stored is only what was counted or bought. What is left, needed and missing is calculated here.
+import { formatAmount, toGrams } from './amounts.ts';
+import type { Lookup } from './macros.ts';
+import { mealRecipe, today } from './plan.ts';
+import type { Eaten, Ingredient, Item, Lot, Meal, Place, PlanChangeInput, ShoppingItem, Unit } from './schema.ts';
+
+export type Amount = { amount: number; unit: Unit };
+export type OpenMeal = { id: string; date: string; role: string; title: string };
+export type LotView = Lot & {
+  /** null for food without an amount. */
+  left: number | null;
+  /** Nothing came off since it was counted. */
+  counted: boolean;
+  /** Meals planned after the use-by date, for which this pack is not used. */
+  too_late_for: string[];
+};
+export type Food = {
+  key: string; ingredient_id: string | null; component_id: string | null; name: string; lots: LotView[];
+  /** Without emergency packs. null when there is only a level. */
+  left: Amount | null;
+  /** What is left if the open meals were eaten too, when that differs. */
+  if_eaten: Amount | null;
+  /** What planned meals still need. */
+  needed: Amount[];
+  /** Confirmed meals used more than was there: count again. */
+  short: boolean;
+  unclear: string[];
+};
+export type Line = {
+  key: string; ingredient_id: string | null; shopping_id: string | null; name: string;
+  /** null when there is no amount, as for oil. */
+  buy: Amount | null;
+  /** The amount if the open meals were eaten, when that differs. */
+  if_eaten: Amount | null;
+  packs: number | null; pack_g: number | null; migros_id: string | null;
+  why: string[];
+  sent: { packs: number; at: string } | null;
+};
+export type Unsure = { name: string; need: string; reason: string; why: string[] };
+export type Kitchen = {
+  today: string; until: string;
+  foods: Food[];
+  /** Past meals not yet confirmed as eaten or skipped. */
+  open: OpenMeal[];
+  shopping: { lines: Line[]; unsure: Unsure[] };
+};
+
+type Use = Amount & { meal: Meal };
+/** `lots` by food, in the order they are used. */
+type Pool = { lots: Map<string, Lot[]>; left: Map<string, number> };
+type Pass = { needs: Map<string, Use[]>; missing: Map<string, Use[]>; unclear: Map<string, Use & { name: string; reason: string }>; late: Map<string, Set<string>>; wanted: Set<string> };
+
+const EPS = 0.01;
+const keyOf = (x: { ingredient_id: string | null; component_id: string | null }) => (x.component_id ? `c/${x.component_id}` : `i/${x.ingredient_id}`);
+const days = new Map<string, string>();
+/** The day in Switzerland. Remembered, because converting a time is slow. */
+function day(at: string): string {
+  if (days.size > 2000) days.clear();
+  if (!days.has(at)) days.set(at, today(new Date(at)));
+  return days.get(at)!;
+}
+export const mealTitle = (m: Meal, look: Lookup) => m.title || (m.recipe_id && look.recipe(m.recipe_id)?.title) || m.role;
+
+function convert(amount: number, from: Unit, to: Unit, ing?: Ingredient): number | null {
+  if (from === to) return amount;
+  if (!ing) return null;
+  const grams = toGrams(amount, from, ing);
+  if (grams === null || to === 'g') return grams;
+  return to === 'pc' && ing.g_per_pc ? grams / ing.g_per_pc : null;
+}
+
+/** Food that expires first is used first. */
+const order = (a: Lot, b: Lot) => (a.use_by ?? '9').localeCompare(b.use_by ?? '9') || a.counted_at.localeCompare(b.counted_at) || a.id.localeCompare(b.id);
+
+/** Takes the food of a meal out of the pool and notes what was needed, missing or not countable. */
+function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, usable: (lot: Lot) => boolean) {
+  const note = (map: Map<string, Use[]>, key: string, amount: number, unit: Unit) => {
+    const list = map.get(key);
+    if (list) list.push({ amount, unit, meal });
+    else map.set(key, [{ amount, unit, meal }]);
+  };
+  const unclear = (key: string, name: string, item: Amount, reason: string) => pass.unclear.set(`${key}/${reason}/${meal.id}`, { name, reason, amount: item.amount, unit: item.unit, meal });
+
+  /** Returns what the pool could not cover. */
+  const draw = (key: string, amount: number, unit: Unit, ing?: Ingredient): number => {
+    pass.wanted.add(`${key}/${meal.id}`);
+    let rest = amount;
+    for (const lot of pool.lots.get(key) ?? []) {
+      if (rest <= EPS) return 0;
+      if (lot.reserve || !usable(lot)) continue;
+      if (lot.amount === null) return 0; // only a level: assumed to be enough, the level says when to buy
+      const want = convert(rest, unit, lot.unit, ing);
+      if (want === null) {
+        unclear(key, ing!.name, { amount: rest, unit }, `weight per ${unit === 'pc' || lot.unit === 'pc' ? 'piece' : 'teaspoon'} unknown`);
+        return 0;
+      }
+      const got = Math.min(want, pool.left.get(lot.id)!);
+      pool.left.set(lot.id, pool.left.get(lot.id)! - got);
+      rest *= want > 0 ? 1 - got / want : 0;
+    }
+    return rest <= EPS ? 0 : rest;
+  };
+
+  const use = (item: Item, path: string[]) => {
+    if (item.amount <= EPS / 10) return;
+    if (item.component_id) {
+      const comp = look.recipe(item.component_id);
+      const main = comp?.component && comp.items.find((i) => i.key === comp.component!.main_item);
+      const key = `c/${item.component_id}`;
+      if (!comp || !main || path.includes(comp.id)) return void unclear(key, comp?.title ?? item.component_id, item, 'recipe not found');
+      if (item.state !== comp.component!.basis || item.unit !== 'g') return void unclear(key, comp.title, item, item.state === 'cooked' ? `${comp.component!.basis} weight unknown` : `amount is not in ${comp.component!.basis} weight`);
+      const rest = draw(key, item.amount, 'g');
+      if (item.amount - rest > EPS) note(pass.needs, key, item.amount - rest, 'g');
+      // What is not there cooked is cooked from its ingredients.
+      if (rest) for (const i of comp.items) use({ ...i, amount: (i.amount * rest) / main.amount }, [...path, comp.id]);
+      return;
+    }
+    const key = `i/${item.ingredient_id}`;
+    const ing = look.ingredient(item.ingredient_id!);
+    if (!ing) return void unclear(key, item.ingredient_id!, item, 'ingredient not found');
+    if (item.state === 'cooked' && ing.values_state !== 'as_sold') return void unclear(key, ing.name, item, `${ing.values_state} weight unknown`);
+    note(pass.needs, key, item.amount, item.unit);
+    const rest = draw(key, item.amount, item.unit, ing);
+    if (rest) note(pass.missing, key, rest, item.unit);
+  };
+  const base = meal.recipe_id ? look.recipe(meal.recipe_id) : undefined;
+  for (const item of mealRecipe(meal, base).recipe.items) use(item, []);
+}
+
+const newPass = (): Pass => ({ needs: new Map(), missing: new Map(), unclear: new Map(), late: new Map(), wanted: new Set() });
+
+/** A count wins: it already contains earlier days, and what was confirmed before it on the same day. */
+function comesOff(lot: Lot, meal: Meal, at: string, counted: boolean) {
+  const d = day(lot.counted_at);
+  return d < meal.date || (d === meal.date && !counted && at > lot.counted_at);
+}
+
+/** The first day whose meals can still matter for the stock. */
+export const countedSince = (lots: Lot[]): string | null => lots.filter((l) => l.amount !== null && !l.reserve).map((l) => day(l.counted_at)).sort()[0] ?? null;
+
+export type KitchenInput = { lots: Lot[]; meals: Meal[]; eaten: Map<string, Eaten>; shopping: ShoppingItem[]; look: Lookup; now?: string; until?: string };
+
+export function kitchen({ lots: all, meals, eaten, shopping, look, now = today(), until }: KitchenInput): Kitchen {
+  const lots = all.toSorted(order);
+  const byFood = Map.groupBy(lots, keyOf);
+  const pool: Pool = { lots: byFood, left: new Map(lots.map((l) => [l.id, l.amount ?? 0])) };
+  const done = meals.filter((m) => eaten.get(m.id)?.status === 'eaten').sort((a, b) => a.date.localeCompare(b.date) || eaten.get(a.id)!.at.localeCompare(eaten.get(b.id)!.at));
+  const past = newPass();
+  for (const m of done) {
+    const e = eaten.get(m.id)!;
+    if (lots.some((l) => comesOff(l, m, e.at, e.counted))) {
+      const mine = newPass();
+      take(m, look, pool, mine, (l) => comesOff(l, m, e.at, e.counted));
+      for (const [k, v] of mine.unclear) past.unclear.set(k, v);
+      // Food entered after this meal says nothing about what was missing before.
+      for (const [k, v] of mine.missing) if (byFood.get(k)?.some((l) => !l.reserve && comesOff(l, m, e.at, e.counted))) past.missing.set(k, [...(past.missing.get(k) ?? []), ...v]);
+    }
+  }
+  const open = meals.filter((m) => m.date < now && !eaten.has(m.id));
+  const last = meals.reduce((d, m) => (m.date > d ? m.date : d), now);
+  const end = until ?? last;
+  const planned = meals.filter((m) => m.date >= now && m.date <= end && !eaten.has(m.id));
+
+  const dated = lots.filter((l) => l.use_by);
+  const plan = (left: Map<string, number>) => {
+    const pass = newPass();
+    const mine = { lots: byFood, left: new Map(left) };
+    for (const m of planned) {
+      const before = (l: Lot) => !l.use_by || l.use_by >= m.date;
+      take(m, look, mine, pass, before);
+      for (const l of dated) if (!before(l) && !l.reserve && left.get(l.id)! > EPS && pass.wanted.has(`${keyOf(l)}/${m.id}`)) pass.late.set(l.id, (pass.late.get(l.id) ?? new Set()).add(`${mealTitle(m, look)}/${m.date}`));
+    }
+    return pass;
+  };
+  const next = plan(pool.left);
+  const maybe: Pool = { lots: byFood, left: new Map(pool.left) };
+  for (const m of open) take(m, look, maybe, newPass(), (l) => day(l.counted_at) <= m.date);
+  const ifEaten = open.length ? plan(maybe.left) : next;
+
+  const ingredient = (key: string) => (key.startsWith('i/') ? look.ingredient(key.slice(2)) : undefined);
+  const name = (key: string) => ingredient(key)?.name ?? look.recipe(key.slice(2))?.title ?? key.slice(2);
+  const unitOf = (key: string): Unit | undefined => byFood.get(key)?.find((l) => l.amount !== null)?.unit;
+  /** Adds up in one unit where possible. What cannot be converted stays separate. */
+  const sum = (uses: Amount[], key: string): Amount[] => {
+    const out = new Map<Unit, number>();
+    const wanted = unitOf(key) ?? (uses.every((u) => u.unit === uses[0]?.unit) ? uses[0]?.unit : 'g') ?? 'g';
+    for (const u of uses) {
+      const v = convert(u.amount, u.unit, wanted, ingredient(key));
+      out.set(v === null ? u.unit : wanted, (out.get(v === null ? u.unit : wanted) ?? 0) + (v ?? u.amount));
+    }
+    return [...out].map(([unit, amount]) => ({ unit, amount }));
+  };
+  const total = (key: string, left: Map<string, number>): Amount | null => {
+    const unit = unitOf(key);
+    if (!unit) return null;
+    const mine = byFood.get(key)!.filter((l) => l.amount !== null && !l.reserve);
+    return { unit, amount: sum(mine.map((l) => ({ amount: left.get(l.id)!, unit: l.unit })), key).find((a) => a.unit === unit)?.amount ?? 0 };
+  };
+  const why = (uses: Use[]) => [...new Set(uses.map((u) => `${mealTitle(u.meal, look)}/${u.meal.date}`))];
+  const differs = (a: Amount | null, b: Amount | null) => (b && Math.abs((a?.amount ?? 0) - b.amount) > EPS ? b : null);
+
+  const foods = [...byFood].map(([key, mine]): Food => {
+    const views = mine.map((l): LotView => ({
+      ...l, left: l.amount === null ? null : pool.left.get(l.id)!, counted: l.amount === null || pool.left.get(l.id) === l.amount, too_late_for: [...(next.late.get(l.id) ?? [])],
+    }));
+    const left = total(key, pool.left);
+    return {
+      key, ingredient_id: mine[0]!.ingredient_id, component_id: mine[0]!.component_id, name: name(key),
+      // An empty pack only matters when there is no other.
+      lots: views.some((l) => l.left !== 0) ? views.filter((l) => l.left !== 0) : views.slice(-1),
+      left, if_eaten: differs(left, total(key, maybe.left)), needed: sum(next.needs.get(key) ?? [], key),
+      short: past.missing.has(key), unclear: [...past.unclear].filter(([k]) => k.startsWith(`${key}/`)).map(([, u]) => `${mealTitle(u.meal, look)}: ${formatAmount(u.amount, u.unit)}, ${u.reason}`),
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+
+  // ---------- shopping ----------
+  const lines: Line[] = [];
+  const unsure: Unsure[] = [];
+  const text = (list: Amount[]) => list.map((a) => formatAmount(a.amount, a.unit)).join(' + ');
+  const level = (key: string) => byFood.get(key)?.find((l) => l.level)?.level;
+  const line = (key: string, buy: Amount | null, rest: Partial<Line>): Line => {
+    const ing = ingredient(key);
+    const row = shopping.find((s) => s.ingredient_id === ing?.id && ing);
+    const grams = buy && ing ? toGrams(buy.amount, buy.unit, ing) : null;
+    return {
+      key, ingredient_id: ing?.id ?? null, shopping_id: row?.id ?? null, name: name(key), buy, if_eaten: null,
+      packs: grams !== null && ing?.pack_g ? Math.ceil(grams / ing.pack_g - 0.001) : null, pack_g: ing?.pack_g ?? null, migros_id: ing?.migros_id ?? null,
+      why: [], sent: row?.packs ? { packs: row.packs, at: row.sent_at! } : null, ...rest,
+    };
+  };
+  const extras = shopping.filter((s) => s.wanted);
+  const keys = new Set([...next.missing.keys(), ...ifEaten.missing.keys(), ...lots.filter((l) => l.level && l.level !== 'have').map(keyOf), ...extras.filter((s) => s.ingredient_id).map((s) => `i/${s.ingredient_id}`)]);
+  for (const key of keys) {
+    const extra = extras.filter((s) => `i/${s.ingredient_id}` === key);
+    const notes = extra.map((s) => s.note || 'extra');
+    if (level(key) || extra.some((s) => s.amount === null)) {
+      lines.push(line(key, null, { why: [...(level(key) && level(key) !== 'have' ? [level(key) === 'low' ? 'running low' : 'empty'] : []), ...notes, ...why(next.needs.get(key) ?? [])] }));
+      continue;
+    }
+    const known = byFood.has(key);
+    const missing = next.missing.get(key) ?? [];
+    if (!known && missing.length) unsure.push({ name: name(key), need: text(sum(missing, key)), reason: 'not in your stock', why: why(missing) });
+    const uses = [...(known ? missing : []), ...extra.map((s) => ({ amount: s.amount!, unit: s.unit }))];
+    const other = [...(known ? ifEaten.missing.get(key) ?? [] : []), ...extra.map((s) => ({ amount: s.amount!, unit: s.unit }))];
+    const [buy, ...odd] = sum(uses, key);
+    const [then] = sum(other, key);
+    if (odd.length) unsure.push({ name: name(key), need: text(odd), reason: 'cannot be added up, weight per piece or teaspoon unknown', why: why(missing) });
+    if (buy || then) lines.push(line(key, buy ?? null, { if_eaten: differs(buy ?? null, then ?? null), why: [...why(known ? (missing.length ? missing : ifEaten.missing.get(key) ?? []) : []), ...notes] }));
+  }
+  for (const s of extras.filter((x) => !x.ingredient_id)) {
+    lines.push({ key: `s/${s.id}`, ingredient_id: null, shopping_id: s.id, name: s.name, buy: s.amount === null ? null : { amount: s.amount, unit: s.unit }, if_eaten: null, packs: null, pack_g: null, migros_id: null, why: s.note ? [s.note] : [], sent: s.packs ? { packs: s.packs, at: s.sent_at! } : null });
+  }
+  // Already sent, but no longer needed: it may still be on the Migros list.
+  for (const s of shopping) if (!s.wanted && s.packs && !lines.some((l) => l.shopping_id === s.id)) lines.push(line(`i/${s.ingredient_id}`, null, { shopping_id: s.id, why: ['no longer needed'], sent: { packs: s.packs, at: s.sent_at! } }));
+  const grouped = Map.groupBy(next.unclear.values(), (u) => `${u.name}/${u.reason}`);
+  for (const list of grouped.values()) unsure.push({ name: list[0]!.name, need: text(sum(list, '')), reason: list[0]!.reason, why: why(list) });
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+  return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
+}
+
+export type Bought = { ingredient_id?: string | null; shopping_id?: string | null; amount?: number | null; unit?: 'g' | 'pc'; place?: Place; use_by?: string | null; rough?: boolean };
+
+/** Turns a purchase into changes: new packs in the stock, and off the shopping list. */
+export function purchase(k: Kitchen, rows: ShoppingItem[], items: Bought[]): PlanChangeInput[] {
+  const off = new Map<string, ShoppingItem>();
+  const out: PlanChangeInput[] = [];
+  for (const b of items) {
+    for (const r of rows) if (r.id === b.shopping_id || (b.ingredient_id && r.ingredient_id === b.ingredient_id)) off.set(r.id, r);
+    if (!b.ingredient_id) continue;
+    const lots = k.foods.find((f) => f.ingredient_id === b.ingredient_id)?.lots ?? [];
+    const known = lots.find((l) => l.level);
+    const place = b.place ?? lots.find((l) => !l.reserve)?.place ?? 'cupboard';
+    if (known && b.amount == null) out.push({ kind: 'stock', id: known.id, base_version: known.version, data: { level: 'have' } });
+    else if (b.amount == null) out.push({ kind: 'stock', data: { ingredient_id: b.ingredient_id, level: 'have', place } });
+    else {
+      // From now on with an amount instead of a level.
+      if (known) out.push({ kind: 'stock', id: known.id, base_version: known.version, data: null });
+      out.push({ kind: 'stock', data: { ingredient_id: b.ingredient_id, amount: b.amount, unit: b.unit ?? 'g', place, use_by: b.use_by ?? null, rough: b.rough ?? false } });
+    }
+  }
+  return [...out, ...[...off.values()].map((r) => ({ kind: 'shopping' as const, id: r.id, base_version: r.version, data: null }))];
+}

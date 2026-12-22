@@ -76,7 +76,7 @@ test('Claude suggests, changes and undoes, and the app accepts', async () => {
   assert.equal((await post(`/api/plan-changes/${s.data.id}/accept`)).status, 409);
   const p = await read();
   assert.equal(p.rules.text, 'low GI');
-  assert.deepEqual(p.days[2].meals[0].eaten, ['2 pc Egg', '60 g Cooked lentils (dry)']);
+  assert.deepEqual(p.days[2].meals[0].amounts, ['2 pc Egg', '60 g Cooked lentils (dry)']);
   assert.equal(p.days[2].type, 'gym');
 
   const m = p.days[2].meals[0];
@@ -89,4 +89,29 @@ test('Claude suggests, changes and undoes, and the app accepts', async () => {
   assert.equal((await post('/api/plan', { changes: [{ kind: 'meal', id: m.id, base_version: 1, data: { note: 'old' } }] })).status, 409);
   assert.equal((await post('/api/plan', { changes: [{ kind: 'nonsense' }] })).status, 400);
   assert.equal((await app.request('/api/plan/tomorrow', { headers: { host: 'localhost' } })).status, 400);
+});
+
+test('Claude reads the stock and shopping list, records a purchase and undoes it', async () => {
+  const stock = { kind: 'stock', data: { ingredient_id: 'egg', amount: 3, unit: 'pc', place: 'fridge' } };
+  const s = await call('change_stock', { reason: 'Marco counted', changes: [stock] });
+  assert.deepEqual(s.data.other, ['Egg: 3 pc'], s.text);
+  const eggs = async () => (await call('get_stock')).data.foods.find((f: { name: string }) => f.name === 'Egg').left;
+  assert.equal(await eggs(), '3 pc');
+  const ask = await call('suggest_shopping', { reason: 'On offer', changes: [{ kind: 'shopping', data: { ingredient_id: 'egg', amount: 10, unit: 'pc', note: 'on offer' } }] });
+  assert.deepEqual([ask.data.status, ask.data.other], ['open', ['Buy 10 pc Egg. on offer']], ask.text);
+  const buy = async () => (await call('get_shopping_list')).data.buy.map((l: { name: string; amount: string }) => `${l.amount} ${l.name}`);
+  assert.deepEqual(await buy(), []);
+  await call('resolve_plan_change', { id: ask.data.id, action: 'accept' });
+  assert.deepEqual(await buy(), ['10 pc Egg']);
+  const b = await call('record_purchase', { items: [{ ingredient_id: 'egg', amount: 10, unit: 'pc' }] });
+  assert.equal(await eggs(), '13 pc', b.text);
+  assert.deepEqual(await buy(), []);
+  await call('resolve_plan_change', { id: b.data.id, action: 'undo' });
+  assert.deepEqual([await eggs(), await buy()], ['3 pc', ['10 pc Egg']]);
+
+  const post = (path: string, body: object) => app.request(path, { method: 'POST', body: JSON.stringify(body), headers: { host: 'localhost:3040' } });
+  assert.equal((await post('/api/bought', { items: [{ ingredient_id: 'egg', amount: 6, unit: 'pc' }] })).status, 200);
+  assert.equal((await post('/api/bought', { items: [{}] })).status, 400);
+  assert.equal(await eggs(), '9 pc');
+  assert.equal((await app.request('/api/kitchen?until=never', { headers: { host: 'localhost' } })).status, 400);
 });

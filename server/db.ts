@@ -54,6 +54,7 @@ export class Store extends Tables {
       const used = this.listIngredients().find((i) => i.id === id)!.used_in;
       if (used.length) throw new StoreError(409, `${ing.name} is used in: ${used.map((u) => u.title).join(', ')}`);
       this.notPlanned(id, ing.name);
+      if (this.one('SELECT id FROM stock WHERE ingredient_id = ?1 AND deleted_at IS NULL UNION SELECT id FROM shopping WHERE ingredient_id = ?1 AND deleted_at IS NULL', id)) throw new StoreError(409, `${ing.name} is in the stock or on the shopping list`);
       this.markDeleted('ingredients', id);
       this.sql.all('UPDATE ingredients SET version = version + 1 WHERE id = ?', id);
     });
@@ -125,6 +126,7 @@ export class Store extends Tables {
       const used = this.usedIn(id);
       if (used.length) throw new StoreError(409, `${r.title} is used in: ${used.map((u) => u.title).join(', ')}`);
       this.notPlanned(id, r.title);
+      if (this.one('SELECT id FROM stock WHERE component_id = ? AND deleted_at IS NULL', id)) throw new StoreError(409, `${r.title} is in the stock`);
       this.markDeleted('recipes', id);
       this.markDeleted('components', id);
       this.sql.all('UPDATE recipes SET version = version + 1 WHERE id = ?', id);

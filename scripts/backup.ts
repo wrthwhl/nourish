@@ -10,4 +10,4 @@ if (!records.ingredients.length && !records.recipes.length) throw new Error('The
 mkdirSync(folder, { recursive: true });
 const file = join(folder, `nourish-${new Date().toISOString().slice(0, 19).replaceAll(':', '-')}.json`);
 writeFileSync(file, `${JSON.stringify(records, null, 1)}\n`, { flag: 'wx' });
-console.log(`Saved ${records.ingredients.length} ingredients and ${records.recipes.length} recipes, ${records.plan?.meals.length ?? 0} planned meals to ${file}`);
+console.log(`Saved ${records.ingredients.length} ingredients and ${records.recipes.length} recipes, ${records.plan?.meals.length ?? 0} planned meals and ${records.plan?.stock?.length ?? 0} stock entries to ${file}`);

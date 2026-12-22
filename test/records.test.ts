@@ -31,6 +31,10 @@ test('a backup restores everything into an empty app and never overwrites', asyn
     { kind: 'day', id: '2030-01-02', data: { type: 'gym', note: 'prep' } },
     { kind: 'target', id: 'gym/2030-01-01', data: { kcal_max: 2000 } },
     { kind: 'rules', data: { text: 'low GI' } },
+    { kind: 'eaten', id: 'past', data: { status: 'eaten', at: '2020-01-01T12:00:00.000Z', counted: true } },
+    { kind: 'stock', id: 'eggs', data: { ingredient_id: 'egg', amount: 6, unit: 'pc', place: 'fridge', use_by: '2030-01-09', rough: true, counted_at: '2019-12-30T12:00:00.000Z' } },
+    { kind: 'stock', id: 'box', data: { component_id: 'cooked-lentils', amount: 60, place: 'freezer', reserve: true } },
+    { kind: 'shopping', id: 'paste', data: { name: 'Toothpaste', packs: 1 } },
   ]);
   full.deleteRecipe('fried-tofu', 1);
   full.deleteIngredient('tofu', 1);
@@ -41,15 +45,17 @@ test('a backup restores everything into an empty app and never overwrites', asyn
   const backup = JSON.parse(JSON.stringify(await readAll(from)));
   assert.equal(backup.ingredients.length, 3);
   assert.deepEqual(backup.recipes.map((r: { id: string }) => r.id), ['cooked-lentils', 'egg-lentils']); // components first
-  assert.equal((await addMissing(to, backup)).added.length, 11);
+  assert.equal((await addMissing(to, backup)).added.length, 15);
   assert.deepEqual(differences(backup, await readAll(to)), []);
   assert.deepEqual(empty.viewRecipe('egg-lentils').macros_per_serving, full.viewRecipe('egg-lentils').macros_per_serving);
 
   for (const date of ['2020-01-01', '2030-01-02']) assert.deepEqual(copy.plan.week(date).days.map((d) => d.macros.totals), old.plan.week(date).days.map((d) => d.macros.totals));
   assert.equal(copy.plan.week('2020-01-01').days[2]!.macros.totals.kcal, 120);
+  assert.deepEqual(copy.plan.kitchen(), { ...old.plan.kitchen(), changes: copy.plan.kitchen().changes, items: copy.plan.kitchen().items, foods: copy.plan.kitchen().foods });
+  assert.equal(copy.plan.kitchen().foods.find((f) => f.name === 'Egg')!.left!.amount, 6);
   assert.equal(empty.listRecipes().length, 2);
 
   empty.saveRecipe({ id: 'egg-lentils', notes: 'newer' }, 1);
-  assert.equal((await addMissing(to, backup)).skipped.length, 11);
+  assert.equal((await addMissing(to, backup)).skipped.length, 15);
   assert.deepEqual(differences(backup, await readAll(to)), ['recipes egg-lentils: notes']);
 });

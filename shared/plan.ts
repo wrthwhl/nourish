@@ -4,7 +4,8 @@ import { itemMacros, zero, type Gap, type Lookup, type Macros, type Totals } fro
 import { NUTRIENTS, type DayType, type Item, type MealData, type RecipeData, type Target } from './schema.ts';
 
 /** Today's date where Marco lives. Cloudflare's own clock runs on UTC. */
-export const today = (now = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich' }).format(now);
+const swiss = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich' });
+export const today = (now = new Date()) => swiss.format(now);
 
 export function addDays(date: string, days: number): string {
   const d = new Date(`${date}T12:00:00Z`);

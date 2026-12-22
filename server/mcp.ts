@@ -4,7 +4,7 @@ import * as z from 'zod';
 import { formatAmount } from '../shared/amounts.ts';
 import type { MealMacros } from '../shared/plan.ts';
 import { today } from '../shared/plan.ts';
-import { NUTRIENTS, ingredientChange, planChangeSchema, recipeChange } from '../shared/schema.ts';
+import { NUTRIENTS, boughtSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange } from '../shared/schema.ts';
 import { StoreError, type Store } from './db.ts';
 import type { ChangeView, MealView, Plan } from './plan.ts';
 
@@ -18,9 +18,14 @@ const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recip
 - Acid (yuzu, lime) goes in per serving, never into a batch. Greens, spinach, avocado and quark dollops go in at reheat or serving. Sear mushrooms dry, first.
 - Weekly plan: read get_plan first. It holds the targets for gym and rest days and Marco's planning rules. Follow them, and use only these targets, not remembered ones.
 - Marco decides about the plan. What you come up with yourself goes in as a suggestion (suggest_plan_change). Use change_plan only for what Marco asked for directly ("put dinner with friends on Thursday") or agreed to in this chat.
-- A fact such as "3 eggs left" does not change the plan or a shopping list by itself. Check it against the plan. If it causes a problem, say so and suggest a change. If it is unclear what Marco means or wants, ask.
+- Stock: read get_stock first. What Marco states about his stock ("3 eggs left", "the oats are finished") is saved right away with change_stock, as a new count. If it does not fit what Nourish expects, or it is unclear what he means, ask first. If he says it is only a test, save nothing.
+- A fact never changes the plan by itself. Check it against what planned meals still need. If it causes a problem, say so and suggest a change or buying more.
+- A planned meal only comes off the stock when it is confirmed. Set it to eaten or skipped (change_plan, kind eaten) only when Marco says so. If amounts differed, correct the meal too. Mention open meals (open_meals) when he talks about food or shopping, and ask. Never assume.
+- Cooked food in the stock is measured in the dry or raw weight it was made from. If you only know the cooked weight, ask for the dry or raw weight. Never use a fixed factor.
+- Shopping: get_shopping_list says what is missing. Before sending it, ask about open meals and "unsure" items, and look ahead: days after the plan, shop closures, promotions for products Marco uses. Suggest extras with suggest_shopping and a reason; they count only after his yes.
+- Migros: after his OK, put the items on his Migros list with the Migros connector. Never remove or change what he put there himself; the connector sets a quantity, so read the list first and add to what is there. Then record the packs with change_stock (kind shopping). He does not tick items off: they disappear from the Migros list when he buys them. So later compare: what was sent and is gone was probably bought. Ask, then use record_purchase.
 - Eating out or anything without a recipe or label: estimate the macros, save them as estimate, tell Marco the numbers and that they are estimated. Never use an estimate for food whose values are in Nourish, and never put estimates into ingredients.
-- The plan is what is planned, not what was eaten.
+- The plan is what is planned. Only meals marked as eaten were eaten.
 - Known limit: Nourish runs on Cloudflare's free plan, meant for 10 ms of computing time per request. Some connector calls have taken up to 14 ms without being refused. If a call fails with a server error (such as 503 or Cloudflare error 1102), this may be why. For a read, try once more. For a save, read the record first to see whether it was saved. If it keeps failing, tell Marco and mention this limit instead of retrying.`;
 
 const baseVersion = z.number().int().nullable().default(null).describe('version you read; leave out only for a new record');
@@ -42,9 +47,10 @@ const gaps = (m: MealMacros) => m.gaps.map((g) => `${g.name}: ${g.reason}${g.nut
 const amounts = (m: MealView) => m.recipe.items.map((it) => (it.amount === 0 ? `left out: ${m.recipe.names[it.key]}` : `${formatAmount(it.amount, it.unit)} ${m.recipe.names[it.key]}${it.state === 'as_sold' ? '' : ` (${it.state})`}`));
 /** Leaves out what is empty, so a week stays short. */
 const short = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== '' && !(Array.isArray(v) && !v.length)));
-const forClaude = ({ id, version, role, recipe_id, servings, changes, items, estimate, note, recipe, macros }: MealView) => short({
+const forClaude = ({ id, version, date, role, recipe_id, servings, changes, items, estimate, note, recipe, macros, eaten }: MealView) => short({
   id, version, role, title: recipe.title, recipe_id, servings, changes, items: items.map(short), estimate: estimate && short(estimate), note,
-  eaten: recipe_id ? amounts({ recipe } as MealView) : [], macros: rounded(macros),
+  status: eaten?.status ?? (date < today() ? 'open' : 'planned'), eaten_version: eaten?.version,
+  amounts: recipe_id ? amounts({ recipe } as MealView) : [], macros: rounded(macros),
 });
 const change = (c: ChangeView) => ({
   id: c.id, status: c.status, reason: c.reason, dates: c.dates, still_fits: c.current, other: c.other,
@@ -52,7 +58,7 @@ const change = (c: ChangeView) => ({
   day_totals: c.days.map((d) => ({ date: d.date, now: rounded(d.before.macros), then: rounded(d.after.macros), checks: d.after.checks })),
 });
 function planForClaude(plan: Plan, date: string) {
-  const { from, days, changes } = plan.week(date);
+  const { from, days, open, changes } = plan.week(date);
   const { targets, rules, changes: more } = plan.planning();
   return {
     today: today(), week_from: from, rules, targets: targets.map(({ created_at, updated_at, ...t }) => t),
@@ -60,7 +66,36 @@ function planForClaude(plan: Plan, date: string) {
       date: d.date, type: d.type, note: d.note, version: d.version, total: rounded(d.macros), checks: d.checks, gaps: gaps(d.macros),
       most_sodium_from: d.macros.sodium.map((s) => `${s.name} ${Math.round(s.sodium_mg)} mg`), meals: d.meals.map(forClaude),
     })),
+    open_meals: open,
     changes: [...changes, ...more].map(change),
+  };
+}
+
+const size = (a: { amount: number; unit: 'g' | 'pc' | (string & {}) } | null) => a && formatAmount(a.amount, a.unit as 'g');
+function stockForClaude(plan: Plan) {
+  const { today: now, until, foods, open, changes } = plan.kitchen();
+  return {
+    today: now, planned_until: until, open_meals: open,
+    foods: foods.map((f) => short({
+      name: f.name, ingredient_id: f.ingredient_id, component_id: f.component_id, left: size(f.left), left_if_open_meals_were_eaten: size(f.if_eaten),
+      planned_meals_need: f.needed.map(size).join(' + '), more_used_than_was_there: f.short || null, not_counted: f.unclear,
+      packs: f.lots.map(({ id, version, left, unit, level, rough, counted, place, use_by, reserve, note, counted_at, too_late_for }) => short({
+        id, version, left: left === null ? null : size({ amount: left, unit }), level, rough: rough || null, place, use_by, emergency_pack: reserve || null, note,
+        [counted ? 'counted_at' : 'calculated_since']: counted_at, expires_before: too_late_for,
+      })),
+    })),
+    changes: changes.map(change),
+  };
+}
+function shoppingForClaude(plan: Plan, until?: string) {
+  const k = plan.kitchen(until);
+  return {
+    today: k.today, until: k.until, open_meals: k.open,
+    buy: k.shopping.lines.map((l) => short({
+      name: l.name, ingredient_id: l.ingredient_id, amount: size(l.buy), amount_if_open_meals_were_eaten: size(l.if_eaten), packs: l.packs, pack_g: l.pack_g, migros_id: l.migros_id,
+      why: l.why, on_migros_list: l.sent, shopping_id: l.shopping_id, version: k.items.find((i) => i.id === l.shopping_id)?.version ?? null,
+    })),
+    unsure: k.shopping.unsure, changes: k.changes.map(change),
   };
 }
 
@@ -111,15 +146,15 @@ export function mcpHandler(store: Store, plan: Plan) {
 
     const changeInput = z.object({
       reason: z.string().min(1).describe('one short sentence, shown to Marco'),
-      changes: z.array(planChangeSchema).min(1).describe('saved together or not at all'),
+      changes: z.array(mealPlanChange).min(1).describe('saved together or not at all'),
     });
     server.registerTool('suggest_plan_change', {
-      description: 'Suggest changes to meals, days (gym or rest, note), targets or planning rules. Nothing changes until Marco accepts. Returns the effect on the day totals.',
+      description: 'Suggest changes to meals, days (gym or rest, note), targets or planning rules (not for confirming meals). Nothing changes until Marco accepts. Returns the effect on the day totals.',
       inputSchema: changeInput, annotations: write,
     }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, false))));
 
     server.registerTool('change_plan', {
-      description: 'Change the plan now. Only for what Marco asked for directly or agreed to in this chat, otherwise use suggest_plan_change. Marco sees it marked as your change and can undo it.',
+      description: 'Change the plan now, or confirm a meal (kind eaten). Only for what Marco asked for directly or agreed to in this chat, otherwise use suggest_plan_change. Marco sees it marked as your change and can undo it.',
       inputSchema: changeInput, annotations: write,
     }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, true))));
 
@@ -128,7 +163,31 @@ export function mcpHandler(store: Store, plan: Plan) {
       inputSchema: z.object({ id: z.string(), action: z.enum(['accept', 'decline', 'undo']) }), annotations: write,
     }, async ({ id, action }) => run(() => change(plan.resolve(id, action))));
 
-    server.registerTool('export_plan', { description: 'For the backup script only: the whole plan as stored. Use get_plan to read it.', annotations: read }, async () =>
+    server.registerTool('get_stock', {
+      description: 'What Marco has at home: amounts left, use-by dates, what planned meals still need, and past meals not confirmed yet. Read this first for any question about food at home.', annotations: read,
+    }, async () => run(() => stockForClaude(plan)));
+
+    server.registerTool('get_shopping_list', {
+      description: 'What to buy for the planned meals, minus the stock, plus staples running low and extras. "unsure" names food that could not be counted: ask Marco about it.',
+      inputSchema: z.object({ until: z.iso.date().optional().describe('last day to cover; default everything planned') }), annotations: read,
+    }, async ({ until }) => run(() => shoppingForClaude(plan, until)));
+
+    server.registerTool('change_stock', {
+      description: 'Save what Marco said about his stock (a count, a new pack, a use-by date, a level) or about the shopping list (an extra he asked for, or packs you put on the Migros list: id = ingredient_id, wanted false, packs). Saving an amount is a new count and replaces the calculated one. If he counted several packs of a food, send all of them together. Marco can undo it.',
+      inputSchema: z.object({ reason: changeInput.shape.reason, changes: z.array(kitchenChange).min(1).describe('saved together or not at all') }), annotations: write,
+    }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, true))));
+
+    server.registerTool('suggest_shopping', {
+      description: 'Suggest extra shopping items, for example a promotion or food for the days after the plan. They are on the list only after Marco accepts.',
+      inputSchema: z.object({ reason: changeInput.shape.reason, changes: z.array(extraChange).min(1) }), annotations: write,
+    }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, false))));
+
+    server.registerTool('record_purchase', {
+      description: 'Put what Marco bought into the stock and take it off the shopping list. Only what he says he bought or what is on his receipt. Give the amount in g or pieces, the place for new food, and the use-by date if known.',
+      inputSchema: z.object({ items: z.array(boughtSchema).min(1) }), annotations: write,
+    }, async ({ items }) => run(() => change(plan.proposeBought(items))));
+
+    server.registerTool('export_plan', { description: 'For the backup script only: the whole plan and stock as stored. Use get_plan to read it.', annotations: read }, async () =>
       run(() => plan.export()));
 
     return server;

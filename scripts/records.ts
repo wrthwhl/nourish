@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 export const LIVE = 'https://nourish.example.com';
 export const KEYCHAIN = 'nourish-mac-key';
 type Rec = { id: string; [field: string]: any };
-export type PlanRecords = { days: Rec[]; meals: Rec[]; targets: Rec[]; rules: Rec | null; deleted: { ingredients: Rec[]; recipes: Rec[] } };
+export type PlanRecords = { days: Rec[]; meals: Rec[]; targets: Rec[]; rules: Rec | null; eaten?: Rec[]; stock?: Rec[]; shopping?: Rec[]; deleted: { ingredients: Rec[]; recipes: Rec[] } };
 /** Drafts and older backups have no plan. */
 export type Records = { ingredients: Rec[]; recipes: Rec[]; plan?: PlanRecords };
 type Fetch = typeof fetch;
@@ -91,6 +91,7 @@ async function addPlan(to: Connection, plan: PlanRecords, added: string[], skipp
   add('rules', plan.rules ? [plan.rules] : [], there.rules ? [there.rules] : []);
   add('day', plan.days, there.days);
   add('meal', plan.meals, there.meals);
+  add('eaten', plan.eaten ?? [], there.eaten ?? []);
   // Recipes that were deleted, but that past meals still use: add them, then delete them again.
   const has = async (list: string) => new Set(((await to.call(list)) as Rec[]).map((r) => r.id));
   const [ingredients, recipes] = [await has('list_ingredients'), await has('list_recipes')];
@@ -100,14 +101,18 @@ async function addPlan(to: Connection, plan: PlanRecords, added: string[], skipp
   for (let i = 0; i < changes.length; i += 25) await to.call('change_plan', { reason: 'Restored from a copy', changes: changes.slice(i, i + 25) });
   for (const { id } of again.recipes.toReversed()) await to.call('delete_recipe', { id, base_version: (await to.call('get_recipe', { id })).version });
   for (const { id } of again.ingredients) await to.call('delete_ingredient', { id, base_version: ((await to.call('list_ingredients', { search: id })) as Rec[]).find((i) => i.id === id)!.version });
-  added.push(...changes.map((c) => `${c.kind} ${c.id}`));
+  const meals = changes.splice(0);
+  add('stock', plan.stock ?? [], there.stock ?? []);
+  add('shopping', plan.shopping ?? [], there.shopping ?? []);
+  for (let i = 0; i < changes.length; i += 25) await to.call('change_stock', { reason: 'Restored from a copy', changes: changes.slice(i, i + 25) });
+  added.push(...[...meals, ...changes].map((c) => `${c.kind} ${c.id}`));
 }
 
 /** Compares content, not versions and dates. Names every record that is missing or different. */
 export function differences(a: Records, b: Records): string[] {
   const out: string[] = [];
   const lists = ({ ingredients, recipes, plan }: Records): Record<string, Rec[]> => ({
-    ingredients, recipes, ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals, targets: plan.targets, rules: plan.rules ? [plan.rules] : [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes }),
+    ingredients, recipes, ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals, targets: plan.targets, rules: plan.rules ? [plan.rules] : [], eaten: plan.eaten ?? [], stock: plan.stock ?? [], shopping: plan.shopping ?? [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes }),
   });
   const [la, lb] = [lists(a), lists(b)];
   for (const kind of Object.keys(la)) {

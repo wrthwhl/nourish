@@ -2,7 +2,9 @@
 import { Hono, type Context } from 'hono';
 import { StoreError, type Store } from './db.ts';
 import { mcpHandler } from './mcp.ts';
+import { boughtSchema } from '../shared/schema.ts';
 import type { Plan } from './plan.ts';
+import { parse } from './tables.ts';
 
 /** `hosts` are the names the app answers to. This stops other websites from reaching it through your browser. */
 export function createApp({ store, plan }: { store: Store; plan: Plan }, hosts: string[]) {
@@ -47,6 +49,11 @@ export function createApp({ store, plan }: { store: Store; plan: Plan }, hosts: 
   app.get('/api/plan/:date', (c) => c.json(plan.week(c.req.param('date'))));
   app.get('/api/meals/:id', (c) => c.json(plan.meal(c.req.param('id'))));
   app.get('/api/planning', (c) => c.json(plan.planning()));
+  app.get('/api/kitchen', (c) => c.json(plan.kitchen(c.req.query('until'))));
+  app.post('/api/bought', async (c) => {
+    plan.bought(parse(boughtSchema.array().min(1), (await body(c)).items));
+    return c.json({ ok: true });
+  });
   app.post('/api/plan', async (c) => {
     plan.change((await body(c)).changes);
     return c.json({ ok: true });
