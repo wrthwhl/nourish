@@ -39,4 +39,3 @@ Runs on Cloudflare's free plan at https://nourish.example.com, data stored in th
 - Login is a Cloudflare Access app ("nourish", policy "Only me") where `/mcp` is a public path, because the connector has its own keys.
 - To publish: ask Marco, run `node scripts/backup.ts`, then `npm run deploy` (runs all tests first).
 - To cut off access: a new key locks out the old one, removing the custom domain locks out everyone.
-
