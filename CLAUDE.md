@@ -16,7 +16,9 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What
 - `shared/schema.ts`: the shape of every record. Start here for data changes, then `server/schema.sql`.
 - `shared/amounts.ts`, `shared/macros.ts`: scaling, units, macros.
 - `server/index.ts` starts the app on a normal computer (`server/sqlite.ts`), `server/worker.ts` on Cloudflare. `server/auth.ts` decides who gets in on Cloudflare.
-- `server/db.ts`: all reading and writing. `server/app.ts` (API) and `server/mcp.ts` (Claude connector) only call it.
+- `server/db.ts` (recipes, ingredients) and `server/plan.ts` (weekly plan): all reading and writing, on top of `server/tables.ts`. `server/app.ts` (API) and `server/mcp.ts` (Claude connector) only call them.
+- `shared/plan.ts`: turns a planned meal into what is eaten, adds up days, compares with targets. A meal stores only what differs from its recipe.
+- Every plan change goes through `Plan.change` (Marco) or `Plan.propose` (Claude, kept with the state before, so it can be undone).
 - `web/src/`: phone screens (Preact).
 
 `server/schema.sql` only creates missing tables. Changing an existing table needs a migration step, which does not exist yet.

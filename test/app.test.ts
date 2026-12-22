@@ -3,13 +3,13 @@ import { serve } from '@hono/node-server';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createApp } from '../server/app.ts';
-import { Store } from '../server/db.ts';
+import { open } from '../server/plan.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
-const store = new Store(emptySql());
+const { store, plan } = open(emptySql());
 seed(store);
-const app = createApp(store, ['localhost', '127.0.0.1']);
+const app = createApp({ store, plan }, ['localhost', '127.0.0.1']);
 let server: ReturnType<typeof serve>;
 let client: Client;
 
@@ -60,4 +60,33 @@ test('the API reports problems clearly and refuses other sites', async () => {
   assert.equal((await req('/api/recipes', {}, { host: 'evil.example' })).status, 403);
   assert.equal((await req('/api/recipes', {}, { origin: 'https://evil.example' })).status, 403);
   assert.equal((await req('/mcp', { method: 'POST' }, { origin: 'https://evil.example' })).status, 403);
+});
+
+test('Claude suggests, changes and undoes, and the app accepts', async () => {
+  const changes = [{ kind: 'meal', data: { date: '2030-01-02', role: 'Dinner', recipe_id: 'egg-lentils' } }, { kind: 'day', id: '2030-01-02', data: { type: 'gym' } }, { kind: 'rules', data: { text: 'low GI' } }];
+  const s = await call('suggest_plan_change', { reason: 'Dinner is missing', changes });
+  assert.equal(s.data.status, 'open', s.text);
+  assert.equal(s.data.day_totals[0].then.kcal, 330);
+  const read = async () => (await call('get_plan', { date: '2030-01-04' })).data;
+  assert.equal((await read()).days[2].meals.length, 0);
+  assert.equal((await read()).changes.length, 1);
+
+  const post = (path: string, body: object = {}) => app.request(path, { method: 'POST', body: JSON.stringify(body), headers: { host: 'localhost:3040' } });
+  assert.equal((await post(`/api/plan-changes/${s.data.id}/accept`)).status, 200);
+  assert.equal((await post(`/api/plan-changes/${s.data.id}/accept`)).status, 409);
+  const p = await read();
+  assert.equal(p.rules.text, 'low GI');
+  assert.deepEqual(p.days[2].meals[0].eaten, ['2 pc Egg', '60 g Cooked lentils (dry)']);
+  assert.equal(p.days[2].type, 'gym');
+
+  const m = p.days[2].meals[0];
+  const c = await call('change_plan', { reason: 'Marco asked', changes: [{ kind: 'meal', id: m.id, base_version: m.version, data: { changes: [{ key: 'e', amount: 0 }] } }] });
+  assert.match(c.data.meals[0].id, new RegExp(m.id));
+  assert.equal((await read()).days[2].total.kcal, 180);
+  assert.equal((await call('resolve_plan_change', { id: c.data.id, action: 'undo' })).data.status, 'undone');
+  assert.equal((await read()).days[2].total.kcal, 330);
+
+  assert.equal((await post('/api/plan', { changes: [{ kind: 'meal', id: m.id, base_version: 1, data: { note: 'old' } }] })).status, 409);
+  assert.equal((await post('/api/plan', { changes: [{ kind: 'nonsense' }] })).status, 400);
+  assert.equal((await app.request('/api/plan/tomorrow', { headers: { host: 'localhost' } })).status, 400);
 });

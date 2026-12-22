@@ -8,7 +8,7 @@ Last updated: Dec 22 2026. Marco decides when each stage starts.
 |---|---|---|
 | 1 | Recipes, components, Claude connector | Built, a few items open |
 | 1b | Login and access away from home, on Cloudflare | Done |
-| 2 | Weekly plan | Being planned |
+| 2 | Weekly plan | Built and tested on the Mac, not published yet |
 | 3 | Simple stock list, shopping list sent to Migros | Later |
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
@@ -47,11 +47,19 @@ Done
 - [x] Test app, its login entry and the old NAS app with its data deleted
 
 ## 2. Weekly plan
-- [ ] First: bring in Marco's daily targets, which are only in Claude's memory
-- [ ] Week view with meal slots, and macros against targets
-- [ ] A meal can differ from its recipe without changing the recipe
-- [ ] The app and Claude suggest changes, only Marco accepts them
-- [ ] A fact Marco gives ("3 eggs left") never changes the plan or shopping list by itself. Also a rule for the connector
+Built, tested with made-up data
+- [x] Week and day view, macros against the targets for gym and rest days. Targets change from a chosen day on
+- [x] A meal can differ from its recipe without changing the recipe. Also just ingredients, or an estimate for eating out
+- [x] Cook opens with the meal's own amounts
+- [x] Claude suggests, Marco accepts in the app or in the chat. Every change by Claude can be undone
+- [x] Rules for Claude: a fact ("3 eggs left") never changes the plan by itself, but Claude points out problems, suggests or asks
+- [x] Backup and restore include the plan
+
+Open
+- [ ] Publish, then measure the computing time of a full week on Cloudflare
+- [ ] Bring in Marco's targets and planning rules
+- [ ] Marco tries it on the phone and in Claude chat
+- [ ] Replace the targets in Claude's memory with a pointer to Nourish
 
 ## 3. Stock and shopping list
 - [ ] First: test the Migros connector with one product. Reading the shopping lists failed on Dec 22, and sending is untested

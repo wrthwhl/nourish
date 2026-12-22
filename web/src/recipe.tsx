@@ -22,7 +22,7 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
 
   const servings = progress.servings || recipe.base_servings;
   const update = (p: Partial<Progress>) => setProgress({ ...progress, ...p });
-  if (cooking) return <Cook recipe={recipe} servings={servings} progress={progress} update={update} />;
+  if (cooking) return <Cook recipe={recipe} home={`/r/${id}`} servings={servings} progress={progress} update={update} />;
 
   return (
     <>
@@ -242,6 +242,7 @@ export function StepText({ text, recipe, servings }: { text: string; recipe: Rec
         if (typeof p === 'string') return p;
         const item = recipe.items.find((i) => i.key === p.key);
         if (!item) return `{${p.key}}`;
+        if (item.amount === 0) return <><s>{recipe.names[p.key]}</s> (left out)</>;
         return <><b>{itemAmount(recipe, item, servings)}</b>{!p.amountOnly && ` ${recipe.names[p.key]}`}</>;
       })}
     </>

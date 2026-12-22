@@ -7,7 +7,9 @@ import { isDeepStrictEqual } from 'node:util';
 export const LIVE = 'https://nourish.example.com';
 export const KEYCHAIN = 'nourish-mac-key';
 type Rec = { id: string; [field: string]: any };
-export type Records = { ingredients: Rec[]; recipes: Rec[] };
+export type PlanRecords = { days: Rec[]; meals: Rec[]; targets: Rec[]; rules: Rec | null; deleted: { ingredients: Rec[]; recipes: Rec[] } };
+/** Drafts and older backups have no plan. */
+export type Records = { ingredients: Rec[]; recipes: Rec[]; plan?: PlanRecords };
 type Fetch = typeof fetch;
 
 /** The Mac's own key is only ever sent to the live app. */
@@ -27,19 +29,20 @@ export async function connect(url: string, { key = macKey(url), fetch }: { key?:
     if (r.isError) throw new Error(`${name}: ${text}`);
     return JSON.parse(text);
   };
-  return { call, close: () => client.close() };
+  const { tools } = await client.listTools();
+  return { call, hasPlan: tools.some((t) => t.name === 'export_plan'), close: () => client.close() };
 }
 export type Connection = Awaited<ReturnType<typeof connect>>;
 
 /** Everything in the app. Calculated fields are left out, components come before the recipes that use them. */
-export async function readAll({ call }: Connection): Promise<Records> {
+export async function readAll({ call, hasPlan }: Connection): Promise<Records> {
   const ingredients = ((await call('list_ingredients')) as Rec[]).map(({ used_in, ...i }) => i as Rec);
   const recipes: Rec[] = [];
   for (const { id } of (await call('list_recipes')) as Rec[]) {
     const { names, macros_per_serving, used_in, ...r } = await call('get_recipe', { id });
     recipes.push(r);
   }
-  return { ingredients, recipes: componentsFirst(recipes) };
+  return { ingredients, recipes: componentsFirst(recipes), ...(hasPlan && { plan: await call('export_plan') }) };
 }
 
 export function componentsFirst(recipes: Rec[]): Rec[] {
@@ -71,15 +74,45 @@ export async function addMissing(to: Connection, records: Records): Promise<{ ad
       }
     }
   }
+  if (records.plan) await addPlan(to, records.plan, added, skipped);
   return { added, skipped };
+}
+
+async function addPlan(to: Connection, plan: PlanRecords, added: string[], skipped: string[]) {
+  const there: PlanRecords = await to.call('export_plan');
+  const changes: { kind: string; id: string; data: object }[] = [];
+  const add = (kind: string, list: Rec[], existing: Rec[]) => {
+    for (const { version, created_at, updated_at, id, ...data } of list) {
+      if (existing.some((r) => r.id === id)) skipped.push(`${kind} ${id}`);
+      else changes.push({ kind, id, data });
+    }
+  };
+  add('target', plan.targets, there.targets);
+  add('rules', plan.rules ? [plan.rules] : [], there.rules ? [there.rules] : []);
+  add('day', plan.days, there.days);
+  add('meal', plan.meals, there.meals);
+  // Recipes that were deleted, but that past meals still use: add them, then delete them again.
+  const has = async (list: string) => new Set(((await to.call(list)) as Rec[]).map((r) => r.id));
+  const [ingredients, recipes] = [await has('list_ingredients'), await has('list_recipes')];
+  const again = { ingredients: plan.deleted.ingredients.filter((i) => !ingredients.has(i.id)), recipes: componentsFirst(plan.deleted.recipes).filter((r) => !recipes.has(r.id)) };
+  for (const ingredient of again.ingredients) await to.call('save_ingredient', { ingredient });
+  for (const recipe of again.recipes) await to.call('save_recipe', { recipe });
+  for (let i = 0; i < changes.length; i += 25) await to.call('change_plan', { reason: 'Restored from a copy', changes: changes.slice(i, i + 25) });
+  for (const { id } of again.recipes.toReversed()) await to.call('delete_recipe', { id, base_version: (await to.call('get_recipe', { id })).version });
+  for (const { id } of again.ingredients) await to.call('delete_ingredient', { id, base_version: ((await to.call('list_ingredients', { search: id })) as Rec[]).find((i) => i.id === id)!.version });
+  added.push(...changes.map((c) => `${c.kind} ${c.id}`));
 }
 
 /** Compares content, not versions and dates. Names every record that is missing or different. */
 export function differences(a: Records, b: Records): string[] {
   const out: string[] = [];
-  for (const kind of ['ingredients', 'recipes'] as const) {
-    for (const id of new Set([...a[kind], ...b[kind]].map((r) => r.id))) {
-      const [x, y] = [a, b].map((s) => content(s[kind].find((r) => r.id === id)));
+  const lists = ({ ingredients, recipes, plan }: Records): Record<string, Rec[]> => ({
+    ingredients, recipes, ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals, targets: plan.targets, rules: plan.rules ? [plan.rules] : [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes }),
+  });
+  const [la, lb] = [lists(a), lists(b)];
+  for (const kind of Object.keys(la)) {
+    for (const id of new Set([...la[kind]!, ...lb[kind]!].map((r) => r.id))) {
+      const [x, y] = [la, lb].map((s) => content(s[kind]!.find((r) => r.id === id)));
       if (!x || !y) out.push(`${kind} ${id}: only in the ${x ? 'first' : 'second'}`);
       else if (!isDeepStrictEqual(x, y)) out.push(`${kind} ${id}: ${Object.keys({ ...x, ...y }).filter((k) => !isDeepStrictEqual(x[k], y[k])).join(', ')}`);
     }

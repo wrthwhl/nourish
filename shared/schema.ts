@@ -106,6 +106,70 @@ export function placeholderKeys(t: string): string[] {
   return [...new Set([...t.matchAll(/\{(\w+)#?\}/g)].map((m) => m[1]!))];
 }
 
+// ---------- weekly plan ----------
+
+export const DAY_TYPES = ['gym', 'rest'] as const;
+export type DayType = (typeof DAY_TYPES)[number];
+export const RULES_ID = 'rules';
+
+const date = z.iso.date();
+const limit = z.number().nonnegative().nullable();
+
+export const daySchema = z.object({
+  id: date.describe('the date, e.g. "2026-12-28"'),
+  type: z.enum(DAY_TYPES).nullable(),
+  note: z.string().describe('e.g. prep to do on this day'),
+});
+export const DAY_DEFAULTS = { type: null, note: '' };
+
+const targetFields = z.object({
+  id: z.string(),
+  day_type: z.enum(DAY_TYPES),
+  from_date: date.describe('first day these targets hold. Earlier days keep the older ones'),
+  kcal_min: limit, kcal_max: limit, protein_min: limit, protein_max: limit, fat_min: limit, fat_max: limit, carbs_min: limit, carbs_max: limit,
+});
+export const targetSchema = targetFields.refine((t) => t.id === `${t.day_type}/${t.from_date}`, 'id must be day_type/from_date');
+export const TARGET_DEFAULTS = { kcal_min: null, kcal_max: null, protein_min: null, protein_max: null, fat_min: null, fat_max: null, carbs_min: null, carbs_max: null };
+
+export const rulesSchema = z.object({ id: z.literal(RULES_ID), text: z.string() });
+
+const mealFields = z.object({
+  id: z.string().regex(/^[\w-]+$/),
+  date,
+  position: z.number().int().describe('order in the day'),
+  role: z.string().min(1).describe('e.g. "Coffee", "Lunch", "Post-gym dinner"'),
+  title: z.string().describe('leave out to use the title of the recipe'),
+  recipe_id: z.string().nullable(),
+  servings: z.number().positive(),
+  changes: z.array(z.object({
+    key: z.string().describe('key of the recipe item'),
+    amount: z.number().nonnegative().describe('for the whole meal, in the unit of the recipe item. 0 means left out'),
+  })).describe('only where the meal differs from the recipe; replaces the whole list'),
+  items: z.array(itemSchema.omit({ group: true })).describe('ingredients or components on top of the recipe, or instead of one, for the whole meal; replaces the whole list'),
+  estimate: z.object({
+    kcal: value.default(null), protein_g: value.default(null), fat_g: value.default(null), carbs_g: value.default(null), fibre_g: value.default(null), sodium_mg: value.default(null),
+  }).nullable().describe('macros for the whole meal, only when it cannot be calculated, e.g. eating out. null inside means not estimated'),
+  note: z.string(),
+});
+export const MEAL_DEFAULTS = { title: '', recipe_id: null, servings: 1, changes: [], items: [], estimate: null, note: '' };
+export const mealSchema = mealFields.superRefine((m, ctx) => {
+  const twice = (list: { key: string }[]) => list.find((x, i) => list.findIndex((y) => y.key === x.key) !== i)?.key;
+  const fail = (message: string, path: string[]) => ctx.addIssue({ code: 'custom', message, path });
+  if (twice(m.changes)) fail(`key "${twice(m.changes)}" is used twice`, ['changes']);
+  if (twice(m.items)) fail(`key "${twice(m.items)}" is used twice`, ['items']);
+  if (m.changes.length && !m.recipe_id) fail('changes need a recipe', ['changes']);
+  if (m.items.some((it) => !it.ingredient_id === !it.component_id)) fail('set either ingredient_id or component_id', ['items']);
+});
+
+const base = z.number().int().nullable().default(null).describe('version you read; leave out only for something new');
+/** One change to the plan. Fields left out keep their value, data null removes the record. */
+export const planChangeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('meal'), id: z.string().optional().describe('leave out for a new meal'), base_version: base, data: mealFields.omit({ id: true }).partial().nullable() }),
+  z.object({ kind: z.literal('day'), id: date, base_version: base, data: daySchema.omit({ id: true }).partial().nullable() }),
+  z.object({ kind: z.literal('target'), id: z.string().describe('day_type/from_date, e.g. "gym/2026-12-28"'), base_version: base, data: targetFields.omit({ id: true, day_type: true, from_date: true }).partial().nullable() }),
+  z.object({ kind: z.literal('rules'), id: z.literal(RULES_ID).default(RULES_ID), base_version: base, data: z.object({ text: z.string() }) }),
+]);
+
 type Stamps = { version: number; created_at: string; updated_at: string };
 export type IngredientInput = z.input<typeof ingredientSchema>;
 export type Ingredient = z.output<typeof ingredientSchema> & Stamps;
@@ -115,3 +179,10 @@ export type Item = z.output<typeof itemSchema>;
 export type Step = z.output<typeof stepSchema>;
 export type Component = z.output<typeof componentSchema>;
 export type Recipe = RecipeData & Stamps;
+export type Day = z.output<typeof daySchema> & Stamps;
+export type MealData = z.output<typeof mealSchema>;
+export type Meal = MealData & Stamps;
+export type Target = z.output<typeof targetSchema> & Stamps;
+export type Rules = z.output<typeof rulesSchema> & Stamps;
+export type PlanChange = z.output<typeof planChangeSchema>;
+export type PlanChangeInput = z.input<typeof planChangeSchema>;

@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addMissing, connect, differences, readAll } from '../scripts/records.ts';
 import { createApp } from '../server/app.ts';
-import { Store } from '../server/db.ts';
+import { open } from '../server/plan.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from './sql.ts';
 
 test('a backup restores everything into an empty app and never overwrites', async (t) => {
-  const start = async (store: Store) => {
+  const start = async (app: ReturnType<typeof open>) => {
     let server!: ReturnType<typeof serve>;
-    const port = await new Promise<number>((ok) => (server = serve({ fetch: createApp(store, ['127.0.0.1']).fetch, port: 0, hostname: '127.0.0.1' }, (i) => ok(i.port))));
+    const port = await new Promise<number>((ok) => (server = serve({ fetch: createApp(app, ['127.0.0.1']).fetch, port: 0, hostname: '127.0.0.1' }, (i) => ok(i.port))));
     const c = await connect(`http://127.0.0.1:${port}`);
     t.after(async () => {
       await c.close();
@@ -18,19 +18,38 @@ test('a backup restores everything into an empty app and never overwrites', asyn
     });
     return c;
   };
-  const full = new Store(emptySql());
+  const old = open(emptySql());
+  const full = old.store;
   seed(full);
-  const empty = new Store(emptySql());
-  const [from, to] = [await start(full), await start(empty)];
+  // A past meal whose recipe and ingredient were deleted afterwards
+  full.saveIngredient({ id: 'tofu', name: 'Tofu', kcal: 120 }, null);
+  full.saveRecipe({ id: 'fried-tofu', title: 'Fried tofu', items: [{ key: 't', ingredient_id: 'tofu', amount: 100, unit: 'g' }] }, null);
+  old.plan.change([
+    { kind: 'meal', id: 'past', data: { date: '2020-01-01', role: 'Lunch', recipe_id: 'fried-tofu' } },
+    { kind: 'meal', id: 'next', data: { date: '2030-01-02', role: 'Dinner', recipe_id: 'egg-lentils', changes: [{ key: 'e', amount: 3 }], items: [{ key: 'x', ingredient_id: 'egg', amount: 1, unit: 'pc' }] } },
+    { kind: 'meal', id: 'out', data: { date: '2030-01-02', role: 'Out', estimate: { kcal: 600 } } },
+    { kind: 'day', id: '2030-01-02', data: { type: 'gym', note: 'prep' } },
+    { kind: 'target', id: 'gym/2030-01-01', data: { kcal_max: 2000 } },
+    { kind: 'rules', data: { text: 'low GI' } },
+  ]);
+  full.deleteRecipe('fried-tofu', 1);
+  full.deleteIngredient('tofu', 1);
+  const copy = open(emptySql());
+  const empty = copy.store;
+  const [from, to] = [await start(old), await start(copy)];
 
   const backup = JSON.parse(JSON.stringify(await readAll(from)));
   assert.equal(backup.ingredients.length, 3);
   assert.deepEqual(backup.recipes.map((r: { id: string }) => r.id), ['cooked-lentils', 'egg-lentils']); // components first
-  assert.equal((await addMissing(to, backup)).added.length, 5);
+  assert.equal((await addMissing(to, backup)).added.length, 11);
   assert.deepEqual(differences(backup, await readAll(to)), []);
   assert.deepEqual(empty.viewRecipe('egg-lentils').macros_per_serving, full.viewRecipe('egg-lentils').macros_per_serving);
 
+  for (const date of ['2020-01-01', '2030-01-02']) assert.deepEqual(copy.plan.week(date).days.map((d) => d.macros.totals), old.plan.week(date).days.map((d) => d.macros.totals));
+  assert.equal(copy.plan.week('2020-01-01').days[2]!.macros.totals.kcal, 120);
+  assert.equal(empty.listRecipes().length, 2);
+
   empty.saveRecipe({ id: 'egg-lentils', notes: 'newer' }, 1);
-  assert.equal((await addMissing(to, backup)).skipped.length, 5);
+  assert.equal((await addMissing(to, backup)).skipped.length, 11);
   assert.deepEqual(differences(backup, await readAll(to)), ['recipes egg-lentils: notes']);
 });

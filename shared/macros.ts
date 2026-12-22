@@ -11,7 +11,7 @@ export type Lookup = {
   recipe(id: string): RecipeData | undefined;
 };
 
-const zero = (): Totals => ({ kcal: 0, protein_g: 0, fat_g: 0, carbs_g: 0, fibre_g: 0, sodium_mg: 0 });
+export const zero = (): Totals => ({ kcal: 0, protein_g: 0, fat_g: 0, carbs_g: 0, fibre_g: 0, sodium_mg: 0 });
 const ALL = [...NUTRIENTS];
 
 /** Label values apply to the food as bought, which is dry or raw. They never apply to cooked weight. */
@@ -43,7 +43,8 @@ function times(t: Totals, f: number): Totals {
   return out;
 }
 
-function itemMacros(item: Item, look: Lookup, path: string[]): Macros {
+/** Totals for one item as written. */
+export function itemMacros(item: Item, look: Lookup, path: string[] = []): Macros {
   const gap = (name: string, reason: string, nutrients = ALL): Macros => ({ totals: zero(), gaps: [{ name, reason, nutrients }] });
 
   if (item.component_id) {

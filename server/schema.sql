@@ -73,3 +73,83 @@ CREATE TABLE IF NOT EXISTS step_components (
   component_id TEXT NOT NULL REFERENCES components(id),
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
+
+-- ---------- weekly plan ----------
+
+-- Targets hold from a date on, until a newer row for the same kind of day. So past days keep theirs.
+CREATE TABLE IF NOT EXISTS day_targets (
+  id TEXT PRIMARY KEY, -- day type / from date
+  day_type TEXT NOT NULL CHECK (day_type IN ('gym', 'rest')),
+  from_date TEXT NOT NULL,
+  kcal_min REAL, kcal_max REAL, protein_min REAL, protein_max REAL, fat_min REAL, fat_max REAL, carbs_min REAL, carbs_max REAL, -- NULL = no limit
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+-- One row, "rules": what to keep in mind when planning, in Marco's words.
+CREATE TABLE IF NOT EXISTS planning_rules (
+  id TEXT PRIMARY KEY,
+  text TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS plan_days (
+  id TEXT PRIMARY KEY, -- the date
+  type TEXT CHECK (type IN ('gym', 'rest')),
+  note TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS meals (
+  id TEXT PRIMARY KEY,
+  date TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  role TEXT NOT NULL,
+  title TEXT NOT NULL,
+  recipe_id TEXT REFERENCES recipes(id),
+  servings REAL NOT NULL CHECK (servings > 0),
+  estimate TEXT, -- JSON with macros for the whole meal, for meals that cannot be calculated
+  note TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS meals_date ON meals(date);
+
+-- Where a meal differs from its recipe: another amount, or 0 for left out.
+CREATE TABLE IF NOT EXISTS meal_changes (
+  id TEXT PRIMARY KEY, -- meal id / key
+  meal_id TEXT NOT NULL REFERENCES meals(id),
+  key TEXT NOT NULL, -- key of a recipe item
+  amount REAL NOT NULL, -- for the whole meal, in the unit of the recipe item
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS meal_changes_meal ON meal_changes(meal_id);
+
+-- What is eaten on top of the recipe, or instead of one.
+CREATE TABLE IF NOT EXISTS meal_items (
+  id TEXT PRIMARY KEY, -- meal id / key
+  meal_id TEXT NOT NULL REFERENCES meals(id),
+  position INTEGER NOT NULL,
+  key TEXT NOT NULL,
+  ingredient_id TEXT REFERENCES ingredients(id),
+  component_id TEXT REFERENCES components(id),
+  amount REAL NOT NULL, -- for the whole meal
+  unit TEXT NOT NULL,
+  state TEXT NOT NULL,
+  note TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT,
+  CHECK ((ingredient_id IS NULL) <> (component_id IS NULL))
+) STRICT;
+CREATE INDEX IF NOT EXISTS meal_items_meal ON meal_items(meal_id);
+
+-- Claude's suggestions and changes. Kept, so that every change can be undone.
+CREATE TABLE IF NOT EXISTS plan_changes (
+  id TEXT PRIMARY KEY,
+  status TEXT NOT NULL CHECK (status IN ('open', 'accepted', 'declined', 'undone')),
+  reason TEXT NOT NULL,
+  changes TEXT NOT NULL, -- JSON: what is wanted
+  applied TEXT, -- JSON: what was there before, and the versions written
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;

@@ -48,6 +48,16 @@ export async function save<T>(path: string, change: object, base_version: number
   return data;
 }
 
+/** Changes the plan, then loads what the page shows. */
+export async function post(path: string, body: object, reload: string[]): Promise<void> {
+  try {
+    await request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } finally {
+    // Also after a refusal: then something newer is there to see.
+    await Promise.all(reload.map((p) => load(p).catch(() => {})));
+  }
+}
+
 export function useData<T>(path: string): { data?: T; error?: string } {
   const [, tick] = useState(0);
   const [error, setError] = useState<string>();

@@ -4,6 +4,9 @@ import { render } from 'preact';
 import { logInAgain, useLoginExpired } from './data.ts';
 import { IngredientList, IngredientPage } from './ingredients.tsx';
 import { Link, usePath } from './nav.tsx';
+import { DayPage, NewMeal, PlanPage } from './plan.tsx';
+import { MealPage } from './meal.tsx';
+import { TargetsPage } from './targets.tsx';
 import { RecipeList } from './recipes.tsx';
 import { RecipePage } from './recipe.tsx';
 import './style.css';
@@ -12,7 +15,8 @@ import { Timers } from './timers.tsx';
 function App() {
   const path = usePath();
   const [, section, id] = path.split('/');
-  const cooking = section === 'r' && path.endsWith('/cook');
+  const cooking = (section === 'r' || section === 'meal') && path.endsWith('/cook');
+  const inPlan = ['plan', 'day', 'meal', 'targets'].includes(section!);
   const inIngredients = section === 'ingredients';
   return (
     <>
@@ -20,6 +24,11 @@ function App() {
         {section === 'r' && id ? <RecipePage key={id} id={id} cooking={cooking} />
           : inIngredients && id ? <IngredientPage key={id} id={id} />
           : inIngredients ? <IngredientList />
+          : section === 'plan' ? <PlanPage key={id} date={id} />
+          : section === 'day' && id && path.endsWith('/new') ? <NewMeal key={id} date={id} />
+          : section === 'day' && id ? <DayPage key={id} date={id} />
+          : section === 'meal' && id ? <MealPage key={id} id={id} cooking={cooking} />
+          : section === 'targets' ? <TargetsPage />
           : <RecipeList />}
       </main>
       <div class="dock">
@@ -29,7 +38,8 @@ function App() {
         <Timers />
         {!cooking && (
           <nav>
-            <Link to="/" aria-current={inIngredients ? undefined : 'page'}>Recipes</Link>
+            <Link to="/plan" aria-current={inPlan ? 'page' : undefined}>Plan</Link>
+            <Link to="/" aria-current={inIngredients || inPlan ? undefined : 'page'}>Recipes</Link>
             <Link to="/ingredients" aria-current={inIngredients ? 'page' : undefined}>Ingredients</Link>
           </nav>
         )}

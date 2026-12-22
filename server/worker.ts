@@ -2,7 +2,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createApp } from './app.ts';
 import { whoIs, type AuthSettings } from './auth.ts';
-import { Store, type Sql } from './db.ts';
+import type { Sql } from './db.ts';
+import { open } from './plan.ts';
 import schema from './schema.sql';
 
 type Env = AuthSettings & {
@@ -30,7 +31,7 @@ export class Nourish extends DurableObject<Env> {
   private app: ReturnType<typeof createApp>;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.app = createApp(new Store(new CloudSql(ctx.storage)), [env.HOST]);
+    this.app = createApp(open(new CloudSql(ctx.storage)), [env.HOST]);
   }
   fetch(req: Request) {
     return this.app.fetch(req);

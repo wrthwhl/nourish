@@ -2,7 +2,7 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { dirname, join } from 'node:path';
 import { createApp } from './app.ts';
-import { Store } from './db.ts';
+import { open } from './plan.ts';
 import { FileSql } from './sqlite.ts';
 
 const file = process.env.DB_FILE ?? './data/nourish.db';
@@ -11,7 +11,7 @@ const bind = process.env.BIND ?? '127.0.0.1';
 const hosts = ['localhost', '127.0.0.1', ...(process.env.HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean)];
 
 const sql = new FileSql(file);
-const app = createApp(new Store(sql), hosts);
+const app = createApp(open(sql), hosts);
 app.use('/assets/*', async (c, next) => {
   await next();
   if (c.res.ok) c.header('Cache-Control', 'public, max-age=31536000, immutable');

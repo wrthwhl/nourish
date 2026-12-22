@@ -3,6 +3,7 @@ import { createPortal } from 'preact/compat';
 import { useEffect, useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
 import { splitText } from '../../shared/amounts.ts';
+import { isAdded } from '../../shared/plan.ts';
 import { useData } from './data.ts';
 import { goUp, transition } from './nav.tsx';
 import { PHASE, StepText, Storage, itemAmount, stepsUsing, type Progress } from './recipe.tsx';
@@ -10,7 +11,8 @@ import { clock, startTimer } from './timers.tsx';
 
 const isBatch = (p: string) => p === 'batch' || p === 'store';
 
-export function Cook({ recipe, servings, progress, update }: { recipe: RecipeView; servings: number; progress: Progress; update: (p: Partial<Progress>) => void }) {
+/** `home` is the page to return to: the recipe, or the planned meal. */
+export function Cook({ recipe, home, servings, progress, update }: { recipe: RecipeView; home: string; servings: number; progress: Progress; update: (p: Partial<Progress>) => void }) {
   const awake = useScreenOn();
   const all = recipe.steps.map((_, i) => i);
   const short = all.filter((i) => !isBatch(recipe.steps[i]!.phase));
@@ -23,8 +25,9 @@ export function Cook({ recipe, servings, progress, update }: { recipe: RecipeVie
   const at = visible.indexOf(index);
   const last = at === visible.length - 1;
   const keys = [...new Set(splitText(step.text).flatMap((p) => (typeof p === 'string' ? [] : [p.key])))];
-  const items = recipe.items.filter((i) => keys.includes(i.key));
-  const leave = () => goUp(`/r/${recipe.id}`);
+  const items = recipe.items.filter((i) => keys.includes(i.key) && i.amount > 0);
+  const extra = recipe.items.filter((i) => isAdded(i.key));
+  const leave = () => goUp(home);
 
   const mark = (key: string, on: boolean) => {
     const rest = (progress.used[key] ?? []).filter((s) => s !== index && s !== -1);
@@ -60,6 +63,7 @@ export function Cook({ recipe, servings, progress, update }: { recipe: RecipeVie
         <p class="step-head"><span class={`phase ${step.phase}`}>{PHASE[step.phase]}</span> <span class="quiet">Step {at + 1} of {visible.length}</span></p>
         {step.title && <h1>{step.title}</h1>}
         <p class="big"><StepText text={step.text} recipe={recipe} servings={servings} /></p>
+        {extra.length > 0 && <p class="quiet">Added to this meal: {extra.map((i) => `${itemAmount(recipe, i, servings)} ${recipe.names[i.key]}`).join(', ')}</p>}
         {step.timer_s && <button class="timer" onClick={() => startTimer(step.title || `Step ${index + 1}`, step.timer_s!)}>Start {clock(step.timer_s)} timer</button>}
         {items.length > 0 && (
           <div class="needed">

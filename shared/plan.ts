@@ -1,0 +1,94 @@
+// The weekly plan: turns a meal into what is really eaten, adds up days and compares them with the targets.
+// Everything here is calculated every time and never stored.
+import { itemMacros, zero, type Gap, type Lookup, type Macros, type Totals } from './macros.ts';
+import { NUTRIENTS, type DayType, type Item, type MealData, type RecipeData, type Target } from './schema.ts';
+
+/** Today's date where Marco lives. Cloudflare's own clock runs on UTC. */
+export const today = (now = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich' }).format(now);
+
+export function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+export const monday = (date: string) => addDays(date, -((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7));
+
+/** Items added to a meal get their own names, so they never clash with those of the recipe. */
+const added = (key: string) => `added_${key}`;
+export const isAdded = (key: string) => key.startsWith('added_');
+
+/** The recipe as this meal uses it. `lost` are changes to items the recipe no longer has. */
+export function mealRecipe(meal: MealData, recipe: RecipeData | undefined): { recipe: RecipeData; lost: string[] } {
+  const items: Item[] = (recipe?.items ?? []).map((it) => ({
+    ...it, amount: meal.changes.find((c) => c.key === it.key)?.amount ?? +((it.amount * meal.servings) / recipe!.base_servings).toFixed(4),
+  }));
+  return {
+    recipe: {
+      id: meal.id, title: meal.title || recipe?.title || meal.role, concept: '', notes: '', component: null,
+      base_servings: meal.servings,
+      items: [...items, ...meal.items.map((it) => ({ ...it, key: added(it.key), group: recipe ? 'Added' : '' }))],
+      steps: recipe?.steps ?? [],
+    },
+    lost: meal.changes.filter((c) => !recipe?.items.some((it) => it.key === c.key)).map((c) => c.key),
+  };
+}
+
+export type Source = { name: string; sodium_mg: number };
+export type MealMacros = Macros & { estimated: boolean; sodium: Source[] };
+
+export function mealMacros(meal: MealData, look: Lookup): MealMacros {
+  const base = meal.recipe_id ? look.recipe(meal.recipe_id) : undefined;
+  const { recipe, lost } = mealRecipe(meal, base);
+  const totals = zero();
+  const gaps: Gap[] = lost.map((key) => ({ name: key, reason: 'changed here, but no longer in the recipe', nutrients: [] }));
+  if (meal.recipe_id && !base) gaps.push({ name: meal.recipe_id, reason: 'recipe not found', nutrients: [...NUTRIENTS] });
+  const sodium: Source[] = [];
+  for (const item of recipe.items) {
+    if (item.amount === 0) continue;
+    const part = itemMacros(item, look, meal.recipe_id ? [meal.recipe_id] : []);
+    for (const n of NUTRIENTS) totals[n] += part.totals[n];
+    gaps.push(...part.gaps);
+    const name = item.component_id ? look.recipe(item.component_id)?.title : look.ingredient(item.ingredient_id!)?.name;
+    if (part.totals.sodium_mg > 0) sodium.push({ name: name ?? item.key, sodium_mg: part.totals.sodium_mg });
+  }
+  if (meal.estimate) {
+    for (const n of NUTRIENTS) totals[n] += meal.estimate[n] ?? 0;
+    const missing = NUTRIENTS.filter((n) => meal.estimate![n] === null);
+    if (missing.length) gaps.push({ name: recipe.title, reason: 'not estimated', nutrients: missing });
+    if (meal.estimate.sodium_mg) sodium.push({ name: recipe.title, sodium_mg: meal.estimate.sodium_mg });
+  } else if (!recipe.items.length && !gaps.length) gaps.push({ name: recipe.title, reason: 'nothing planned yet', nutrients: [...NUTRIENTS] });
+  return { totals, gaps, estimated: !!meal.estimate, sodium };
+}
+
+/** Adds up a day. Names every gap once, and the three foods that add the most sodium. */
+export function dayMacros(meals: MealMacros[]): MealMacros {
+  const totals = zero();
+  const gaps = new Map<string, Gap>();
+  const sodium = new Map<string, number>();
+  for (const m of meals) {
+    for (const n of NUTRIENTS) totals[n] += m.totals[n];
+    for (const g of m.gaps) gaps.set(`${g.name}/${g.reason}`, g);
+    for (const s of m.sodium) sodium.set(s.name, (sodium.get(s.name) ?? 0) + s.sodium_mg);
+  }
+  return {
+    totals, gaps: [...gaps.values()], estimated: meals.some((m) => m.estimated),
+    sodium: [...sodium].map(([name, sodium_mg]) => ({ name, sodium_mg })).sort((a, b) => b.sodium_mg - a.sodium_mg).slice(0, 3),
+  };
+}
+
+export const targetFor = (date: string, type: DayType | null, targets: Target[]): Target | null =>
+  targets.filter((t) => t.day_type === type && t.from_date <= date).sort((a, b) => (a.from_date < b.from_date ? 1 : -1))[0] ?? null;
+
+export const TARGETS = [['kcal', 'kcal'], ['protein_g', 'protein'], ['fat_g', 'fat'], ['carbs_g', 'carbs']] as const;
+export type Check = { nutrient: (typeof TARGETS)[number][0]; value: number; min: number | null; max: number | null; state: 'under' | 'ok' | 'over' };
+
+/** Compares whole numbers, the way they are shown. */
+export function checkDay(totals: Totals, target: Target | null): Check[] {
+  if (!target) return [];
+  return TARGETS.flatMap(([nutrient, name]) => {
+    const [min, max] = [target[`${name}_min`], target[`${name}_max`]];
+    if (min === null && max === null) return [];
+    const v = Math.round(totals[nutrient]);
+    return [{ nutrient, value: v, min, max, state: min !== null && v < min ? 'under' as const : max !== null && v > max ? 'over' as const : 'ok' as const }];
+  });
+}

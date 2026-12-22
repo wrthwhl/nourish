@@ -2,6 +2,7 @@
 import type { ComponentChildren } from 'preact';
 import { flushSync } from 'preact/compat';
 import { useEffect, useState } from 'preact/hooks';
+import { monday, today } from '../../shared/plan.ts';
 import { load } from './data.ts';
 
 type Move = 'forward' | 'back' | 'next-step' | 'previous-step';
@@ -16,10 +17,14 @@ export function transition(move: Move, change: () => void) {
   t.ready.catch(() => {}); // a newer transition took over
 }
 
+/** Where the week with this day is loaded from. */
+export const weekPath = (date?: string) => `plan/${monday(date ?? today())}`;
+
 /** Gives the next page a moment to load first, so the title has somewhere to glide to. */
 async function open(path: string, move: Move) {
-  const id = /^\/r\/([^/]+)/.exec(path)?.[1];
-  const wanted = id ? `recipes/${id}` : path.startsWith('/ingredients') ? 'ingredients' : 'recipes';
+  const [, section, id] = path.split('/');
+  const wanted = section === 'r' ? `recipes/${id}` : section === 'ingredients' ? 'ingredients' : section === 'meal' ? `meals/${id}`
+    : section === 'targets' ? 'planning' : section === 'plan' || section === 'day' ? weekPath(id) : 'recipes';
   await Promise.race([load(wanted).catch(() => {}), new Promise((ok) => setTimeout(ok, 300))]);
   if (location.pathname !== path) return;
   transition(move, () => {
@@ -32,6 +37,12 @@ export function go(path: string) {
   if (path === location.pathname) return;
   history.pushState({ depth: ++depth }, '', path);
   void open(path, 'forward');
+}
+
+/** Like go, but Back skips the page we leave. For moving between weeks and days. */
+export function swap(path: string, move: Move = 'forward') {
+  history.replaceState({ depth }, '', path);
+  void open(path, move);
 }
 
 /** Goes back if we came from inside the app, otherwise to the given page. */

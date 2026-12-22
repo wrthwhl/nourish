@@ -2,9 +2,10 @@
 import { Hono, type Context } from 'hono';
 import { StoreError, type Store } from './db.ts';
 import { mcpHandler } from './mcp.ts';
+import type { Plan } from './plan.ts';
 
 /** `hosts` are the names the app answers to. This stops other websites from reaching it through your browser. */
-export function createApp(store: Store, hosts: string[]) {
+export function createApp({ store, plan }: { store: Store; plan: Plan }, hosts: string[]) {
   const app = new Hono();
 
   app.use(async (c, next) => {
@@ -42,9 +43,21 @@ export function createApp(store: Store, hosts: string[]) {
     store.deleteIngredient(c.req.param('id'), Number(c.req.query('base_version')));
     return c.json({ ok: true });
   });
+
+  app.get('/api/plan/:date', (c) => c.json(plan.week(c.req.param('date'))));
+  app.get('/api/meals/:id', (c) => c.json(plan.meal(c.req.param('id'))));
+  app.get('/api/planning', (c) => c.json(plan.planning()));
+  app.post('/api/plan', async (c) => {
+    plan.change((await body(c)).changes);
+    return c.json({ ok: true });
+  });
+  app.post('/api/plan-changes/:id/:action{accept|decline|undo}', (c) => {
+    plan.resolve(c.req.param('id'), c.req.param('action') as 'accept' | 'decline' | 'undo');
+    return c.json({ ok: true });
+  });
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
 
-  const mcp = mcpHandler(store);
+  const mcp = mcpHandler(store, plan);
   app.all('/mcp', (c) => mcp.fetch(c.req.raw));
   return app;
 }

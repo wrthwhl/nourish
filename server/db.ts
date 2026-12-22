@@ -1,37 +1,18 @@
 // Opens the database and does all reading and writing. The API and the Claude connector both go through here.
-import type * as z from 'zod';
 import { recipeMacros, servingMacros, type Lookup, type Macros } from '../shared/macros.ts';
 import { INGREDIENT_DEFAULTS, RECIPE_DEFAULTS, ingredientSchema, recipeSchema, type Ingredient, type Item, type Recipe, type RecipeData, type Step } from '../shared/schema.ts';
+import { today } from '../shared/plan.ts';
+import { StoreError, Tables, clean, parse } from './tables.ts';
 
-export class StoreError extends Error {
-  status: 400 | 404 | 409;
-  constructor(status: 400 | 404 | 409, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
+export { StoreError, type Sql } from './tables.ts';
 
-type Row = Record<string, any>;
 /** Only the fields that change, plus the id. Checked against the full schema after merging. */
 type Change = { id: string; [field: string]: unknown };
 export type RecipeSummary = { id: string; title: string; is_component: boolean; updated_at: string };
 export type RecipeView = Recipe & { macros_per_serving: Macros; names: Record<string, string>; used_in: { id: string; title: string }[] };
 export type IngredientView = Ingredient & { used_in: { id: string; title: string }[] };
 
-/** The few database functions the store needs. One version for a normal computer, one for Cloudflare. */
-export interface Sql {
-  all(sql: string, ...args: any[]): Record<string, any>[];
-  /** Runs fn completely or not at all. */
-  tx<T>(fn: () => T): T;
-}
-
-export class Store {
-  private sql: Sql;
-
-  constructor(sql: Sql) {
-    this.sql = sql;
-  }
-
+export class Store extends Tables {
   // ---------- ingredients ----------
 
   listIngredients(): IngredientView[] {
@@ -43,9 +24,15 @@ export class Store {
     }));
   }
 
-  getIngredient(id: string): Ingredient | undefined {
-    const row = this.one('SELECT * FROM ingredients WHERE id = ? AND deleted_at IS NULL', id);
-    return row && clean<Ingredient>(row);
+  /** Past meals may use deleted records, so the plan asks for those too. */
+  getIngredient(id: string, evenDeleted = false): Ingredient | undefined {
+    const row = this.one('SELECT * FROM ingredients WHERE id = ?', id);
+    return row && (evenDeleted || !row.deleted_at) ? clean<Ingredient>(row) : undefined;
+  }
+
+  /** All at once, for calculating a whole week. */
+  everyIngredient(): Map<string, Ingredient> {
+    return new Map(this.all('SELECT * FROM ingredients').map((r) => [r.id, clean<Ingredient>(r)]));
   }
 
   /** base_version is the version the change is based on, or null for a new ingredient. */
@@ -66,6 +53,7 @@ export class Store {
       this.nextVersion('ingredients', id, base_version, ing.name);
       const used = this.listIngredients().find((i) => i.id === id)!.used_in;
       if (used.length) throw new StoreError(409, `${ing.name} is used in: ${used.map((u) => u.title).join(', ')}`);
+      this.notPlanned(id, ing.name);
       this.markDeleted('ingredients', id);
       this.sql.all('UPDATE ingredients SET version = version + 1 WHERE id = ?', id);
     });
@@ -81,10 +69,11 @@ export class Store {
     }));
   }
 
-  getRecipe(id: string): Recipe | undefined {
-    const r = this.one('SELECT * FROM recipes WHERE id = ? AND deleted_at IS NULL', id);
-    if (!r) return undefined;
-    const c = this.one('SELECT * FROM components WHERE id = ? AND deleted_at IS NULL', id);
+  getRecipe(id: string, evenDeleted = false): Recipe | undefined {
+    const r = this.one('SELECT * FROM recipes WHERE id = ?', id);
+    if (!r || (r.deleted_at && !evenDeleted)) return undefined;
+    // A component deleted together with its recipe still counts for past meals.
+    const c = this.one('SELECT * FROM components WHERE id = ?1 AND (deleted_at IS NULL OR deleted_at >= ?2)', id, r.deleted_at ?? '9');
     const items = this.all('SELECT * FROM recipe_items WHERE recipe_id = ? AND deleted_at IS NULL ORDER BY position', id);
     const steps = this.all('SELECT * FROM steps WHERE recipe_id = ? AND deleted_at IS NULL ORDER BY position', id);
     const links = this.all(`SELECT sc.step_id, sc.component_id FROM step_components sc JOIN steps s ON s.id = sc.step_id
@@ -135,6 +124,7 @@ export class Store {
       this.nextVersion('recipes', id, base_version, r.title);
       const used = this.usedIn(id);
       if (used.length) throw new StoreError(409, `${r.title} is used in: ${used.map((u) => u.title).join(', ')}`);
+      this.notPlanned(id, r.title);
       this.markDeleted('recipes', id);
       this.markDeleted('components', id);
       this.sql.all('UPDATE recipes SET version = version + 1 WHERE id = ?', id);
@@ -142,6 +132,13 @@ export class Store {
   }
 
   lookup: Lookup = { ingredient: (id) => this.getIngredient(id), recipe: (id) => this.getRecipe(id) };
+
+  /** Refuses to delete what a meal from today on uses. */
+  private notPlanned(id: string, name: string) {
+    const meals = this.all(`SELECT DISTINCT m.date, m.role FROM meals m LEFT JOIN meal_items i ON i.meal_id = m.id AND i.deleted_at IS NULL
+      WHERE m.deleted_at IS NULL AND m.date >= ?2 AND (m.recipe_id = ?1 OR i.ingredient_id = ?1 OR i.component_id = ?1) ORDER BY m.date, m.role`, id, today());
+    if (meals.length) throw new StoreError(409, `${name} is planned for: ${meals.map((m) => `${m.role} on ${m.date}`).join(', ')}`);
+  }
 
   /** Other recipes that link to this one as a component. */
   private usedIn(id: string) {
@@ -168,67 +165,4 @@ export class Store {
   private needComponent(id: string, data: RecipeData) {
     if (id === data.id ? !data.component : !this.getRecipe(id)?.component) throw new StoreError(400, `"${id}" is not a component. Save it first.`);
   }
-
-  // ---------- helpers ----------
-
-  private all(sql: string, ...args: any[]): Row[] {
-    return this.sql.all(sql, ...args);
-  }
-  private one(sql: string, ...args: any[]): Row | undefined {
-    return this.sql.all(sql, ...args)[0];
-  }
-
-  private tx<T>(fn: () => T): T {
-    return this.sql.tx(fn);
-  }
-
-  /** Refuses a save that is based on an outdated version. */
-  private nextVersion(table: 'recipes' | 'ingredients', id: string, base: number | null, name: string): number {
-    const row = this.one(`SELECT version, deleted_at FROM ${table} WHERE id = ?`, id);
-    if (!row || row.deleted_at) {
-      if (base !== null) throw new StoreError(404, `"${id}" does not exist. Leave out base_version to create it.`);
-      return (row?.version ?? 0) + 1;
-    }
-    if (base === null) throw new StoreError(409, `"${id}" already exists (version ${row.version}). Read it first, then save with base_version.`);
-    if (base !== row.version) throw new StoreError(409, `${name} was changed meanwhile: your change is based on version ${base}, it is now at ${row.version}. Read it again.`);
-    return row.version + 1;
-  }
-
-  /** Inserts or updates a row. updated_at only moves when something changed. */
-  private put(table: string, row: Row) {
-    const now = new Date().toISOString();
-    const old = this.one(`SELECT * FROM ${table} WHERE id = ?`, row.id);
-    const cols = Object.keys(row);
-    if (!old) {
-      const all = [...cols, 'created_at', 'updated_at'];
-      this.sql.all(`INSERT INTO ${table} (${all.map(quote).join(', ')}) VALUES (${all.map(() => '?').join(', ')})`, ...cols.map((c) => row[c]), now, now);
-    } else if (old.deleted_at || cols.some((c) => old[c] !== row[c])) {
-      this.sql.all(`UPDATE ${table} SET ${cols.map((c) => `${quote(c)} = ?`).join(', ')}, updated_at = ?, deleted_at = NULL WHERE id = ?`, ...cols.map((c) => row[c]), now, row.id);
-    }
-  }
-
-  private replace(table: string, where: string, arg: string, rows: Row[]) {
-    const keep = new Set(rows.map((r) => r.id));
-    for (const old of this.all(`SELECT id FROM ${table} WHERE deleted_at IS NULL AND ${where}`, arg)) if (!keep.has(old.id)) this.markDeleted(table, old.id);
-    for (const r of rows) this.put(table, r);
-  }
-
-  private markDeleted(table: string, id: string) {
-    const now = new Date().toISOString();
-    this.sql.all(`UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`, now, now, id);
-  }
-}
-
-const quote = (c: string) => `"${c}"`;
-
-function clean<T>(row: Row, ...drop: string[]): T {
-  const out = { ...row };
-  for (const k of drop.length ? [...drop, 'deleted_at'] : ['deleted_at']) delete out[k];
-  return out as T;
-}
-
-function parse<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
-  const r = schema.safeParse(input);
-  if (r.success) return r.data;
-  throw new StoreError(400, r.error.issues.map((i) => `${i.path.join('.') || 'record'}: ${i.message}`).join('; '));
 }
