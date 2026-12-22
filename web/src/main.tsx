@@ -6,6 +6,8 @@ import { IngredientList, IngredientPage } from './ingredients.tsx';
 import { Link, usePath } from './nav.tsx';
 import { DayPage, NewMeal, PlanPage } from './plan.tsx';
 import { MealPage } from './meal.tsx';
+import { FoodPage, NewFood, StockPage } from './stock.tsx';
+import { ShoppingPage } from './shopping.tsx';
 import { TargetsPage } from './targets.tsx';
 import { RecipeList } from './recipes.tsx';
 import { RecipePage } from './recipe.tsx';
@@ -17,6 +19,7 @@ function App() {
   const [, section, id] = path.split('/');
   const cooking = (section === 'r' || section === 'meal') && path.endsWith('/cook');
   const inPlan = ['plan', 'day', 'meal', 'targets'].includes(section!);
+  const inStock = ['stock', 'food', 'shopping'].includes(section!);
   const inIngredients = section === 'ingredients';
   return (
     <>
@@ -28,6 +31,10 @@ function App() {
           : section === 'day' && id && path.endsWith('/new') ? <NewMeal key={id} date={id} />
           : section === 'day' && id ? <DayPage key={id} date={id} />
           : section === 'meal' && id ? <MealPage key={id} id={id} cooking={cooking} />
+          : section === 'stock' && id === 'new' ? <NewFood />
+          : section === 'stock' ? <StockPage />
+          : section === 'food' && id ? <FoodPage key={path} id={path.slice('/food/'.length)} />
+          : section === 'shopping' ? <ShoppingPage />
           : section === 'targets' ? <TargetsPage />
           : <RecipeList />}
       </main>
@@ -39,7 +46,8 @@ function App() {
         {!cooking && (
           <nav>
             <Link to="/plan" aria-current={inPlan ? 'page' : undefined}>Plan</Link>
-            <Link to="/" aria-current={inIngredients || inPlan ? undefined : 'page'}>Recipes</Link>
+            <Link to="/stock" aria-current={inStock ? 'page' : undefined}>Stock</Link>
+            <Link to="/" aria-current={inIngredients || inPlan || inStock ? undefined : 'page'}>Recipes</Link>
             <Link to="/ingredients" aria-current={inIngredients ? 'page' : undefined}>Ingredients</Link>
           </nav>
         )}

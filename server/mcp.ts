@@ -20,7 +20,7 @@ const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recip
 - Marco decides about the plan. What you come up with yourself goes in as a suggestion (suggest_plan_change). Use change_plan only for what Marco asked for directly ("put dinner with friends on Thursday") or agreed to in this chat.
 - Stock: read get_stock first. What Marco states about his stock ("3 eggs left", "the oats are finished") is saved right away with change_stock, as a new count. If it does not fit what Nourish expects, or it is unclear what he means, ask first. If he says it is only a test, save nothing.
 - A fact never changes the plan by itself. Check it against what planned meals still need. If it causes a problem, say so and suggest a change or buying more.
-- A planned meal only comes off the stock when it is confirmed. Set it to eaten or skipped (change_plan, kind eaten) only when Marco says so. If amounts differed, correct the meal too. Mention open meals (open_meals) when he talks about food or shopping, and ask. Never assume.
+- A planned meal only comes off the stock when it is confirmed. Set it to eaten or skipped (change_plan, kind eaten) only when Marco says so. If amounts differed, correct the meal too. If get_stock lists the meal under counted_on_the_day_of_the_meal, ask whether he ate it before counting; then set counted to true. Mention open meals (open_meals) when he talks about food or shopping, and ask. Never assume.
 - Cooked food in the stock is measured in the dry or raw weight it was made from. If you only know the cooked weight, ask for the dry or raw weight. Never use a fixed factor.
 - Shopping: get_shopping_list says what is missing. Before sending it, ask about open meals and "unsure" items, and look ahead: days after the plan, shop closures, promotions for products Marco uses. Suggest extras with suggest_shopping and a reason; they count only after his yes.
 - Migros: after his OK, put the items on his Migros list with the Migros connector. Never remove or change what he put there himself; the connector sets a quantity, so read the list first and add to what is there. Then record the packs with change_stock (kind shopping). He does not tick items off: they disappear from the Migros list when he buys them. So later compare: what was sent and is gone was probably bought. Ask, then use record_purchase.
@@ -73,9 +73,9 @@ function planForClaude(plan: Plan, date: string) {
 
 const size = (a: { amount: number; unit: 'g' | 'pc' | (string & {}) } | null) => a && formatAmount(a.amount, a.unit as 'g');
 function stockForClaude(plan: Plan) {
-  const { today: now, until, foods, open, changes } = plan.kitchen();
+  const { today: now, until, foods, open, ask, changes } = plan.kitchen();
   return {
-    today: now, planned_until: until, open_meals: open,
+    today: now, planned_until: until, open_meals: open, counted_on_the_day_of_the_meal: ask,
     foods: foods.map((f) => short({
       name: f.name, ingredient_id: f.ingredient_id, component_id: f.component_id, left: size(f.left), left_if_open_meals_were_eaten: size(f.if_eaten),
       planned_meals_need: f.needed.map(size).join(' + '), more_used_than_was_there: f.short || null, not_counted: f.unclear,

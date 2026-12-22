@@ -98,7 +98,7 @@ test('Claude reads the stock and shopping list, records a purchase and undoes it
   const eggs = async () => (await call('get_stock')).data.foods.find((f: { name: string }) => f.name === 'Egg').left;
   assert.equal(await eggs(), '3 pc');
   const ask = await call('suggest_shopping', { reason: 'On offer', changes: [{ kind: 'shopping', data: { ingredient_id: 'egg', amount: 10, unit: 'pc', note: 'on offer' } }] });
-  assert.deepEqual([ask.data.status, ask.data.other], ['open', ['Buy 10 pc Egg. on offer']], ask.text);
+  assert.deepEqual([ask.data.status, ask.data.other], ['open', ['Buy 10 pc Egg (on offer)']], ask.text);
   const buy = async () => (await call('get_shopping_list')).data.buy.map((l: { name: string; amount: string }) => `${l.amount} ${l.name}`);
   assert.deepEqual(await buy(), []);
   await call('resolve_plan_change', { id: ask.data.id, action: 'accept' });

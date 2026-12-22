@@ -9,6 +9,7 @@ import { Cook } from './cook.tsx';
 import { load, parseNumber, useData, useDraft, useLocal } from './data.ts';
 import { MacroCard, NUTRIENT } from './macros.tsx';
 import { Link, go, goUp, weekPath } from './nav.tsx';
+import { MealConfirm } from './confirm.tsx';
 import { Back, NoteCard, amountText, longDate, useChange } from './plan.tsx';
 import type { Progress } from './recipe.tsx';
 
@@ -65,6 +66,7 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
           <button class="primary" style={{ marginLeft: 'auto' }} disabled={!recipe.steps.length} onClick={() => go(`/meal/${meal.id}/cook`)}>Cook ▸</button>
         </div>
       )}
+      <MealConfirm meal={meal} reload={[`meals/${meal.id}`, week]} />
       {lost.length > 0 && (
         <p class="bad" role="alert">You changed the amount of {lost.map((c) => `"${c.key}"`).join(', ')}, but the recipe no longer has it.{' '}
           <button class="link" onClick={() => set({ changes: meal.changes.filter((c) => !lost.includes(c)) })}>Forget it</button></p>

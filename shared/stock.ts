@@ -42,6 +42,8 @@ export type Kitchen = {
   foods: Food[];
   /** Past meals not yet confirmed as eaten or skipped. */
   open: OpenMeal[];
+  /** Open meals up to today whose food was counted the same day: ask whether the meal was before the count. By meal id. */
+  ask: Record<string, string[]>;
   shopping: { lines: Line[]; unsure: Unsure[] };
 };
 
@@ -213,6 +215,16 @@ export function kitchen({ lots: all, meals, eaten, shopping, look, now = today()
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
 
+  const ask: Kitchen['ask'] = {};
+  for (const m of [...open, ...planned.filter((p) => p.date === now)]) {
+    const sameDay = lots.filter((l) => l.amount !== null && !l.reserve && day(l.counted_at) === m.date);
+    if (!sameDay.length) continue;
+    const pass = newPass();
+    take(m, look, { lots: byFood, left: new Map(pool.left) }, pass, () => true);
+    const names = [...new Set(sameDay.map(keyOf).filter((key) => pass.wanted.has(`${key}/${m.id}`)).map(name))];
+    if (names.length) ask[m.id] = names;
+  }
+
   // ---------- shopping ----------
   const lines: Line[] = [];
   const unsure: Unsure[] = [];
@@ -255,7 +267,7 @@ export function kitchen({ lots: all, meals, eaten, shopping, look, now = today()
   const grouped = Map.groupBy(next.unclear.values(), (u) => `${u.name}/${u.reason}`);
   for (const list of grouped.values()) unsure.push({ name: list[0]!.name, need: text(sum(list, '')), reason: list[0]!.reason, why: why(list) });
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-  return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
+  return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), ask, shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
 }
 
 export type Bought = { ingredient_id?: string | null; shopping_id?: string | null; amount?: number | null; unit?: 'g' | 'pc'; place?: Place; use_by?: string | null; rough?: boolean };

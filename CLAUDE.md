@@ -19,6 +19,7 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What
 - `server/db.ts` (recipes, ingredients) and `server/plan.ts` (weekly plan): all reading and writing, on top of `server/tables.ts`. `server/app.ts` (API) and `server/mcp.ts` (Claude connector) only call them.
 - `shared/plan.ts`: turns a planned meal into what is eaten, adds up days, compares with targets. A meal stores only what differs from its recipe.
 - Every plan change goes through `Plan.change` (Marco) or `Plan.propose` (Claude, kept with the state before, so it can be undone).
+- `shared/stock.ts`: what is left, needed and to buy. Only counts and purchases are stored. A meal comes off the stock only when Marco confirms it as eaten, never by itself. A new count replaces the calculated amount.
 - `web/src/`: phone screens (Preact).
 
 `server/schema.sql` only creates missing tables. Changing an existing table needs a migration step, which does not exist yet.

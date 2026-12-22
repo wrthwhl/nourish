@@ -7,6 +7,7 @@ import { TARGETS, addDays, today, type MealMacros } from '../../shared/plan.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { post, useData, useDraft } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
+import { ConfirmCard } from './confirm.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
 
 const format = (o: Intl.DateTimeFormatOptions) => {
@@ -65,6 +66,7 @@ export function PlanPage({ date }: { date?: string }) {
         <button aria-label="Week after" onClick={() => swap(`/plan/${addDays(week.from, 7)}`)}>›</button>
       </div>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
+      <ConfirmCard meals={week.open} reload={[weekPath(week.from)]} folded />
       <Suggestions changes={week.changes} reload={weekPath(week.from)} />
       <ul class="rows days">
         {week.days.map((d) => (
@@ -134,13 +136,14 @@ export function DayPage({ date }: { date: string }) {
             <li key={m.id}>
               <Link to={`/meal/${m.id}`}>
                 <span>{m.recipe.title}{m.role !== m.recipe.title && <small class="quiet"> {m.role}</small>}{byClaude.has(m.id) && <small class="quiet"> · by Claude</small>}</span>
-                <small class="quiet">{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}</small>
+                <small class="quiet">{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{m.eaten && <b> · {m.eaten.status}</b>}</small>
               </Link>
             </li>
           ))}
         </ul>
       )}
       <p style={{ marginTop: '12px' }}><AddLink date={date} /></p>
+      {date <= today() && <ConfirmCard meals={day.meals.filter((m) => !m.eaten).map((m) => ({ id: m.id, date, role: m.role, title: m.recipe.title }))} reload={[path]} title="Eaten?" />}
       {day.meals.length > 0 && <DayTotal day={day} />}
       <NoteCard field={`day/${date}`} title="Note for the day" value={day.note} save={(note) => set({ note })} />
     </>

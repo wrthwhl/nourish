@@ -48,6 +48,11 @@ export async function save<T>(path: string, change: object, base_version: number
   return data;
 }
 
+/** Forgets what other pages will load again, such as the shopping list until another day. */
+export function forget(start: string) {
+  for (const k of cache.keys()) if (k.startsWith(start)) cache.delete(k);
+}
+
 /** Changes the plan, then loads what the page shows. */
 export async function post(path: string, body: object, reload: string[]): Promise<void> {
   try {

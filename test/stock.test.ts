@@ -59,6 +59,8 @@ test('a count wins: earlier days and meals confirmed before it are already in it
   plan.change([lot('a', { ingredient_id: 'egg', amount: 3, unit: 'pc' }, 1)]);
   assert.equal(left(), 3);
   assert.equal(food().lots[0]!.counted, true);
+  plan.change([meal('today', T, 1), meal('other', T, 0)]);
+  assert.deepEqual(plan.kitchen().ask, { today: ['Egg'] });
 });
 
 test('counting one pack settles the others, and undo brings everything back', () => {
