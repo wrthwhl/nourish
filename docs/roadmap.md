@@ -8,7 +8,7 @@ Last updated: Dec 22 2026. Marco decides when each stage starts.
 |---|---|---|
 | 1 | Recipes, components, Claude connector | Built, a few items open |
 | 1b | Login and access away from home, on Cloudflare | Done |
-| 2 | Weekly plan | Live, Marco is trying it out |
+| 2 | Weekly plan | Done |
 | 3 | Simple stock list, shopping list sent to Migros | Later |
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
@@ -47,7 +47,7 @@ Done
 - [x] Test app, its login entry and the old NAS app with its data deleted
 
 ## 2. Weekly plan
-Built, tested with made-up data
+Done
 - [x] Week and day view, macros against the targets for gym and rest days. Targets change from a chosen day on
 - [x] A meal can differ from its recipe without changing the recipe. Also just ingredients, or an estimate for eating out
 - [x] Cook opens with the meal's own amounts
@@ -57,11 +57,9 @@ Built, tested with made-up data
 - [x] Published. A full week takes about 3 ms to read on Cloudflare, saving five days at once took 12 ms, none refused
 - [x] Marco's targets and planning rules. Claude's memory only points to them
 - [x] Works on Marco's phone, and Claude chat reads and changes the planning rules
+- [x] Claude chat checked a fact against the plan, warned and suggested. Marco accepted in the app and undid it
 - [x] Plan-food skill in Marco's Claude account takes the plan from Nourish
 - [x] Dec 23–27 moved from the Claude doc. Totals match the doc
-
-Open
-- [ ] Marco tests a suggestion from Claude chat: accept it in the app, then undo it
 
 ## 3. Stock and shopping list
 - [ ] First: test the Migros connector with one product. Reading the shopping lists failed on Dec 22, and sending is untested
