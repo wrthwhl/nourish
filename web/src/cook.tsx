@@ -14,6 +14,7 @@ const isBatch = (p: string) => p === 'batch' || p === 'store';
 /** `home` is the page to return to: the recipe, or the planned meal. */
 export function Cook({ recipe, home, servings, progress, update }: { recipe: RecipeView; home: string; servings: number; progress: Progress; update: (p: Partial<Progress>) => void }) {
   const awake = useScreenOn();
+  const [view, setView] = useState<View>('step');
   const all = recipe.steps.map((_, i) => i);
   const short = all.filter((i) => !isBatch(recipe.steps[i]!.phase));
   const canFilter = short.length > 0 && short.length < all.length;
@@ -56,6 +57,23 @@ export function Cook({ recipe, home, servings, progress, update }: { recipe: Rec
           <button class="toggle" role="switch" aria-checked={progress.finishOnly} onClick={() => update({ finishOnly: !progress.finishOnly })}>Finish only</button>
         )}
       </header>
+      <div class="tabs" role="tablist">
+        {VIEWS.map(([v, name]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => { setView(v); scrollTo(0, 0); }}>{name}</button>)}
+      </div>
+      {view === 'items' && <Checklist recipe={recipe} servings={servings} progress={progress} update={update} />}
+      {view === 'steps' && (
+        <ol class="steps">
+          {recipe.steps.map((s, i) => (
+            <li key={i} class={`card ${i === index ? 'now' : ''}`}>
+              <p class="step-head"><span class={`phase ${s.phase}`}>{PHASE[s.phase]}</span> <b>{i + 1}. {s.title}</b>{s.timer_s && <span class="quiet"> · {clock(s.timer_s)}</span>}</p>
+              <p><StepText text={s.text} recipe={recipe} servings={servings} /></p>
+              {i === index ? <span class="quiet">You are here</span>
+                : <button class="link" aria-label={`Go to step ${i + 1}`} onClick={() => { update({ step: i, ...(!visible.includes(i) && { finishOnly: false }) }); setView('step'); scrollTo(0, 0); }}>Go to this step</button>}
+            </li>
+          ))}
+        </ol>
+      )}
+      {view === 'step' && <>
       <div class="progress" role="progressbar" aria-label="Steps" aria-valuemin={1} aria-valuemax={visible.length} aria-valuenow={at + 1}>
         {visible.map((i) => <i key={i} class={i <= index ? 'on' : ''} />)}
       </div>
@@ -82,38 +100,60 @@ export function Cook({ recipe, home, servings, progress, update }: { recipe: Rec
         {step.phase === 'store' && recipe.component && <Storage component={recipe.component} />}
         {step.components.map((id) => <LinkedStorage key={id} id={id} />)}
       </article>
+      </>}
       <Awake {...awake} />
       <CookButtons>
-        <button disabled={at === 0} onClick={previous}>Back</button>
-        <button class="primary" onClick={next}>{last ? 'Done ✓' : 'Next'}</button>
+        {view === 'step' ? <>
+          <button disabled={at === 0} onClick={previous}>Back</button>
+          <button class="primary" onClick={next}>{last ? 'Done ✓' : 'Next'}</button>
+        </> : <button class="primary whole" onClick={() => { setView('step'); scrollTo(0, 0); }}>Back to step {at + 1}</button>}
       </CookButtons>
     </div>
+  );
+}
+
+type View = 'step' | 'items' | 'steps';
+const VIEWS: [View, string][] = [['step', 'Step'], ['items', 'Ingredients'], ['steps', 'All steps']];
+
+/** All ingredients with this meal's amounts, to tick off. */
+function Checklist({ recipe, servings, progress, update }: Omit<Parameters<typeof Cook>[0], 'home'>) {
+  const items = recipe.items.filter((i) => i.amount > 0);
+  return (
+    <>
+      {[...new Set(items.map((i) => i.group))].map((g) => (
+        <section key={g}>
+          {g && <h2>{g}</h2>}
+          <ul class="rows gather">
+            {items.filter((i) => i.group === g).map((i) => {
+              const used = progress.used[i.key] ?? [];
+              const steps = stepsUsing(recipe, i.key);
+              const on = used.includes(-1) || (used.length > 0 && steps.every((s) => used.includes(s)));
+              return (
+                <li key={i.key}>
+                  <button role="checkbox" aria-checked={on} onClick={() => update({ used: { ...progress.used, [i.key]: on ? [] : [-1] } })}>
+                    <span class="box">{on && '✓'}</span>
+                    <span class="name">{recipe.names[i.key]}{i.note && <small class="note">{i.note}</small>}</span>
+                    <b>{itemAmount(recipe, i, servings)}</b>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </>
   );
 }
 
 /** Food without steps, such as a smoothie: everything at once to tick off, and the screen stays on. */
 export function Gather({ recipe, home, servings, progress, update }: Parameters<typeof Cook>[0]) {
   const awake = useScreenOn();
-  const items = recipe.items.filter((i) => i.amount > 0);
   const leave = () => goUp(home);
   return (
     <div class="cooking">
       <header><button class="back" onClick={leave}>‹ Close</button></header>
       <h1>{recipe.title}</h1>
-      <ul class="rows gather">
-        {items.map((i) => {
-          const on = !!progress.used[i.key]?.length;
-          return (
-            <li key={i.key}>
-              <button role="checkbox" aria-checked={on} onClick={() => update({ used: { ...progress.used, [i.key]: on ? [] : [-1] } })}>
-                <span class="box">{on && '✓'}</span>
-                <span class="name">{recipe.names[i.key]}{i.note && <small class="note">{i.note}</small>}</span>
-                <b>{itemAmount(recipe, i, servings)}</b>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <Checklist recipe={recipe} servings={servings} progress={progress} update={update} />
       <Awake {...awake} />
       <CookButtons>
         <button onClick={() => update({ used: {} })}>Clear</button>

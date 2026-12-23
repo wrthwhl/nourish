@@ -94,6 +94,10 @@ small { font-size: 0.85rem; }
 .progress { display: flex; gap: 4px; margin: 10px 0 18px; }
 .progress i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
 .progress .on { background: var(--acc); }
+.cooking .tabs { margin: 8px 0 12px; }
+.cooking section > h2 { margin: 16px 0 8px; }
+.steps .now { border-color: var(--teal); }
+.cook-buttons .whole { grid-column: 1 / -1; }
 .step h1 { margin: 10px 0 6px; }
 .big { font-size: 1.4rem; line-height: 1.4; margin-bottom: 18px; text-wrap: pretty; }
 .big b { background: color-mix(in srgb, var(--acc) 32%, transparent); border-radius: 5px; padding: 0 4px; }
