@@ -1,7 +1,7 @@
 // One planned meal: its own amounts, which never change the recipe.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { IngredientView, RecipeSummary, RecipeView } from '../../server/db.ts';
-import type { MealView, WeekView } from '../../server/plan.ts';
+import type { MealView } from '../../server/plan.ts';
 import { formatAmount } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
@@ -25,7 +25,6 @@ export function MealPage({ id, cooking }: { id: string; cooking: boolean }) {
 
 function Meal({ meal, error }: { meal: MealView; error?: string }) {
   const week = weekPath(meal.date);
-  const { data } = useData<WeekView>(week);
   const { message, busy, change } = useChange(`meals/${meal.id}`, week);
   const removing = useChange(week);
   const [adding, setAdding] = useState(false);
@@ -39,12 +38,6 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
     if (isAdded(key)) return set({ items: meal.items.flatMap((i) => (i.key !== plainKey(key) ? [i] : amount ? [{ ...i, amount }] : [])) });
     const others = meal.changes.filter((c) => c.key !== key);
     return set({ changes: amount === null ? others : [...others, { key, amount }] });
-  };
-  const day = data?.days.find((d) => d.date === meal.date)?.meals ?? [];
-  const at = day.findIndex((m) => m.id === meal.id);
-  const move = (by: number) => {
-    const order = day.toSpliced(at, 1).toSpliced(at + by, 0, day[at]!);
-    return change(...order.flatMap((m, i) => (m.position === i + 1 ? [] : [{ kind: 'meal' as const, id: m.id, base_version: m.version, data: { position: i + 1 } }])));
   };
   const remove = async () => {
     if (await removing.run('plan', { changes: [{ kind: 'meal', id: meal.id, base_version: meal.version, data: null }] })) goUp(`/day/${meal.date}`);
@@ -85,10 +78,6 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
       <section class="card">
         <h2>Place in the plan</h2>
         <label class="field">Day<input type="date" value={meal.date} onChange={(e) => e.currentTarget.value && set({ date: e.currentTarget.value })} /></label>
-        <div class="row">
-          <button class="link" disabled={busy || at <= 0} onClick={() => move(-1)}>Earlier in the day</button>
-          <button class="link" disabled={busy || at < 0 || at === day.length - 1} onClick={() => move(1)}>Later in the day</button>
-        </div>
         <div class="row">
           {sure ? <><span>Remove this meal?</span><button class="danger" onClick={remove}>Remove</button><button class="link" onClick={() => setSure(false)}>Keep</button></>
             : <button class="danger" onClick={() => setSure(true)}>Remove from the plan</button>}

@@ -73,9 +73,10 @@ Built and tested with made-up data, live since Dec 23
 
 Open
 - [x] Kitchen inventory moved over from Thymer on Dec 23
-- [ ] Thymer inventory page points to Nourish, so there is only one list
+- [x] Thymer inventory page points to Nourish, so there is only one list
 - [ ] Migros product numbers and pack sizes for what Marco buys
-- [ ] Plan-food skill uses the stock in Nourish
+- [x] Plan-food skill uses the stock in Nourish
+- [x] Day view marks eaten and skipped meals, and the order can be changed there (not published yet)
 - [ ] Marco takes one real list shopping
 
 ## 4. Prep, boxes and Fridge screen
@@ -87,6 +88,8 @@ Open
 - [ ] Cooked amounts count in the macros, such as the roasted squash in the jerk dinner
 
 ## 5. Today view with basic food log
+- [ ] When things should happen: planned times for meals and prep, shown in order through the day
+- [ ] Gentle reminders as notifications on the phone. To decide: which ones, quiet hours, what if he is late
 - [ ] Each part of the meal with its action: take out, reheat, cook now or add at serving, longest job first
 - [ ] Ticking a part adds it to the food log, with grams
 

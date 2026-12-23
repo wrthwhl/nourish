@@ -155,6 +155,18 @@ a.link { display: inline-flex; align-items: center; min-height: 44px; text-decor
 .days + .row { margin-top: 10px; justify-content: space-between; }
 summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 
+/* Meals of a day */
+.meals li { display: flex; align-items: center; }
+.meals a { flex: 1; min-width: 0; flex-wrap: nowrap; justify-content: flex-start; }
+.meals .mark { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 50%; }
+.meals .sum { display: block; font-weight: 400; }
+.meals .eaten .mark { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
+.meals .eaten .title, .meals .skipped .title { color: var(--mute); }
+.meals .skipped .title { text-decoration: line-through; }
+.meals .eaten .sum b { color: var(--teal); }
+.meals li > button { width: 48px; min-height: 60px; flex: none; font-size: 1.2rem; font-weight: 700; color: var(--teal); }
+.meals li > button:disabled { opacity: 0.3; }
+
 /* Stock and shopping */
 .confirm { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .confirm .name { line-height: 1.25; }

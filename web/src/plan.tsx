@@ -109,10 +109,15 @@ export function DayPage({ date }: { date: string }) {
   const path = weekPath(date);
   const { data: week, error } = useData<WeekView>(path);
   const { message, busy, change } = useChange(path);
+  const [ordering, setOrdering] = useState(false);
   const day = week?.days.find((d) => d.date === date);
   if (!week || !day) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const changes = week.changes.filter((c) => c.dates.includes(date));
   const byClaude = new Set(changes.filter((c) => c.status === 'accepted').flatMap((c) => c.meals.map((m) => m.id)));
+  const move = (at: number, by: number) => {
+    const order = day.meals.toSpliced(at, 1).toSpliced(at + by, 0, day.meals[at]!);
+    return change(...order.flatMap((m, i) => (m.position === i + 1 ? [] : [{ kind: 'meal' as const, id: m.id, base_version: m.version, data: { position: i + 1 } }])));
+  };
   const set = (data: object) => change({ kind: 'day', id: date, base_version: day.version, data });
   return (
     <>
@@ -131,17 +136,25 @@ export function DayPage({ date }: { date: string }) {
       {message && <p class="bad" role="alert">{message}</p>}
       <Suggestions changes={changes} reload={path} />
       {day.meals.length > 0 && (
-        <ul class="rows">
-          {day.meals.map((m) => (
-            <li key={m.id}>
+        <ul class="rows meals">
+          {day.meals.map((m, at) => (
+            <li key={m.id} class={m.eaten?.status}>
               <Link to={`/meal/${m.id}`}>
-                <span>{m.recipe.title}{m.role !== m.recipe.title && <small class="quiet"> {m.role}</small>}{byClaude.has(m.id) && <small class="quiet"> · by Claude</small>}</span>
-                <small class="quiet">{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{m.eaten && <b> · {m.eaten.status}</b>}</small>
+                <span class="mark" aria-hidden="true">{m.eaten?.status === 'eaten' ? '✓' : m.eaten ? '–' : ''}</span>
+                <span class="name">
+                  <span class="title">{m.recipe.title}</span>{m.role !== m.recipe.title && <small> {m.role}</small>}
+                  <small class="sum">{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}</small>
+                </span>
               </Link>
+              {ordering && <>
+                <button aria-label={`Move ${m.recipe.title} up`} disabled={busy || at === 0} onClick={() => move(at, -1)}>↑</button>
+                <button aria-label={`Move ${m.recipe.title} down`} disabled={busy || at === day.meals.length - 1} onClick={() => move(at, 1)}>↓</button>
+              </>}
             </li>
           ))}
         </ul>
       )}
+      {day.meals.length > 1 && <button class="link" aria-pressed={ordering} onClick={() => setOrdering(!ordering)}>{ordering ? 'Done' : 'Change order'}</button>}
       <p style={{ marginTop: '12px' }}><AddLink date={date} /></p>
       {date <= today() && <ConfirmCard meals={day.meals.filter((m) => !m.eaten).map((m) => ({ id: m.id, date, role: m.role, title: m.recipe.title }))} reload={[path]} title="Eaten?" />}
       {day.meals.length > 0 && <DayTotal day={day} />}
