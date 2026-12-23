@@ -44,9 +44,12 @@ test('a meal only comes off the stock when it is confirmed', () => {
   plan.change([{ kind: 'meal', id: 'm', base_version: 1, data: { items: [{ key: 'e', ingredient_id: 'egg', amount: 3, unit: 'pc' }] } }]);
   assert.equal(left(), 7);
   plan.change([{ kind: 'eaten', id: 'm', base_version: 1, data: { status: 'skipped' } }]);
+  const totalKcal = () => plan.week(ago(1)).days.find((d) => d.date === ago(1))!.macros.totals.kcal;
+  assert.equal(totalKcal(), 0, 'a skipped meal does not count in the day');
   assert.equal(left(), 10);
   assert.deepEqual(plan.kitchen().open, []);
   plan.change([{ kind: 'eaten', id: 'm', base_version: 2, data: null }]);
+  assert.ok(totalKcal() > 0);
   assert.equal(plan.kitchen().open.length, 1);
   assert.throws(() => plan.change([eaten('next')]), /still to come/);
   assert.throws(() => plan.change([eaten('nothing')]), /No meal/);

@@ -76,7 +76,7 @@ Open
 - [x] Thymer inventory page points to Nourish, so there is only one list
 - [ ] Migros product numbers and pack sizes for what Marco buys
 - [x] Plan-food skill uses the stock in Nourish
-- [x] Day view marks eaten and skipped meals, and the order can be changed there (not published yet)
+- [x] Day view marks eaten and skipped meals, skipped ones no longer count in the day total, and the order can be changed there (not published yet)
 - [ ] Marco takes one real list shopping
 
 ## 4. Prep, boxes and Fridge screen

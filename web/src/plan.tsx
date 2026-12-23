@@ -184,6 +184,7 @@ function DayTotal({ day }: { day: DayView }) {
           );
         })}
       </table>
+      {day.meals.some((x) => x.eaten?.status === 'skipped') && <p class="quiet">Without skipped meals.</p>}
       {!day.type && <p class="quiet">Choose gym or rest day to see the targets.</p>}
       {day.type && !day.target && <p class="quiet">No targets for a {day.type} day yet. <Link to="/targets">Set targets</Link></p>}
       {m.sodium.length > 0 && <p class="quiet">Most sodium from: {m.sodium.map((s) => `${s.name} ${Math.round(s.sodium_mg)} mg`).join(', ')}</p>}

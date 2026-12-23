@@ -395,7 +395,7 @@ export class Plan extends Tables {
 
   private dayView(date: string, meals: Meal[], look: Look, day = this.read('day', date) as Day | undefined): DayView {
     const views = meals.map((m) => this.mealView(m, look));
-    const macros = dayMacros(views.map((v) => v.macros));
+    const macros = dayMacros(views.filter((v) => v.eaten?.status !== 'skipped').map((v) => v.macros));
     const target = targetFor(date, day?.type ?? null, look.targets ??= this.targets());
     return { date, type: day?.type ?? null, note: day?.note ?? '', version: day?.version ?? null, target, meals: views, macros, checks: views.length ? checkDay(macros.totals, target) : [] };
   }
