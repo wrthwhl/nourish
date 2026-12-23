@@ -155,7 +155,7 @@ export class Plan extends Tables {
   // ---------- supplements and medicines ----------
 
   private supplementRows(): Supplement[] {
-    return this.all('SELECT * FROM supplements WHERE deleted_at IS NULL ORDER BY medicine DESC, created_at, id').map((r) => flat<Supplement>(r));
+    return this.all('SELECT * FROM supplements WHERE deleted_at IS NULL ORDER BY medicine DESC, name COLLATE NOCASE, id').map((r) => flat<Supplement>(r));
   }
   private intakesBetween(from: string, to: string): Intake[] {
     return this.all('SELECT i.* FROM intakes i JOIN supplements s ON s.id = i.supplement_id AND s.deleted_at IS NULL WHERE i.date BETWEEN ? AND ? AND i.deleted_at IS NULL ORDER BY i.id', from, to).map((r) => flat<Intake>(r));
