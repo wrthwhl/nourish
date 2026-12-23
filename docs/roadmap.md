@@ -90,7 +90,7 @@ Live since Dec 23
 - [x] Open tasks of past days are shown once at the top of today
 - [x] Meals can have a time and "start cooking X minutes before"
 - [x] "Cook" opens the steps straight from the day list, from a task with a recipe and from the reminder to start cooking
-- [x] Cook mode also shows all ingredients and all steps, with the meal's own amounts (not published yet)
+- [x] Cook mode also shows all ingredients and all steps, with the meal's own amounts
 - [x] Smoothies and other food without steps: "Make" shows the ingredients to tick, and the screen stays on
 - [x] Claude puts what Marco asks for on the shopping list directly, and knows where missing recipes come from
 - [x] Adding something is a quiet last line in each list instead of a big button
@@ -109,6 +109,7 @@ Open
 - [ ] "With a fatty meal": the app picks the planned meal with the most fat that day
 - [ ] Each one has its own tick in the day view and its own history. "All taken" is only a shortcut
 - [ ] Reminders name them. Medicines can be important, so they repeat
+- [ ] Morning ones: remind at 10:00 only if not ticked by then (decided Dec 23, can be changed in the app)
 - [ ] Meals away from home: prefer a meal at home, or remind to take it along
 - [ ] Some are only taken now and then (after exertion, in a smoothie): can be ticked, never remind or count as missed
 - [ ] Supply: count what is left, say in time what to reorder or renew
