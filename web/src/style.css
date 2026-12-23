@@ -182,6 +182,13 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .swipe.far.left .behind { background: var(--mute); color: var(--bg); }
 .under { justify-content: space-between; padding-left: 14px; min-height: 44px; }
 
+/* Ingredients to tick, for food without steps */
+.gather button { width: 100%; min-height: 60px; display: flex; align-items: center; gap: 14px; padding: 8px 14px; text-align: left; font-size: 1.15rem; }
+.gather .box { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 2px solid var(--mute); border-radius: 9px; font-weight: 700; }
+.gather [aria-checked='true'] .box { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
+.gather [aria-checked='true'] .name { color: var(--mute); text-decoration: line-through; }
+.gather b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 /* Reminder settings */
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
 .switch small { display: block; }

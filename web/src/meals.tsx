@@ -7,6 +7,9 @@ import type { Task } from '../../shared/schema.ts';
 import { useConfirm } from './confirm.tsx';
 import { Link } from './nav.tsx';
 
+/** No steps, but enough ingredients to want the list open. Not for a coffee with milk. */
+const makes = (m: MealView) => m.recipe.items.filter((i) => i.amount > 0).length > 2;
+
 const FAR = 90; // px to swipe before it counts
 
 /** One row of the day: a meal or a task. */
@@ -92,7 +95,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
                     <small class="sum">{t ? <>{state && <b>{words[state === 'eaten' ? 0 : 1]}{(t.note || t.important) && ' · '}</b>}{t.important && `Important${t.note ? ' · ' : ''}`}{t.note}</> : info(m!)}</small>
                   </span>
                 </Link>
-                {!state && (t ? t.recipe_id : m!.can_cook) && <Link class="cook-now" to={t ? `/r/${t.recipe_id}/cook` : `/meal/${e.id}/cook`} draggable={false} aria-label={`Cook: ${e.title}`}>Cook</Link>}
+                {!state && (t ? t.recipe_id : m!.can_cook || makes(m!)) && <Link class="cook-now" to={t ? `/r/${t.recipe_id}/cook` : `/meal/${e.id}/cook`} draggable={false} aria-label={`${m && !m.can_cook ? 'Make' : 'Cook'}: ${e.title}`}>{m && !m.can_cook ? 'Make' : 'Cook'}</Link>}
                 {entries.length > 1 && (
                   <button class="handle" aria-label={`Move ${e.title}. Drag, or use the arrow keys`} onPointerDown={(ev) => grab(ev, i)} onPointerMove={pull} onPointerUp={drop} onPointerCancel={cancel}
                     onKeyDown={(ev) => {

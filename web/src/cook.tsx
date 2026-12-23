@@ -82,7 +82,7 @@ export function Cook({ recipe, home, servings, progress, update }: { recipe: Rec
         {step.phase === 'store' && recipe.component && <Storage component={recipe.component} />}
         {step.components.map((id) => <LinkedStorage key={id} id={id} />)}
       </article>
-      <p class={`awake ${awake.on ? 'on' : ''}`}>{awake.on ? 'Screen stays on' : <button class="link" onClick={awake.retry}>Screen can lock. {awake.reason}</button>}</p>
+      <Awake {...awake} />
       <CookButtons>
         <button disabled={at === 0} onClick={previous}>Back</button>
         <button class="primary" onClick={next}>{last ? 'Done ✓' : 'Next'}</button>
@@ -90,6 +90,41 @@ export function Cook({ recipe, home, servings, progress, update }: { recipe: Rec
     </div>
   );
 }
+
+/** Food without steps, such as a smoothie: everything at once to tick off, and the screen stays on. */
+export function Gather({ recipe, home, servings, progress, update }: Parameters<typeof Cook>[0]) {
+  const awake = useScreenOn();
+  const items = recipe.items.filter((i) => i.amount > 0);
+  const leave = () => goUp(home);
+  return (
+    <div class="cooking">
+      <header><button class="back" onClick={leave}>‹ Close</button></header>
+      <h1>{recipe.title}</h1>
+      <ul class="rows gather">
+        {items.map((i) => {
+          const on = !!progress.used[i.key]?.length;
+          return (
+            <li key={i.key}>
+              <button role="checkbox" aria-checked={on} onClick={() => update({ used: { ...progress.used, [i.key]: on ? [] : [-1] } })}>
+                <span class="box">{on && '✓'}</span>
+                <span class="name">{recipe.names[i.key]}{i.note && <small class="note">{i.note}</small>}</span>
+                <b>{itemAmount(recipe, i, servings)}</b>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <Awake {...awake} />
+      <CookButtons>
+        <button onClick={() => update({ used: {} })}>Clear</button>
+        <button class="primary" onClick={() => { update({ used: {} }); leave(); }}>Done ✓</button>
+      </CookButtons>
+    </div>
+  );
+}
+
+const Awake = ({ on, reason, retry }: ReturnType<typeof useScreenOn>) =>
+  <p class={`awake ${on ? 'on' : ''}`}>{on ? 'Screen stays on' : <button class="link" onClick={retry}>Screen can lock. {reason}</button>}</p>;
 
 function CookButtons({ children }: { children: preact.ComponentChildren }) {
   const [slot, setSlot] = useState<Element | null>(null);

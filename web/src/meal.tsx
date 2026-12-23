@@ -5,7 +5,7 @@ import type { MealView } from '../../server/plan.ts';
 import { formatAmount } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
-import { Cook } from './cook.tsx';
+import { Cook, Gather } from './cook.tsx';
 import { load, parseNumber, useData, useDraft, useLocal } from './data.ts';
 import { MacroCard, NUTRIENT } from './macros.tsx';
 import { Link, go, goUp, weekPath } from './nav.tsx';
@@ -20,7 +20,8 @@ export function MealPage({ id, cooking }: { id: string; cooking: boolean }) {
   const { data: meal, error } = useData<MealView>(`meals/${id}`);
   const [progress, setProgress] = useLocal<Progress>(`meal.${id}`, { servings: 0, step: 0, finishOnly: false, used: {} });
   if (!meal) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
-  if (cooking && meal.can_cook) return <Cook recipe={meal.recipe} home={`/meal/${id}`} servings={meal.servings} progress={progress} update={(p) => setProgress({ ...progress, ...p })} />;
+  const View = meal.can_cook ? Cook : Gather;
+  if (cooking && (meal.can_cook || meal.recipe.items.length)) return <View recipe={meal.recipe} home={`/meal/${id}`} servings={meal.servings} progress={progress} update={(p) => setProgress({ ...progress, ...p })} />;
   return <Meal meal={meal} error={error} />;
 }
 
@@ -58,9 +59,10 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
           <button aria-label="Fewer servings" disabled={busy || meal.servings <= 0.5} onClick={() => set({ servings: meal.servings - 0.5 })}>−</button>
           <output>{meal.servings} {meal.servings === 1 ? 'serving' : 'servings'}</output>
           <button aria-label="More servings" disabled={busy} onClick={() => set({ servings: meal.servings + 0.5 })}>+</button>
-          <button class="primary" style={{ marginLeft: 'auto' }} disabled={!recipe.steps.length} onClick={() => go(`/meal/${meal.id}/cook`)}>Cook ▸</button>
+          <button class="primary" style={{ marginLeft: 'auto' }} disabled={!recipe.items.length && !recipe.steps.length} onClick={() => go(`/meal/${meal.id}/cook`)}>{meal.can_cook ? 'Cook' : 'Make'} ▸</button>
         </div>
       )}
+      {!meal.recipe_id && recipe.items.length > 0 && <p><button class="primary" onClick={() => go(`/meal/${meal.id}/cook`)}>Make ▸</button></p>}
       <MealConfirm meal={meal} reload={[`meals/${meal.id}`, week]} />
       {lost.length > 0 && (
         <p class="bad" role="alert">You changed the amount of {lost.map((c) => `"${c.key}"`).join(', ')}, but the recipe no longer has it.{' '}

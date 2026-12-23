@@ -89,6 +89,8 @@ Live since Dec 23
 - [x] Open tasks of past days are shown once at the top of today
 - [x] Meals can have a time and "start cooking X minutes before"
 - [x] "Cook" opens the steps straight from the day list, from a task with a recipe and from the reminder to start cooking
+- [x] Smoothies and other food without steps: "Make" shows the ingredients to tick, and the screen stays on (built, not published)
+- [x] Claude puts what Marco asks for on the shopping list directly, and knows where missing recipes come from (built, not published)
 - [x] Adding something is a quiet last line in each list instead of a big button
 - [x] Reminders: normal once, important ones repeat (exact time: after 10 and 30 minutes, rough time: after 2 hours)
 - [x] Evening check at 20:00: open meals, food to use up, tomorrow's early tasks
