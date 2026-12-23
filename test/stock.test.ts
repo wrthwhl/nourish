@@ -3,6 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { Store, type Sql } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { addDays, today } from '../shared/plan.ts';
+import { swissTime } from '../shared/reminders.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -62,8 +63,115 @@ test('a count wins: earlier days and meals confirmed before it are already in it
   plan.change([lot('a', { ingredient_id: 'egg', amount: 3, unit: 'pc' }, 1)]);
   assert.equal(left(), 3);
   assert.equal(food().lots[0]!.counted, true);
-  plan.change([meal('today', T, 1), meal('other', T, 0)]);
-  assert.deepEqual(plan.kitchen().ask, { today: ['Egg'] });
+});
+
+const iso = (date: string, time: string) => new Date(swissTime(date, time)).toISOString();
+const role = (r: string) => ({ role: r });
+test('a meal ticked late counts from its usual time, and the other possible amount is one tap away', () => {
+  // Counted at 15:00: lunch was before it, dinner after it. Both are ticked the next day.
+  plan.change([eggs('a', 10, ago(1), { counted_at: iso(ago(1), '15:00') }), lot('l', { ingredient_id: 'lentils', amount: 500, counted_at: iso(ago(1), '11:00') }),
+    meal('lunch', ago(1), 2, { ...role('Lunch'), items: [{ key: 'e', ingredient_id: 'egg', amount: 2, unit: 'pc' }, { key: 'l', ingredient_id: 'lentils', amount: 60, unit: 'g', state: 'dry' }] }), meal('dinner', ago(1), 3, role('Dinner'))]);
+  plan.change([eaten('lunch')]);
+  assert.deepEqual([left(), left('lentils')], [10, 440]); // each food by its own count
+  const guess = plan.leftNow(['lunch']).map((f) => [f.name, f.left.amount, f.other.amount]);
+  assert.deepEqual(guess.sort(), [['Beluga lentils', 440, 500], ['Egg', 10, 8]]);
+  plan.change([eaten('dinner')]);
+  assert.equal(left(), 7);
+  assert.deepEqual(plan.leftNow(['lunch', 'dinner']).find((f) => f.name === 'Egg')!.other.amount, 8);
+
+  const [fix] = plan.leftNow(['dinner']);
+  assert.deepEqual([fix!.left.amount, fix!.other.amount], [7, 10]);
+  plan.change(fix!.fix.map(({ id, base_version, amount }) => ({ kind: 'stock', id, base_version, data: { amount } })));
+  assert.deepEqual([left(), left('lentils')], [10, 440]); // a new count for this food only
+  // A planned time beats the usual one.
+  plan.change([meal('late-lunch', ago(1), 1, role('Lunch')), { kind: 'meal_time', id: 'late-lunch', data: { time: '16:00' } }, eaten('late-lunch')]);
+  assert.equal(plan.export().eaten.find((e) => e.id === 'late-lunch')!.at, iso(ago(1), '16:00'));
+  // Nothing counted that day: nothing to check.
+  plan.change([meal('old', ago(3), 1), eaten('old')]);
+  assert.deepEqual(plan.leftNow(['old']), []);
+});
+
+test('several packs are corrected together', () => {
+  plan.change([eggs('a', 2, ago(1), { use_by: addDays(T, 1), counted_at: iso(ago(1), '08:00') }), eggs('b', 6, ago(1), { counted_at: iso(ago(1), '08:00') }), meal('m', ago(1), 3, role('Lunch')), eaten('m')]);
+  const [f] = plan.leftNow(['m']);
+  assert.deepEqual([f!.left.amount, f!.other.amount, f!.fix.length], [5, 8, 2]);
+  plan.change(f!.fix.map(({ id, base_version, amount }) => ({ kind: 'stock', id, base_version, data: { amount } })));
+  assert.equal(left(), 8);
+});
+
+const lentils = (id: string, date: string, amount: number, state = 'dry', r = 'Dinner') => ({ kind: 'meal', id, data: { date, role: r, items: [{ key: 'l', component_id: 'cooked-lentils', amount, unit: 'g', state }] } });
+const portion = (id: string) => { const p = plan.meal(id).recipe.cooked?.added_l; return p && [Math.round(p.basis_g), Math.round(p.cooked_g)]; };
+const near = (a: number | null | undefined, b: number) => assert.ok(a != null && Math.abs(a - b) < 0.6, `${a} is not ${b}`);
+
+test('a weighed batch makes a box, uses up what went in, and tells cooked grams', () => {
+  plan.change([lot('dry', { ingredient_id: 'lentils', amount: 500, place: 'cupboard', counted_at: noon(ago(3)) }), lentils('m', addDays(T, 1), 60), lentils('far', addDays(T, 9), 60)]);
+  assert.equal(portion('m'), undefined);
+  const at = iso(ago(1), '18:00');
+  const { change: c } = plan.proposeWeighed({ component_id: 'cooked-lentils', basis_g: 100, cooked_g: 210, cooked_at: at });
+  assert.deepEqual(c.other, ['Cooked lentils: 100 g dry → 210 g cooked', 'Cooked lentils: 210 g cooked']);
+  assert.equal(left('lentils'), 400); // once, not again with the meal
+  near(food('cooked-lentils').cooked_left, 210);
+  const [box] = food('cooked-lentils').lots;
+  assert.equal(box!.use_by, addDays(ago(1), 4));
+  assert.deepEqual(portion('m'), [60, 126]);
+  assert.equal(portion('far'), undefined, 'the box is too old by then');
+  assert.deepEqual(box!.needed_by.map((n) => [n.meal_id, Math.round(n.g)]), [['m', 126]]);
+  assert.equal(box!.spare, 40);
+
+  // Dinner around the time it was weighed comes from the box, also when ticked the next day.
+  plan.change([lentils('d', ago(1), 50, 'dry', 'Dinner'), eaten('d', { at: iso(ago(1), '17:30') })]);
+  assert.equal(left('cooked-lentils'), 50);
+  assert.deepEqual(portion('d'), [50, 105]);
+  // Counted in cooked grams. The eaten meal stays with the box and does not move to the dry food.
+  plan.change([{ kind: 'stock', id: box!.id, base_version: 1, data: { cooked_g: 200 } }]);
+  near(left('cooked-lentils'), 95.2);
+  assert.equal(left('lentils'), 400);
+  assert.deepEqual(portion('d'), [50, 105]);
+  plan.change([{ kind: 'stock', id: box!.id, base_version: 2, data: { cooked_g: 0 } }]);
+  assert.equal(left('lentils'), 400);
+
+  assert.throws(() => plan.weighed({ component_id: 'egg-lentils', basis_g: 1, cooked_g: 2 }), /not a component/);
+  assert.throws(() => plan.weighed({ component_id: 'cooked-lentils', basis_g: 100, cooked_g: 200, boxes: [{ cooked_g: 50 }] }), /add up to 50 g/);
+  assert.throws(() => plan.change([lot('x', { component_id: 'cooked-lentils', amount: 5 }), { kind: 'stock', id: 'y', data: { component_id: 'cooked-lentils', cooked_g: 5, place: 'fridge' } }]), /no weighed batch/);
+  assert.throws(() => plan.change([lot('x', { component_id: 'cooked-lentils', amount: 5, batch_id: 'nope' })]), /No batch/);
+});
+
+test('each batch keeps its own factor, and a mistake goes away completely', () => {
+  plan.change([lot('dry', { ingredient_id: 'lentils', amount: 500, place: 'cupboard', counted_at: noon(ago(5)) })]);
+  plan.weighed({ id: 'one', component_id: 'cooked-lentils', basis_g: 100, cooked_g: 200, cooked_at: noon(ago(2)) });
+  plan.weighed({ id: 'two', component_id: 'cooked-lentils', basis_g: 100, cooked_g: 220, cooked_at: noon(ago(1)), boxes: [{ cooked_g: 110 }, { cooked_g: 110, place: 'freezer' }] });
+  assert.equal(left('lentils'), 300);
+  plan.change([lentils('m', T, 150)]);
+  assert.deepEqual(portion('m'), [150, 310]);
+  assert.equal(food('cooked-lentils').lots.find((l) => l.place === 'freezer')!.use_by, null);
+  // A corrected weight changes the boxes and meals with it.
+  plan.change([{ kind: 'batch', id: 'two', base_version: 1, data: { cooked_g: 240 } }]);
+  assert.deepEqual(portion('m'), [150, 320]);
+  const c = plan.propose([{ kind: 'batch', id: 'two', base_version: 2, data: null }], 'Mistake', true);
+  assert.equal(left('lentils'), 400);
+  near(food('cooked-lentils').cooked_left, 200);
+  plan.resolve(c.id, 'undo');
+  assert.equal(left('lentils'), 300);
+  assert.equal(food('cooked-lentils').lots.length, 3);
+});
+
+test('food planned in cooked weight counts once its batch is weighed', () => {
+  const day = () => plan.week(T).days.find((d) => d.date === T)!.macros;
+  plan.change([lentils('m', T, 130, 'cooked')]);
+  assert.equal(day().totals.kcal, 0);
+  assert.match(day().gaps[0]!.reason, /needs a weighed batch/);
+  plan.weighed({ component_id: 'cooked-lentils', basis_g: 100, cooked_g: 200, cooked_at: noon(ago(20)) });
+  plan.change([{ kind: 'stock', id: food('cooked-lentils').lots[0]!.id, base_version: 1, data: { amount: 0 } }]);
+  store.saveRecipe({ id: 'cooked-lentils', component: { basis: 'dry', main_item: 'l', fridge_days: 4, freezer: false } }, 1);
+  assert.equal(day().totals.kcal, 0, 'an old batch says nothing about the next one');
+  plan.weighed({ component_id: 'cooked-lentils', basis_g: 100, cooked_g: 260, cooked_at: noon(ago(1)) });
+  near(day().totals.kcal, 150);
+  assert.deepEqual(day().gaps, []);
+  assert.deepEqual(portion('m'), [50, 130]);
+  assert.deepEqual(plan.kitchen().shopping.unsure, []);
+  // More than the box holds: the rest is named.
+  plan.change([lentils('n', addDays(T, 1), 200, 'cooked')]);
+  assert.deepEqual(plan.kitchen().shopping.unsure.map((u) => `${u.need}, ${u.reason}`), ['70 g, dry weight unknown']);
 });
 
 test('counting one pack settles the others, and undo brings everything back', () => {

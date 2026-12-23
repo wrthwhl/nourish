@@ -1,7 +1,7 @@
 // One planned meal: its own amounts, which never change the recipe.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { IngredientView, RecipeSummary, RecipeView } from '../../server/db.ts';
-import type { MealView } from '../../server/plan.ts';
+import type { KitchenView, MealView } from '../../server/plan.ts';
 import { formatAmount } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
@@ -12,7 +12,7 @@ import { Link, go, goUp, weekPath } from './nav.tsx';
 import { MealConfirm } from './confirm.tsx';
 import { MealTimeCard } from './task.tsx';
 import { Back, NoteCard, amountText, longDate, useChange } from './plan.tsx';
-import type { Progress } from './recipe.tsx';
+import { itemAmount, madeFrom, type Progress } from './recipe.tsx';
 
 const plainKey = (key: string) => key.replace(/^added_/, '');
 
@@ -101,23 +101,27 @@ function Row({ meal, item, save }: { meal: MealView; item: Item; save: (key: str
   const name = meal.recipe.names[item.key];
   const original = meal.from_recipe[item.key];
   const out = item.amount === 0;
+  // Typed as it is on the scale: cooked grams, if all of it comes from a weighed box.
+  const part = meal.recipe.cooked?.[item.key];
+  const factor = part && item.state !== 'cooked' && item.amount - part.basis_g <= 1 ? part.cooked_g / part.basis_g : 1;
   const done = async (amount: number | null) => (await save(item.key, amount)) && setDraft(undefined);
   return (
     <div class={`item ${out ? 'out' : ''}`}>
       <div class="name">
         {out ? <s>{name}</s> : item.component_id ? <Link to={`/r/${item.component_id}`}>{name}</Link> : name}
+        {!out && madeFrom(meal.recipe, item) && <small class="note">{madeFrom(meal.recipe, item)}</small>}
         {item.note && <small class="note">{item.note}</small>}
         {original !== undefined && <small class="note">Recipe: {formatAmount(original, item.unit)}</small>}
       </div>
       {draft === undefined ? (
-        <button class="amount" aria-label={`Change amount of ${name}`} onClick={() => setDraft(String(+(out ? original ?? 0 : item.amount).toFixed(2)))}>{out ? 'left out' : amountText(meal, item.key)}</button>
+        <button class="amount" aria-label={`Change amount of ${name}`} onClick={() => setDraft(String(+(out ? original ?? 0 : item.amount * factor).toFixed(factor === 1 ? 2 : 0)))}>{out ? 'left out' : part ? itemAmount(meal.recipe, item, meal.servings) : amountText(meal, item.key)}</button>
       ) : (
         <form class="amount-form" onSubmit={(e) => {
           e.preventDefault();
           const n = parseNumber(draft);
-          if (n !== null && n !== undefined) void done(n);
+          if (n !== null && n !== undefined) void done(n === +(item.amount * factor).toFixed(0) ? item.amount : +(n / factor).toFixed(2));
         }}>
-          <input class="number" inputMode="decimal" ref={input} aria-label={`Amount in ${item.unit}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {item.unit}
+          <input class="number" inputMode="decimal" ref={input} aria-label={`Amount in ${item.unit}${factor === 1 ? '' : ' cooked'}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {item.unit}{factor === 1 ? '' : ' cooked'}
           <button class="primary">Save</button>
           {!out && <button type="button" class="link" onClick={() => done(0)}>{isAdded(item.key) ? 'Remove' : 'Leave out'}</button>}
           {original !== undefined && <button type="button" class="link" onClick={() => done(null)}>As in recipe</button>}
@@ -146,9 +150,13 @@ function AddFood({ meal, save, close }: { meal: MealView; save: (item: MealData[
   const q = search.trim().toLowerCase();
   const found = q ? all.filter((f) => f.name.toLowerCase().includes(q)).slice(0, 8) : [];
   const [basis, setBasis] = useState<'dry' | 'raw'>();
+  const [cooked, setCooked] = useState(false);
+  const { data: kitchen } = useData<KitchenView>('kitchen');
+  const inBox = (f: Food) => f.component && !!kitchen?.foods.find((x) => x.component_id === f.id)?.cooked_left;
   const pick = async (f: Food) => {
     setFood(f);
     setUnit(f.units[0]!);
+    setCooked(inBox(f));
     if (f.component) setBasis((await load<RecipeView>(`recipes/${f.id}`).catch(() => null))?.component?.basis);
   };
   const submit = async (e: Event) => {
@@ -158,7 +166,7 @@ function AddFood({ meal, save, close }: { meal: MealView; save: (item: MealData[
     if (food.component && !basis) return setMessage('No connection to Nourish');
     let key = food.id.replace(/\W/g, '_');
     while (meal.items.some((i) => i.key === key)) key += '_2';
-    const state = food.component ? basis! : ingredients!.find((i) => i.id === food.id)!.values_state;
+    const state = food.component ? (cooked ? 'cooked' : basis!) : ingredients!.find((i) => i.id === food.id)!.values_state;
     if (await save({ key, ingredient_id: food.component ? null : food.id, component_id: food.component ? food.id : null, amount: n, unit, state, note: '' })) close();
   };
   return (
@@ -166,7 +174,8 @@ function AddFood({ meal, save, close }: { meal: MealView; save: (item: MealData[
       <h2>Add an ingredient</h2>
       {food ? (
         <form onSubmit={submit}>
-          <p><b>{food.name}</b>{food.component && basis && <span class="quiet"> · {basis} weight</span>} <button type="button" class="link" onClick={() => setFood(undefined)}>Other</button></p>
+          <p><b>{food.name}</b>{food.component && basis && !inBox(food) && <span class="quiet"> · {basis} weight</span>} <button type="button" class="link" onClick={() => setFood(undefined)}>Other</button></p>
+          {inBox(food) && basis && <div class="choice" role="group" aria-label="Weighed"><button type="button" aria-pressed={cooked} onClick={() => setCooked(true)}>Cooked weight</button><button type="button" aria-pressed={!cooked} onClick={() => setCooked(false)}>{basis === 'dry' ? 'Dry' : 'Raw'} weight</button></div>}
           <div class="row">
             <input class="number" inputMode="decimal" aria-label="Amount" autoFocus value={amount} onInput={(e) => setAmount(e.currentTarget.value)} />
             <select aria-label="Unit" value={unit} onChange={(e) => setUnit(e.currentTarget.value as Unit)}>{food.units.map((u) => <option key={u}>{u}</option>)}</select>

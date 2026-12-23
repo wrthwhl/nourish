@@ -1,7 +1,7 @@
 // Macros are calculated here every time and never stored.
 // Whatever cannot be counted is named, never treated as zero.
 import { toGrams } from './amounts.ts';
-import { NUTRIENTS, type Ingredient, type Item, type Nutrient, type RecipeData, type State } from './schema.ts';
+import { NUTRIENTS, type Batch, type Ingredient, type Item, type Nutrient, type RecipeData, type State } from './schema.ts';
 
 export type Totals = Record<Nutrient, number>;
 export type Gap = { name: string; reason: string; nutrients: Nutrient[] };
@@ -9,6 +9,8 @@ export type Macros = { totals: Totals; gaps: Gap[] };
 export type Lookup = {
   ingredient(id: string): Ingredient | undefined;
   recipe(id: string): RecipeData | undefined;
+  /** Weighed batches, newest first. */
+  batches?(): Batch[];
 };
 
 export const zero = (): Totals => ({ kcal: 0, protein_g: 0, fat_g: 0, carbs_g: 0, fibre_g: 0, sodium_mg: 0 });

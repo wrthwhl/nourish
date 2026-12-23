@@ -1,48 +1,78 @@
 // Marks planned meals as eaten or skipped. Only then do they come off the stock.
-import { useState } from 'preact/hooks';
-import type { KitchenView, MealView } from '../../server/plan.ts';
+import { useEffect, useState } from 'preact/hooks';
+import type { MealView } from '../../server/plan.ts';
+import { formatAmount } from '../../shared/amounts.ts';
 import { today } from '../../shared/plan.ts';
 import type { PlanChangeInput } from '../../shared/schema.ts';
-import type { OpenMeal } from '../../shared/stock.ts';
-import { useData } from './data.ts';
+import type { LeftNow, OpenMeal } from '../../shared/stock.ts';
+import { load } from './data.ts';
+import { Link } from './nav.tsx';
 import { shortDate, useChange } from './plan.tsx';
 
-const eaten = (id: string, counted = false): PlanChangeInput => ({ kind: 'eaten', id, data: { status: 'eaten', counted } });
-const list = (names: string[]) => (names.length > 2 ? `${names[0]} and ${names.length - 1} other foods` : names.join(' and '));
+const eaten = (id: string): PlanChangeInput => ({ kind: 'eaten', id, data: { status: 'eaten' } });
 
 export function useConfirm(reload: string[], title: (id: string) => string) {
-  const { data } = useData<KitchenView>('kitchen');
   const { message, busy, change } = useChange('kitchen', ...reload);
-  const [asking, setAsking] = useState<string[]>([]);
-  /** Food counted on the same day may or may not contain the meal, so ask. */
+  const [done, setDone] = useState<{ ids: string[]; title: string }>();
   const eat = async (ids: string[]) => {
-    const unsure = ids.filter((id) => data?.ask[id]);
-    const clear = ids.filter((id) => !unsure.includes(id));
-    if (clear.length && !(await change(...clear.map((id) => eaten(id))))) return;
-    setAsking(unsure);
+    const name = ids.length === 1 ? title(ids[0]!) : `${ids.length} meals`;
+    setDone(undefined);
+    if (await change(...ids.map(eaten))) setDone({ ids, title: `${name}: eaten` });
   };
-  const [first, ...others] = asking;
-  const answer = async (counted: boolean) => (await change(eaten(first!, counted))) && setAsking(others);
-  const question = first && (
-    <div class="ask" role="alert">
-      <p><b>{title(first)}:</b> before or after counting?</p>
-      <p class="quiet">You entered {list(data?.ask[first] ?? [])} the same day.</p>
-      <div class="confirm"><button disabled={busy} onClick={() => answer(true)}>Before</button><button disabled={busy} onClick={() => answer(false)}>After</button></div>
+  const then = (...changes: PlanChangeInput[]) => {
+    setDone(undefined);
+    return change(...changes);
+  };
+  const result = done && <Left key={done.ids.join()} {...done} reload={reload} close={() => setDone(undefined)} />;
+  return { eat, skip: (id: string) => then({ kind: 'eaten', id, data: { status: 'skipped' } }), change: then, busy, message, result };
+}
+
+/** Food counted the same day: what should be left, so Marco can compare it with what is there. */
+export function Left({ ids, title, reload, close }: { ids: string[]; title: string; reload: string[]; close: () => void }) {
+  const path = `left/${ids.map(encodeURIComponent).join(',')}`;
+  const [foods, setFoods] = useState<LeftNow[]>();
+  const [picked, setPicked] = useState<string[]>([]);
+  const { message, busy, change } = useChange('kitchen', ...reload);
+  useEffect(() => {
+    let live = true;
+    load<LeftNow[]>(path).then((f) => live && setFoods(f), () => {});
+    return () => { live = false; };
+  }, [path]);
+  if (!foods?.length) return null;
+  const pick = async (f: LeftNow) => {
+    if (await change(...f.fix.map(({ id, base_version, amount }): PlanChangeInput => ({ kind: 'stock', id, base_version, data: { amount } })))) setPicked([...picked, f.key]);
+  };
+  const text = (a: LeftNow['left']) => formatAmount(a.amount, a.unit);
+  return (
+    <div class="ask" role="status">
+      <p><b>{title}.</b> Is this what is left now?</p>
+      {message && <p class="bad" role="alert">{message}</p>}
+      {foods.map((f) => {
+        const other = picked.includes(f.key);
+        return (
+          <div class="confirm" key={f.key}>
+            <span class="name">{f.name}{f.cooked && <small> cooked</small>}</span>
+            <button aria-pressed={!other} disabled={busy || other}>{text(f.left)}</button>
+            <button aria-pressed={other} disabled={busy || other} onClick={() => pick(f)}>{text(f.other)}</button>
+          </div>
+        );
+      })}
+      <p class="quiet">Something else? Count {foods.map((f, i) => <>{i > 0 && ', '}<Link to={`/food/${f.key}`}>{f.name}</Link></>)}</p>
+      <button class="link" onClick={close}>OK</button>
     </div>
   );
-  return { eat, skip: (id: string) => change({ kind: 'eaten', id, data: { status: 'skipped' } }), change, busy: busy || !data, message, question };
 }
 
 /** Meals that are still open, by day. */
 export function ConfirmCard({ meals, reload, folded = false }: { meals: OpenMeal[]; reload: string[]; folded?: boolean }) {
-  const { eat, skip, busy, message, question } = useConfirm(reload, (id) => meals.find((m) => m.id === id)?.title ?? '');
-  if (!meals.length) return null;
+  const { eat, skip, busy, message, result } = useConfirm(reload, (id) => meals.find((m) => m.id === id)?.title ?? '');
+  if (!meals.length) return result ? <section class="card">{result}</section> : null;
   const days = [...Map.groupBy(meals, (m) => m.date)];
   const heading = `${meals.length} ${meals.length === 1 ? 'meal' : 'meals'} not confirmed`;
   const body = (
     <>
       {message && <p class="bad" role="alert">{message}</p>}
-      {question}
+      {result}
       {days.map(([date, list]) => (
         <div key={date}>
           <p class="quiet" style={{ margin: '8px 0 0' }}>{shortDate(date)}</p>
@@ -62,13 +92,13 @@ export function ConfirmCard({ meals, reload, folded = false }: { meals: OpenMeal
 }
 
 export function MealConfirm({ meal, reload }: { meal: MealView; reload: string[] }) {
-  const { eat, skip, change, busy, message, question } = useConfirm(reload, () => meal.recipe.title);
+  const { eat, skip, change, busy, message, result } = useConfirm(reload, () => meal.recipe.title);
   const e = meal.eaten;
   if (meal.date > today() && !e) return null;
   return (
     <>
       {message && <p class="bad" role="alert">{message}</p>}
-      {question}
+      {result}
       <div class="confirm" style={{ marginBottom: '8px' }}>
         {e ? <><span class="name"><b>{e.status === 'eaten' ? 'Eaten' : 'Skipped'}</b>{e.status === 'eaten' && <small class="note">Correct the amounts below if they differed.</small>}</span>
           <button class="link" disabled={busy} onClick={() => change({ kind: 'eaten', id: meal.id, base_version: e.version, data: null })}>Undo</button></>

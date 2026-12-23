@@ -176,6 +176,25 @@ CREATE TABLE IF NOT EXISTS stock (
   CHECK ((amount IS NULL) <> (level IS NULL))
 ) STRICT;
 
+-- Cooked food that was weighed. The cooking factor is cooked_g / basis_g, different for every batch.
+CREATE TABLE IF NOT EXISTS batches (
+  id TEXT PRIMARY KEY,
+  component_id TEXT NOT NULL REFERENCES components(id),
+  basis_g REAL NOT NULL CHECK (basis_g > 0), -- dry or raw weight of the main ingredient that went in
+  cooked_g REAL NOT NULL CHECK (cooked_g > 0),
+  cooked_at TEXT NOT NULL,
+  note TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+-- Which batch a box in the stock comes from.
+CREATE TABLE IF NOT EXISTS boxes (
+  id TEXT PRIMARY KEY REFERENCES stock(id),
+  batch_id TEXT NOT NULL REFERENCES batches(id),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 -- Meals Marco has confirmed. A meal without a row is still open.
 CREATE TABLE IF NOT EXISTS meals_eaten (
   id TEXT PRIMARY KEY REFERENCES meals(id),

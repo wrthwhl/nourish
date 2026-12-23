@@ -28,6 +28,8 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
   - **Decided:** stock also has a place. Marco keeps one or two packs of raw chicken in the freezer for emergencies, and does not plan to freeze cooked lentils or chicken.
   - **Decided:** a meal only comes off the stock when Marco confirms it as eaten. Nothing is assumed at the end of a day. The app points out meals that are still open.
   - **Decided:** a count by Marco replaces the calculated number.
+  - **Decided (Dec 23):** the app never asks whether a meal was before or after a count. Nobody can say that for several foods at once. It shows what should be left, food by food, and Marco corrects what does not match.
+  - **Decided (Dec 23):** cooked food is weighed once, before eating from it. From then on everything about it is shown and typed in cooked grams.
   - **Decided:** oil and spices are only "have it", "running low" or "empty". Oats, lentils and similar have rough amounts.
 - Log: what was eaten (from boxes or fresh), with grams.
 
@@ -35,7 +37,7 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
 - Today: "what's for lunch, or what do I need to do at lunch". Each part shows its action: take out, reheat, cook now, add at serving, longest job first (e.g. frozen greens before reheating chicken). A reminder and reference, not a full cook mode.
 - Prep: tick tasks, timers, weigh cooked, then boxes appear.
 - Cook: step by step with big buttons, keep-screen-on, voice, scaling amounts, phase chip, "finish only" filter (everything except batch and store).
-- Fridge: boxes with use-by, freezer count.
+- Fridge: boxes with use-by, freezer count. **Decided:** it is the top of the Stock page, not a page of its own.
 - Plan: week view, macros against targets.
 - Later: shopping list, food log screens.
 

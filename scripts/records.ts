@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 export const LIVE = 'https://nourish.example.com';
 export const KEYCHAIN = 'nourish-mac-key';
 type Rec = { id: string; [field: string]: any };
-export type PlanRecords = { days: Rec[]; meals: Rec[]; targets: Rec[]; rules: Rec | null; eaten?: Rec[]; tasks?: Rec[]; times?: Rec[]; supplements?: Rec[]; intakes?: Rec[]; stock?: Rec[]; shopping?: Rec[]; deleted: { ingredients: Rec[]; recipes: Rec[] } };
+export type PlanRecords = { days: Rec[]; meals: Rec[]; targets: Rec[]; rules: Rec | null; eaten?: Rec[]; tasks?: Rec[]; times?: Rec[]; supplements?: Rec[]; intakes?: Rec[]; batches?: Rec[]; stock?: Rec[]; shopping?: Rec[]; deleted: { ingredients: Rec[]; recipes: Rec[] } };
 /** Drafts and older backups have no plan. */
 export type Records = { ingredients: Rec[]; recipes: Rec[]; plan?: PlanRecords };
 type Fetch = typeof fetch;
@@ -109,6 +109,7 @@ async function addPlan(to: Connection, plan: PlanRecords, added: string[], skipp
   add('intake', (plan.intakes ?? []).map(({ supplement_id, date, ...i }) => i as Rec), there.intakes ?? []);
   for (let i = 0; i < changes.length; i += 25) await to.call('change_supplements', { reason: 'Restored from a copy', changes: changes.slice(i, i + 25) });
   meals.push(...changes.splice(0));
+  add('batch', plan.batches ?? [], there.batches ?? []);
   add('stock', plan.stock ?? [], there.stock ?? []);
   add('shopping', plan.shopping ?? [], there.shopping ?? []);
   for (let i = 0; i < changes.length; i += 25) await to.call('change_stock', { reason: 'Restored from a copy', changes: changes.slice(i, i + 25) });
@@ -119,7 +120,7 @@ async function addPlan(to: Connection, plan: PlanRecords, added: string[], skipp
 export function differences(a: Records, b: Records): string[] {
   const out: string[] = [];
   const lists = ({ ingredients, recipes, plan }: Records): Record<string, Rec[]> => ({
-    ingredients, recipes, ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals, targets: plan.targets, rules: plan.rules ? [plan.rules] : [], eaten: plan.eaten ?? [], tasks: plan.tasks ?? [], times: plan.times ?? [], supplements: plan.supplements ?? [], intakes: plan.intakes ?? [], stock: plan.stock ?? [], shopping: plan.shopping ?? [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes }),
+    ingredients, recipes, ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals, targets: plan.targets, rules: plan.rules ? [plan.rules] : [], eaten: plan.eaten ?? [], tasks: plan.tasks ?? [], times: plan.times ?? [], supplements: plan.supplements ?? [], intakes: plan.intakes ?? [], batches: plan.batches ?? [], stock: (plan.stock ?? []).map((s) => ({ batch_id: null, ...s })), shopping: plan.shopping ?? [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes }),
   });
   const [la, lb] = [lists(a), lists(b)];
   for (const kind of Object.keys(la)) {

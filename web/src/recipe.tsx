@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
+import type { MealView } from '../../server/plan.ts';
 import { formatAmount, scale, splitText, unscale } from '../../shared/amounts.ts';
 import type { Component, Item, Phase } from '../../shared/schema.ts';
 import { Cook } from './cook.tsx';
@@ -7,6 +8,7 @@ import { ApiError, load, parseNumber, save, useData, useDraft, useLocal } from '
 import { MacroCard } from './macros.tsx';
 import { Link, go, goUp } from './nav.tsx';
 import { clock } from './timers.tsx';
+import { WeighCard } from './weigh.tsx';
 
 export const PHASE: Record<Phase, string> = { batch: 'Batch', store: 'Store', reheat: 'Reheat', cook_now: 'Cook now', finish: 'Finish' };
 const STATE = { dry: 'dry', raw: 'raw', cooked: 'cooked', as_sold: '' };
@@ -39,6 +41,7 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
         <>
           <Items recipe={recipe} servings={servings} progress={progress} update={update} />
           {recipe.component && <Storage component={recipe.component} />}
+          {recipe.component && <WeighCard recipe={recipe} servings={servings} />}
           <RecipeMacros recipe={recipe} servings={servings} />
           <EditableText label="Concept" recipe={recipe} value={recipe.concept} change={(concept) => ({ concept })} />
           <EditableText label="Notes" recipe={recipe} value={recipe.notes} change={(notes) => ({ notes })} />
@@ -109,9 +112,26 @@ function NumberInput({ value, onSave }: { value: number; onSave: (n: number) => 
 export const stepsUsing = (recipe: RecipeView, key: string) =>
   recipe.steps.flatMap((s, i) => (splitText(s.text).some((p) => typeof p !== 'string' && p.key === key) ? [i] : []));
 
-/** A component is often counted in dry or raw weight while you hold it cooked, so its amount always says which. */
-export const itemAmount = (recipe: RecipeView, item: Item, servings: number) =>
-  formatAmount(scale(item.amount, recipe.base_servings, servings), item.unit) + (item.component_id && STATE[item.state] ? ` (${STATE[item.state]})` : '');
+/** A recipe, or a planned meal, which also knows what comes from a weighed box. */
+export type Cookable = RecipeView & Pick<MealView['recipe'], 'cooked'>;
+const cookedPart = (recipe: Cookable, item: Item) => {
+  const part = recipe.cooked?.[item.key];
+  if (!part || item.state === 'cooked') return null;
+  const rest = item.amount - part.basis_g;
+  return { ...part, rest: rest > 1 ? rest : 0 };
+};
+/** What a cooked amount was made from. */
+export const madeFrom = (recipe: Cookable, item: Item, basis?: string) => {
+  const part = recipe.cooked?.[item.key];
+  return part ? `${formatAmount(part.basis_g, 'g')} ${item.state === 'cooked' ? basis ?? 'before cooking' : STATE[item.state]}` : null;
+};
+
+/** What to put on the scale: cooked grams from a box. A component is otherwise in dry or raw weight while you hold it cooked, so its amount always says which. */
+export const itemAmount = (recipe: Cookable, item: Item, servings: number) => {
+  const part = cookedPart(recipe, item);
+  if (part) return `${formatAmount(part.cooked_g, 'g')} cooked${part.rest ? ` + ${formatAmount(part.rest, 'g')} ${STATE[item.state]}` : ''}`;
+  return formatAmount(scale(item.amount, recipe.base_servings, servings), item.unit) + (item.component_id && STATE[item.state] ? ` (${STATE[item.state]})` : '');
+};
 
 function Items({ recipe, servings, progress, update }: { recipe: RecipeView; servings: number; progress: Progress; update: (p: Partial<Progress>) => void }) {
   const groups = [...new Set(recipe.items.map((i) => i.group))];
@@ -235,7 +255,7 @@ function EditableText({ recipe, label, name = label ?? '', value, show, required
   return label ? <section class="card"><h2>{label}</h2>{body}</section> : body;
 }
 
-export function StepText({ text, recipe, servings }: { text: string; recipe: RecipeView; servings: number }) {
+export function StepText({ text, recipe, servings }: { text: string; recipe: Cookable; servings: number }) {
   return (
     <>
       {splitText(text).map((p) => {
@@ -243,7 +263,10 @@ export function StepText({ text, recipe, servings }: { text: string; recipe: Rec
         const item = recipe.items.find((i) => i.key === p.key);
         if (!item) return `{${p.key}}`;
         if (item.amount === 0) return <><s>{recipe.names[p.key]}</s> (left out)</>;
-        return <><b>{itemAmount(recipe, item, servings)}</b>{!p.amountOnly && ` ${recipe.names[p.key]}`}</>;
+        const name = recipe.names[p.key]!;
+        // "119 g Cooked lentils", not "119 g cooked Cooked lentils"
+        const amount = itemAmount(recipe, item, servings);
+        return <><b>{!p.amountOnly && /^cooked/i.test(name) ? amount.replace(/ cooked$/, '') : amount}</b>{!p.amountOnly && ` ${name}`}</>;
       })}
     </>
   );

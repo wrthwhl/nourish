@@ -124,12 +124,19 @@ Open
 - [ ] Reminder page: explain the error when a browser blocks push messages, and do not say "This phone" on a computer
 
 ## 4. Prep, boxes and Fridge screen
+Part A, built and tested, not published yet:
+- [x] No more "before or after counting?". The app shows what should be left per food, and one tap or a count corrects it
+- [x] Weigh the cooked food. The app works out the factor for that batch, creates the boxes and takes the ingredients off the stock
+- [x] Meals and cook mode show cooked grams when there is a box
+- [x] Boxes on top of the Stock page: what to eat first, freezer count, warning near the end of the fridge days or when no meal uses it
+- [x] Cooked amounts count in the macros once the batch is weighed, such as roasted squash
+- [ ] Marco's current boxes as batches, recipes for plain chicken strips and salmon, fridge days for squash
+
+Part B, next:
 - [ ] Start a prep session at any time: one ordered task list across recipes, with combined amounts, timers and ticks
-- [ ] Weigh the cooked food. The app works out the factor for that batch and creates the boxes
 - [ ] One box per ingredient by default, mixed only if quality does not suffer, amounts kept economical
-- [ ] Fridge screen: what to eat first, and a freezer count
-- [ ] Warning when a box nears the end of its fridge days
-- [ ] Cooked amounts count in the macros, such as the roasted squash in the jerk dinner
+
+Later: boxes with mixed dishes in portions, such as chili
 
 ## 5. Today view with basic food log
 - [ ] Each part of the meal with its action: take out, reheat, cook now or add at serving, longest job first

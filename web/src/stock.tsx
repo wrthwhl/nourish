@@ -14,8 +14,9 @@ import { Back, Suggestions, newId, shortDate, useChange } from './plan.tsx';
 export const amount = (a: Amount) => formatAmount(a.amount, a.unit);
 export const PLACE: Record<Place, string> = { fridge: 'Fridge', freezer: 'Freezer', cupboard: 'Cupboard' };
 export const LEVEL = { have: 'Have it', low: 'Running low', empty: 'Empty' } as const;
+const g = (n: number) => formatAmount(n, 'g');
 const inexact = (l: LotView) => l.rough || !l.counted;
-const lotText = (l: LotView) => (l.level ? LEVEL[l.level] : `${inexact(l) ? '~' : ''}${formatAmount(l.left!, l.unit)}`);
+const lotText = (l: LotView) => (l.level ? LEVEL[l.level] : `${inexact(l) ? '~' : ''}${l.cooked_left !== null ? `${g(l.cooked_left)} cooked` : formatAmount(l.left!, l.unit)}`);
 /** "late/2026-12-26" as words. */
 export const mealText = (w: string) => w.replace(/\/(\d{4}-\d\d-\d\d)$/, (_, d) => `, ${shortDate(d)}`);
 export const swissDay = (at: string) => shortDate(today(new Date(at)));
@@ -32,7 +33,11 @@ export function StockPage() {
   const [search, setSearch] = useState('');
   if (!data) return <><Tabs shopping={false} /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const q = search.trim().toLowerCase();
-  const foods = data.foods.filter((f) => f.name.toLowerCase().includes(q));
+  const boxes = data.foods.flatMap((f) => f.lots.filter((l) => f.component_id && !l.reserve && l.left).map((lot) => ({ f, lot })))
+    .filter(({ f }) => f.name.toLowerCase().includes(q)).sort((a, b) => (a.lot.use_by ?? '9').localeCompare(b.lot.use_by ?? '9'));
+  const frozen = boxes.filter((b) => b.lot.place === 'freezer').length;
+  const isBox = (f: Food) => boxes.some((b) => b.f === f);
+  const foods = data.foods.filter((f) => !isBox(f) && f.name.toLowerCase().includes(q));
   const gone = (f: Food) => f.left?.amount === 0 && !f.lots.some((l) => l.reserve);
   const soon = (f: Food) => f.lots.some((l) => l.use_by && l.use_by <= addDays(data.today, 3) && l.left !== 0 && !l.reserve);
   const first = foods.filter((f) => soon(f) && !gone(f));
@@ -46,16 +51,51 @@ export function StockPage() {
       <ConfirmCard meals={data.open} reload={[]} folded />
       <input class="search" type="search" placeholder="Search your stock" aria-label="Search your stock" value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
       {foods.some((f) => f.if_eaten) && <p class="quiet">* if you ate the meals not confirmed yet</p>}
-      {!foods.length && <p class="message">{q ? 'Not in your stock.' : 'Nothing entered yet. Add food here, or tell Claude what you have.'}</p>}
+      {!foods.length && !boxes.length && <p class="message">{q ? 'Not in your stock.' : 'Nothing entered yet. Add food here, or tell Claude what you have.'}</p>}
+      {boxes.length > 0 && (
+        <section>
+          <h2 style={{ marginTop: '20px' }}>Cooked{frozen > 0 && <small class="quiet"> · {frozen} {frozen === 1 ? 'box' : 'boxes'} in the freezer</small>}</h2>
+          <ul class="rows stock">{boxes.map(({ f, lot }) => <BoxRow key={lot.id} food={f} lot={lot} today={data.today} />)}</ul>
+        </section>
+      )}
       {sections.map(([title, list]) => list.length > 0 && (
         <section key={title}>
           <h2 style={{ marginTop: '20px' }}>{title}</h2>
           <ul class="rows stock">{list.map((f) => <FoodRow key={f.key} food={f} />)}</ul>
         </section>
       ))}
-      <p class="add-row"><Link to="/stock/new">+ Food</Link></p>
+      <p class="add-row"><Link to="/stock/new">+ Food</Link> <Link to="/stock/cooked">+ Cooked food</Link></p>
       <Suggestions changes={data.changes.filter((c) => c.status === 'accepted')} reload="kitchen" />
     </>
+  );
+}
+
+/** When a box needs attention: it expires, or nobody plans to eat it in time. */
+function warning(l: LotView, now: string): { text: string; bad: boolean } {
+  if (l.use_by && l.use_by < now) return { text: `was to be used by ${shortDate(l.use_by)}`, bad: true };
+  const spare = l.batch ? (l.spare! * l.batch.cooked_g) / l.batch.basis_g : l.spare!;
+  const unplanned = !l.needed_by.length ? 'no meal planned' : spare >= 10 ? `${g(spare)} not planned` : '';
+  if (l.use_by && l.use_by <= addDays(now, 1)) return { text: `use by ${l.use_by === now ? 'today' : 'tomorrow'}${unplanned && `, ${unplanned}`}`, bad: true };
+  return { text: unplanned, bad: !l.needed_by.length };
+}
+
+function BoxRow({ food: f, lot, today: now }: { food: Food; lot: LotView; today: string }) {
+  const warn = warning(lot, now);
+  const next = lot.needed_by[0];
+  return (
+    <li>
+      <Link to={`/food/${f.key}`}>
+        <span class="name">{f.name}
+          <small class="quiet">{[lot.batch && `cooked ${swissDay(lot.batch.cooked_at)}`, lot.use_by && lot.use_by > addDays(now, 1) && `use by ${shortDate(lot.use_by)}`, lot.place === 'freezer' && 'freezer'].filter(Boolean).join(' · ')}</small>
+          {warn.text && <small class={warn.bad ? 'bad' : 'quiet'}>{warn.text}</small>}
+          {(f.short || f.unclear.length > 0) && <small class="bad">please count again</small>}
+        </span>
+        <span class="end">
+          {lot.cooked_left !== null ? `${inexact(lot) ? '~' : ''}${g(lot.cooked_left)}` : <>{lotText(lot)}<small class="quiet">before cooking</small></>}
+          {next && <small class="quiet">{g(next.g)} {next.date === now ? 'today' : shortDate(next.date)}{lot.needed_by.length > 1 && ` + ${lot.needed_by.length - 1} more`}</small>}
+        </span>
+      </Link>
+    </li>
   );
 }
 
@@ -95,24 +135,28 @@ export function FoodPage({ id }: { id: string }) {
     <>
       <Back to="/stock" />
       <h1>{food.name}</h1>
-      {food.component_id && <p class="quiet">Cooked food. The amount is the dry or raw weight it was made from.</p>}
-      {food.needed.length > 0 && <p>Your plan needs {food.needed.map(amount).join(' + ')}.</p>}
-      {food.if_eaten && <p>If you ate the meals that are not confirmed yet, {amount(food.if_eaten)} would be left.</p>}
+      {food.component_id && food.lots.some((l) => !l.batch) && <p class="quiet">Not weighed after cooking: the amount is the dry or raw weight it was made from.</p>}
+      {food.needed.length > 0 && !food.component_id && <p>Your plan needs {food.needed.map(amount).join(' + ')}.</p>}
+      {food.if_eaten && !food.component_id && <p>If you ate the meals that are not confirmed yet, {amount(food.if_eaten)} would be left.</p>}
       {food.short && <p class="bad">Your meals used more than was there. Please count again.</p>}
       {food.unclear.map((u) => <p class="bad" key={u}>Not counted. {u}</p>)}
-      {food.lots.map((l) => <Pack key={l.id} lot={l} />)}
-      {adding ? <NewPack food={food} close={() => setAdding(false)} />
+      {food.lots.map((l) => <Pack key={l.id} lot={l} component={food.component} />)}
+      {food.component_id ? <p class="add-row"><Link to={`/stock/cooked/${food.component_id}`}>+ Weigh another batch</Link></p>
+        : adding ? <NewPack food={food} close={() => setAdding(false)} />
         : !food.lots.some((l) => l.level) && <p class="add-row"><button onClick={() => setAdding(true)}>+ Another pack</button></p>}
     </>
   );
 }
 
-function Pack({ lot }: { lot: LotView }) {
+function Pack({ lot, component }: { lot: LotView; component: Food['component'] }) {
   const { message, busy, change } = useChange('kitchen');
   const [draft, setDraft] = useDraft<string | undefined>(`stock/${lot.id}`, undefined);
   const [rough, setRough] = useState(lot.rough);
   const [sure, setSure] = useState(false);
   const set = (data: object) => change({ kind: 'stock', id: lot.id, base_version: lot.version, data });
+  const { batch } = lot;
+  const warn = warning(lot, today());
+  const count = (n: number) => (batch ? { cooked_g: n } : { amount: n });
   return (
     <section class="card">
       {message && <p class="bad" role="alert">{message}</p>}
@@ -120,32 +164,55 @@ function Pack({ lot }: { lot: LotView }) {
         <div class="choice" role="group" aria-label="How much is left">{LEVELS.map((v) => <button key={v} aria-pressed={lot.level === v} disabled={busy} onClick={() => set({ level: v })}>{LEVEL[v]}</button>)}</div>
       ) : draft === undefined ? (
         <div class="item">
-          <div class="name"><b>{lotText(lot)}</b><small class="note">{lot.counted ? `${lot.rough ? 'estimated' : 'counted'} ${swissDay(lot.counted_at)}` : `calculated since ${swissDay(lot.counted_at)}`}</small></div>
-          <button class="amount" onClick={() => { setRough(lot.rough); setDraft(String(+lot.left!.toFixed(1))); }}>Count</button>
+          <div class="name"><b>{lotText(lot)}</b><small class="note">{lot.counted ? `${lot.rough ? 'estimated' : batch?.cooked_at === lot.counted_at ? 'weighed' : 'counted'} ${swissDay(lot.counted_at)}` : `calculated since ${swissDay(lot.counted_at)}`}</small></div>
+          <button class="amount" onClick={() => { setRough(lot.rough); setDraft(String(+(lot.cooked_left ?? lot.left!).toFixed(batch ? 0 : 1))); }}>Count</button>
         </div>
       ) : (
         <form class="amount-form" onSubmit={async (e) => {
           e.preventDefault();
           const n = parseNumber(draft);
-          if (n != null && (await set({ amount: n, rough }))) setDraft(undefined);
+          if (n != null && (await set({ ...count(n), rough }))) setDraft(undefined);
         }}>
-          <input class="number" inputMode="decimal" autoFocus aria-label={`Amount in ${lot.unit}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {lot.unit}
+          <input class="number" inputMode="decimal" autoFocus aria-label={`Amount in ${lot.unit}${batch ? ' cooked' : ''}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {lot.unit}{batch && ' cooked'}
           <label class="row"><input type="checkbox" checked={rough} onChange={(e) => setRough(e.currentTarget.checked)} /> about</label>
           <button class="primary" disabled={busy}>Save</button>
           <button type="button" class="link" onClick={() => set({ amount: 0, rough: false }).then((ok) => ok && setDraft(undefined))}>None left</button>
           <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
         </form>
       )}
+      {batch && <Batch batch={batch} basis={component?.basis ?? 'before cooking'} />}
+      {lot.component_id && lot.needed_by.map((n) => <p key={n.meal_id}><Link to={`/meal/${n.meal_id}`}>{n.title}</Link>, {shortDate(n.date)}: <b>{g(n.g)}{batch ? '' : ' before cooking'}</b></p>)}
+      {lot.component_id && lot.left !== 0 && warn.text && <p class={warn.bad ? 'bad' : 'quiet'}>{warn.text.replace(/^./, (x) => x.toUpperCase())}</p>}
       {lot.too_late_for.length > 0 && <p class="bad">Not used for {lot.too_late_for.map(mealText).join('; ')}: that is after the use-by date.</p>}
       <label class="field">Use by<input type="date" value={lot.use_by ?? ''} disabled={busy} onChange={(e) => set({ use_by: e.currentTarget.value || null })} /></label>
-      <label class="field">Place<select value={lot.place} disabled={busy} onChange={(e) => set({ place: e.currentTarget.value })}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select></label>
-      {!lot.level && <label class="field">Emergency pack, not for the plan<input type="checkbox" checked={lot.reserve} disabled={busy} onChange={(e) => set({ reserve: e.currentTarget.checked })} /></label>}
+      {lot.component_id ? component?.freezer && <p><button disabled={busy} onClick={() => set(lot.place === 'freezer' ? { place: 'fridge' } : { place: 'freezer', use_by: null })}>{lot.place === 'freezer' ? 'Move to the fridge' : 'Freeze'}</button></p>
+        : <label class="field">Place<select value={lot.place} disabled={busy} onChange={(e) => set({ place: e.currentTarget.value })}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select></label>}
+      {!lot.level && !batch && <label class="field">Emergency pack, not for the plan<input type="checkbox" checked={lot.reserve} disabled={busy} onChange={(e) => set({ reserve: e.currentTarget.checked })} /></label>}
       {lot.note && <p class="quiet">{lot.note}</p>}
       <div class="row">
-        {sure ? <><span>Remove this entry?</span><button class="danger" disabled={busy} onClick={() => change({ kind: 'stock', id: lot.id, base_version: lot.version, data: null })}>Remove</button><button class="link" onClick={() => setSure(false)}>Keep</button></>
-          : <button class="danger" onClick={() => setSure(true)}>Remove</button>}
+        {sure ? <><span>{batch ? 'Remove the whole batch? What went in goes back to your stock.' : 'Remove this entry?'}</span><button class="danger" disabled={busy} onClick={() => change(batch ? { kind: 'batch', id: batch.id, base_version: batch.version, data: null } : { kind: 'stock', id: lot.id, base_version: lot.version, data: null })}>Remove</button><button class="link" onClick={() => setSure(false)}>Keep</button></>
+          : <button class="danger" onClick={() => setSure(true)}>{batch ? 'Entered by mistake' : 'Remove'}</button>}
       </div>
     </section>
+  );
+}
+
+/** What went in and came out. The cooked weight can be corrected, then all boxes and meals follow. */
+function Batch({ batch: b, basis }: { batch: NonNullable<LotView['batch']>; basis: string }) {
+  const { message, busy, change } = useChange('kitchen');
+  const [draft, setDraft] = useDraft<string | undefined>(`batch/${b.id}`, undefined);
+  if (draft === undefined) return <p>{g(b.basis_g)} {basis} gave {g(b.cooked_g)} cooked on {swissDay(b.cooked_at)}. <button class="link" onClick={() => setDraft(String(b.cooked_g))}>Correct</button></p>;
+  return (
+    <form class="amount-form" onSubmit={async (e) => {
+      e.preventDefault();
+      const n = parseNumber(draft);
+      if (n && (await change({ kind: 'batch', id: b.id, base_version: b.version, data: { cooked_g: n } }))) setDraft(undefined);
+    }}>
+      {g(b.basis_g)} {basis} gave <input class="number" inputMode="decimal" autoFocus aria-label="Cooked weight in g" value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> g cooked
+      <button class="primary" disabled={busy}>Save</button>
+      <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
+      {message && <p class="bad" role="alert">{message}</p>}
+    </form>
   );
 }
 

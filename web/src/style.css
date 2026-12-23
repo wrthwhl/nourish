@@ -265,3 +265,9 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 @keyframes slide-out { to { transform: translateX(var(--x)); } }
 @keyframes appear { from { opacity: 0; } }
 @keyframes vanish { to { opacity: 0; } }
+
+/* Cooked food: weighing and boxes */
+.ask .name small, .amount small { font-weight: 400; color: var(--mute); }
+.add-row { flex-wrap: wrap; }
+.weigh .field { flex-wrap: nowrap; }
+.weigh .field > span { flex: none; }

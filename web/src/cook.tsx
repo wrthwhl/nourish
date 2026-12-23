@@ -6,13 +6,14 @@ import { splitText } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
 import { useData } from './data.ts';
 import { goUp, transition } from './nav.tsx';
-import { PHASE, StepText, Storage, itemAmount, stepsUsing, type Progress } from './recipe.tsx';
+import { PHASE, StepText, Storage, itemAmount, madeFrom, stepsUsing, type Cookable, type Progress } from './recipe.tsx';
 import { clock, startTimer } from './timers.tsx';
+import { WeighCard } from './weigh.tsx';
 
 const isBatch = (p: string) => p === 'batch' || p === 'store';
 
 /** `home` is the page to return to: the recipe, or the planned meal. */
-export function Cook({ recipe, home, servings, progress, update }: { recipe: RecipeView; home: string; servings: number; progress: Progress; update: (p: Partial<Progress>) => void }) {
+export function Cook({ recipe, home, servings, progress, update }: { recipe: Cookable; home: string; servings: number; progress: Progress; update: (p: Partial<Progress>) => void }) {
   const awake = useScreenOn();
   const [view, setView] = useState<View>('step');
   const all = recipe.steps.map((_, i) => i);
@@ -97,7 +98,7 @@ export function Cook({ recipe, home, servings, progress, update }: { recipe: Rec
             })}
           </div>
         )}
-        {step.phase === 'store' && recipe.component && <Storage component={recipe.component} />}
+        {step.phase === 'store' && recipe.component && <><WeighCard recipe={recipe} servings={servings} open /><Storage component={recipe.component} /></>}
         {step.components.map((id) => <LinkedStorage key={id} id={id} />)}
       </article>
       </>}
@@ -132,7 +133,7 @@ function Checklist({ recipe, servings, progress, update }: Omit<Parameters<typeo
                 <li key={i.key}>
                   <button role="checkbox" aria-checked={on} onClick={() => update({ used: { ...progress.used, [i.key]: on ? [] : [-1] } })}>
                     <span class="box">{on && '✓'}</span>
-                    <span class="name">{recipe.names[i.key]}{i.note && <small class="note">{i.note}</small>}</span>
+                    <span class="name">{recipe.names[i.key]}{madeFrom(recipe, i) && <small class="note">{madeFrom(recipe, i)}</small>}{i.note && <small class="note">{i.note}</small>}</span>
                     <b>{itemAmount(recipe, i, servings)}</b>
                   </button>
                 </li>

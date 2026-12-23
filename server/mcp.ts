@@ -4,7 +4,8 @@ import * as z from 'zod';
 import { formatAmount } from '../shared/amounts.ts';
 import type { MealMacros } from '../shared/plan.ts';
 import { today } from '../shared/plan.ts';
-import { NUTRIENTS, boughtSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange, supplementChange, type Task } from '../shared/schema.ts';
+import { NUTRIENTS, boughtSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange, supplementChange, weighedSchema, type Task } from '../shared/schema.ts';
+import type { Kitchen } from '../shared/stock.ts';
 import { doseText, type Due } from '../shared/supplements.ts';
 import { StoreError, type Store } from './db.ts';
 import type { ChangeView, MealView, Plan } from './plan.ts';
@@ -23,8 +24,9 @@ const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recip
 - Meals have a time only when it matters (kind meal_time). start_min is when to start cooking before it: estimate it from the steps, say that it is your estimate, and let him correct it. Leave it out when he eats out.
 - Stock: read get_stock first. What Marco states about his stock ("3 eggs left", "the oats are finished") is saved right away with change_stock, as a new count. If it does not fit what Nourish expects, or it is unclear what he means, ask first. If he says it is only a test, save nothing.
 - A fact never changes the plan by itself. Check it against what planned meals still need. If it causes a problem, say so and suggest a change or buying more.
-- A planned meal only comes off the stock when it is confirmed. Set it to eaten or skipped (change_plan, kind eaten) only when Marco says so. If amounts differed, correct the meal too. If get_stock lists the meal under counted_on_the_day_of_the_meal, ask whether he ate it before counting; then set counted to true. Mention open meals (open_meals) when he talks about food or shopping, and ask. Never assume.
-- Cooked food in the stock is measured in the dry or raw weight it was made from. If you only know the cooked weight, ask for the dry or raw weight. Never use a fixed factor.
+- A planned meal only comes off the stock when it is confirmed. Set it to eaten or skipped (change_plan, kind eaten) only when Marco says so. If amounts differed, correct the meal too. Never ask whether he ate before or after counting. If the answer contains left_now, some food was counted that same day and Nourish worked out what is probably left. Tell him these amounts ("about 107 g lentils should be left"). If he sees another amount, save it as a count. Mention open meals (open_meals) when he talks about food or shopping, and ask. Never assume.
+- Cooked food: when Marco cooked something and weighed it, save it with record_batch (dry or raw weight that went in, cooked weight that came out). It takes the ingredients off the stock and makes the boxes, so do not count those too. The cooking factor is different for every batch: never use a fixed one, and ask for the weight he did not give. Boxes from a batch show cooked grams; count them with change_stock and cooked_g. A box without a batch only has the dry or raw weight it was made from.
+- When you tell him what to weigh for a meal, use from_boxes in get_plan (cooked grams) if it is there, otherwise the dry or raw amount to cook. Do not write cooked weights into notes. A meal item from a component can also be planned in cooked grams (state cooked).
 - Shopping: get_shopping_list says what is missing. Before sending it, ask about open meals and "unsure" items, and look ahead: days after the plan, shop closures, promotions for products Marco uses. If Marco asks for something himself ("add bananas"), that is his decision: put it on the list right away with change_stock (kind shopping), never as a suggestion. If he already has enough, still add it and mention what he has. Only your own ideas go through suggest_shopping, with a reason. Use ingredient_id if Nourish has the food. Nourish's list is not his Migros list: say which one it is on, and offer to put it on Migros too.
 - Supplements and medicines: read get_supplements. Each has its own dose, tick and history. Tick with change_supplements (kind intake) only what Marco says he took; "I took everything" means the daily ones of that day, not those with timing free. Timing "fat" goes with the planned meal that has the most fat, at home if possible; the app works out which (to_take in get_plan). You may suggest a better time or meal and say why, with a source; save it after his OK. Never change the dose of a medicine unless he says that his doctor or pharmacist changed it. The app checks no interactions: do not say it does. For a missed dose, side effects or a combination, give what the leaflet says with its source and point to his doctor or pharmacist. When something is stopped, set until_date, so the history stays. When he counts or gets a new pack, save count (what is there now, in total). low names what to order or renew.
 - Recipes: Nourish holds the recipes. When Marco wants to cook something it does not have, look in this order: 1. his old "Kitchen recipes" page, 2. the recipe worked out in this chat, 3. a new one, saying that it is new and untested. Show it with ingredients, steps and missing values, save it with save_recipe after his OK, and link it to the planned meal (recipe_id, and take out the items that the recipe now covers). A planned dish that he has to cook or reheat should have a recipe; offer it when it is missing. Smoothies, coffees and other food without real steps need none: the app shows their ingredients as a list to tick.
@@ -52,10 +54,10 @@ const gaps = (m: MealMacros) => m.gaps.map((g) => `${g.name}: ${g.reason}${g.nut
 const amounts = (m: MealView) => m.recipe.items.map((it) => (it.amount === 0 ? `left out: ${m.recipe.names[it.key]}` : `${formatAmount(it.amount, it.unit)} ${m.recipe.names[it.key]}${it.state === 'as_sold' ? '' : ` (${it.state})`}`));
 /** Leaves out what is empty, so a week stays short. */
 const short = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== '' && !(Array.isArray(v) && !v.length)));
-const forClaude = ({ id, version, date, role, recipe_id, servings, changes, items, estimate, note, recipe, macros, eaten, time }: MealView) => short({
+const forClaude = ({ id, version, date, role, recipe_id, servings, changes, items, estimate, note, recipe, macros, eaten, time }: MealView, portions: Kitchen['cooked']) => short({
   id, version, role, title: recipe.title, recipe_id, servings, changes, items: items.map(short), estimate: estimate && short(estimate), note,
   status: eaten?.status ?? (date < today() ? 'open' : 'planned'), eaten_version: eaten?.version, time: time && short({ time: time.time, exact: time.exact, important: time.important || null, start_min: time.start_min, version: time.version }),
-  amounts: recipe_id ? amounts({ recipe } as MealView) : [], macros: rounded(macros),
+  amounts: recipe_id ? amounts({ recipe } as MealView) : [], from_boxes: Object.entries(portions[id] ?? {}).map(([k, p]) => `${formatAmount(p.cooked_g, 'g')} cooked ${recipe.names[k]}`), macros: rounded(macros),
 });
 const taskForClaude = ({ created_at, updated_at, important, ...t }: Task) => short({ ...t, important: important || null });
 const change = (c: ChangeView) => ({
@@ -65,13 +67,13 @@ const change = (c: ChangeView) => ({
 });
 const toTake = (d: Due) => short({ id: d.id, name: d.name, dose: d.dose, with_meal: d.with?.title, away_from_home: d.with?.out || null, remind_at: d.remind ? d.at : null, now_and_then: d.timing === 'free' || null, status: d.intake?.status ?? 'not ticked', intake_version: d.intake?.version });
 function planForClaude(plan: Plan, date: string) {
-  const { from, days, open, late, changes } = plan.week(date);
+  const { from, days, open, late, changes, portions } = plan.weekWithPortions(date);
   const { targets, rules, changes: more } = plan.planning();
   return {
     today: today(), week_from: from, rules, targets: targets.map(({ created_at, updated_at, ...t }) => t),
     days: days.map((d) => ({
       date: d.date, type: d.type, note: d.note, version: d.version, total: rounded(d.macros), checks: d.checks, gaps: gaps(d.macros),
-      most_sodium_from: d.macros.sodium.map((s) => `${s.name} ${Math.round(s.sodium_mg)} mg`), meals: d.meals.map(forClaude), tasks: d.tasks.map(taskForClaude), to_take: d.take.map(toTake),
+      most_sodium_from: d.macros.sodium.map((s) => `${s.name} ${Math.round(s.sodium_mg)} mg`), meals: d.meals.map((m) => forClaude(m, portions)), tasks: d.tasks.map(taskForClaude), to_take: d.take.map(toTake),
     })),
     open_meals: open, late_tasks: late.map(taskForClaude),
     changes: [...changes, ...more].map(change),
@@ -80,14 +82,15 @@ function planForClaude(plan: Plan, date: string) {
 
 const size = (a: { amount: number; unit: 'g' | 'pc' | (string & {}) } | null) => a && formatAmount(a.amount, a.unit as 'g');
 function stockForClaude(plan: Plan) {
-  const { today: now, until, foods, open, ask, changes } = plan.kitchen();
+  const { today: now, until, foods, open, changes } = plan.kitchen();
   return {
-    today: now, planned_until: until, open_meals: open, counted_on_the_day_of_the_meal: ask,
+    today: now, planned_until: until, open_meals: open,
     foods: foods.map((f) => short({
-      name: f.name, ingredient_id: f.ingredient_id, component_id: f.component_id, left: size(f.left), left_if_open_meals_were_eaten: size(f.if_eaten),
+      name: f.name, ingredient_id: f.ingredient_id, component_id: f.component_id, left: f.cooked_left === null ? size(f.left) : `${formatAmount(f.cooked_left, 'g')} cooked`, made_from: f.component_id && size(f.left), left_if_open_meals_were_eaten: size(f.if_eaten),
       planned_meals_need: f.needed.map(size).join(' + '), more_used_than_was_there: f.short || null, not_counted: f.unclear,
-      packs: f.lots.map(({ id, version, left, unit, level, rough, counted, place, use_by, reserve, note, counted_at, too_late_for }) => short({
-        id, version, left: left === null ? null : size({ amount: left, unit }), level, rough: rough || null, place, use_by, emergency_pack: reserve || null, note,
+      packs: f.lots.map(({ id, version, left, unit, level, rough, counted, place, use_by, reserve, note, counted_at, too_late_for, batch, cooked_left, needed_by }) => short({
+        id, version, left: left === null ? null : size({ amount: left, unit }), cooked_left: cooked_left === null ? null : formatAmount(cooked_left, 'g'), batch: batch && `${batch.id}, version ${batch.version}: ${formatAmount(batch.basis_g, 'g')} gave ${formatAmount(batch.cooked_g, 'g')} on ${today(new Date(batch.cooked_at))}`,
+        for_meals: f.component_id ? needed_by.map((n) => `${n.title}, ${n.date}`) : [], level, rough: rough || null, place, use_by, emergency_pack: reserve || null, note,
         [counted ? 'counted_at' : 'calculated_since']: counted_at, expires_before: too_late_for,
       })),
     })),
@@ -119,6 +122,12 @@ function shoppingForClaude(plan: Plan, until?: string) {
 }
 
 export function mcpHandler(store: Store, plan: Plan) {
+  /** Says what should be left when food was counted the same day. */
+  const withLeft = (c: ChangeView, ids: string[]) => {
+    const left = ids.length && c.status === 'accepted' ? plan.leftNow(ids) : [];
+    const text = (l: (typeof left)[number], a: 'left' | 'other') => `${size(l[a])}${l.cooked ? ' cooked' : ''}`;
+    return { ...change(c), ...(left.length && { left_now: left.map((l) => ({ name: l.name, probably: text(l, 'left'), or: text(l, 'other') })) }) };
+  };
   return createMcpHandler(() => {
     const server = new McpServer({ name: 'nourish', version: '0.1.0' }, { instructions: INSTRUCTIONS });
 
@@ -175,7 +184,7 @@ export function mcpHandler(store: Store, plan: Plan) {
     server.registerTool('change_plan', {
       description: 'Change the plan now, or confirm a meal (kind eaten). Only for what Marco asked for directly or agreed to in this chat, otherwise use suggest_plan_change. Marco sees it marked as your change and can undo it.',
       inputSchema: changeInput, annotations: write,
-    }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, true))));
+    }, async ({ reason, changes }) => run(() => withLeft(plan.propose(changes, reason, true), changes.flatMap((c) => (c.kind === 'eaten' && c.data?.status === 'eaten' ? [c.id] : [])))));
 
     server.registerTool('resolve_plan_change', {
       description: 'Accept or decline an open suggestion, or undo a change you made. Only after Marco said so.',
@@ -204,6 +213,14 @@ export function mcpHandler(store: Store, plan: Plan) {
       description: 'Save what Marco said about his stock (a count, a new pack, a use-by date, a level) or about the shopping list (an extra he asked for, or packs you put on the Migros list: id = ingredient_id, wanted false, packs). Saving an amount is a new count and replaces the calculated one. If he counted several packs of a food, send all of them together. Marco can undo it.',
       inputSchema: z.object({ reason: changeInput.shape.reason, changes: z.array(kitchenChange).min(1).describe('saved together or not at all') }), annotations: write,
     }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, true))));
+
+    server.registerTool('record_batch', {
+      description: 'Marco cooked a component (lentils, chicken, roasted squash) and weighed it: dry or raw weight in, cooked weight out. Makes the boxes and takes the ingredients off the stock. The component must exist as a recipe. Marco can undo it.',
+      inputSchema: weighedSchema.omit({ id: true }), annotations: write,
+    }, async (batch) => run(() => {
+      const { change: c, id } = plan.proposeWeighed(batch);
+      return withLeft(c, [id]);
+    }));
 
     server.registerTool('suggest_shopping', {
       description: 'Your own ideas for extra shopping items, for example a promotion or food for the days after the plan. They are on the list only after Marco accepts. Not for something he asked for: use change_stock.',

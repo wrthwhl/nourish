@@ -1,7 +1,7 @@
 // The weekly plan: turns a meal into what is really eaten, adds up days and compares them with the targets.
 // Everything here is calculated every time and never stored.
 import { itemMacros, zero, type Gap, type Lookup, type Macros, type Totals } from './macros.ts';
-import { NUTRIENTS, type DayType, type Item, type MealData, type RecipeData, type Target } from './schema.ts';
+import { NUTRIENTS, type Batch, type DayType, type Item, type MealData, type RecipeData, type Target } from './schema.ts';
 
 /** Today's date where Marco lives. Cloudflare's own clock runs on UTC. */
 const swiss = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich' });
@@ -25,6 +25,28 @@ export function placeFor(time: string | null, others: Placed[]): number {
   const before = time ? all.findLastIndex((o) => (at(o) ?? '99') <= time) : all.length - 1;
   const [a, b] = [all[before]?.position, all[before + 1]?.position];
   return a === undefined ? (b === undefined ? 1 : b - 1) : b === undefined ? a + 1 : (a + b) / 2;
+}
+
+/** A box is sometimes eaten a little later than its fridge days, or comes from the freezer. */
+const GRACE_DAYS = 2;
+const FREEZER_DAYS = 90;
+const DEFAULT_DAYS = 5;
+/** The newest batch that can be on the plate that day. Older ones say nothing: the next batch cooks differently. */
+export function batchFor(look: Lookup, component_id: string, date: string): Batch | undefined {
+  const c = look.recipe(component_id)?.component;
+  const since = addDays(date, -(c?.freezer ? FREEZER_DAYS : (c?.fridge_days ?? DEFAULT_DAYS) + GRACE_DAYS));
+  return look.batches?.().find((b) => {
+    if (b.component_id !== component_id) return false;
+    const day = today(new Date(b.cooked_at));
+    return day <= date && day >= since;
+  });
+}
+/** Cooked grams as the dry or raw weight they were made from, if a weighed batch is known. */
+function inBasis(item: Item, look: Lookup, date: string): Item {
+  if (item.state !== 'cooked' || !item.component_id || item.unit !== 'g') return item;
+  const b = batchFor(look, item.component_id, date);
+  const basis = look.recipe(item.component_id)?.component?.basis;
+  return b && basis ? { ...item, amount: (item.amount * b.basis_g) / b.cooked_g, state: basis } : item;
 }
 
 /** Items added to a meal get their own names, so they never clash with those of the recipe. */
@@ -59,7 +81,7 @@ export function mealMacros(meal: MealData, look: Lookup): MealMacros {
   const sodium: Source[] = [];
   for (const item of recipe.items) {
     if (item.amount === 0) continue;
-    const part = itemMacros(item, look, meal.recipe_id ? [meal.recipe_id] : []);
+    const part = itemMacros(inBasis(item, look, meal.date), look, meal.recipe_id ? [meal.recipe_id] : []);
     for (const n of NUTRIENTS) totals[n] += part.totals[n];
     gaps.push(...part.gaps);
     const name = item.component_id ? look.recipe(item.component_id)?.title : look.ingredient(item.ingredient_id!)?.name;

@@ -248,6 +248,7 @@ const stockFields = z.object({
   id: z.string(),
   ingredient_id: z.string().nullable(),
   component_id: z.string().nullable().describe('already cooked food, such as a box of lentils'),
+  batch_id: z.string().nullable().describe('for a box: the weighed batch it comes from'),
   amount: z.number().nonnegative().nullable().describe('what was there when it was counted or bought. For cooked food the dry or raw weight it was made from, never the cooked weight. 0 means none left'),
   unit: z.enum(['g', 'pc']),
   level: z.enum(LEVELS).nullable().describe('instead of an amount, for oil, spices and the like'),
@@ -258,20 +259,38 @@ const stockFields = z.object({
   note: z.string(),
   counted_at: moment.describe('set by the app when the amount is saved'),
 });
-export const STOCK_DEFAULTS = { ingredient_id: null, component_id: null, amount: null, unit: 'g', level: null, rough: false, use_by: null, reserve: false, note: '' };
+export const STOCK_DEFAULTS = { ingredient_id: null, component_id: null, batch_id: null, amount: null, unit: 'g', level: null, rough: false, use_by: null, reserve: false, note: '' };
 export const stockSchema = stockFields.superRefine((s, ctx) => {
   const fail = (message: string) => ctx.addIssue({ code: 'custom', message, path: [] });
   if (!s.ingredient_id === !s.component_id) fail('set either ingredient_id or component_id');
   if ((s.amount === null) === (s.level === null)) fail('give either an amount or a level');
   if (s.component_id && (s.unit !== 'g' || s.level)) fail('cooked food needs an amount in g');
+  if (s.batch_id && !s.component_id) fail('only cooked food comes from a batch');
+});
+
+/** Cooked food that was weighed. What went in is the weight of the component's main item. */
+const batchFields = z.object({
+  id: z.string(),
+  component_id: z.string(),
+  basis_g: z.number().positive().describe('dry or raw weight of the main ingredient that went in'),
+  cooked_g: z.number().positive().describe('weight after cooking, before anything was eaten'),
+  cooked_at: moment.describe('when it was weighed'),
+  note: z.string(),
+});
+export const batchSchema = batchFields;
+export const weighedSchema = batchFields.partial({ id: true, cooked_at: true, note: true }).extend({
+  boxes: z.array(z.object({
+    cooked_g: z.number().positive(), place: z.enum(PLACES).default('fridge'),
+    use_by: date.nullable().default(null).describe('leave out to use the fridge days of the recipe'),
+  })).default([]).describe('leave out for one box with everything'),
 });
 
 /** What Marco did with a planned meal. Only an eaten meal comes off the stock. */
 const eatenFields = z.object({
   id: z.string().describe('id of the meal'),
   status: z.enum(['eaten', 'skipped']),
-  at: moment.describe('set by the app'),
-  counted: z.boolean().describe('true when it was eaten before Marco counted the food on the same day, so it is already in that count'),
+  at: moment.describe('set by the app: about when it was eaten'),
+  counted: z.boolean().describe('no longer used: leave out'),
 });
 export const eatenSchema = eatenFields;
 
@@ -300,7 +319,8 @@ export const boughtSchema = z.object({
 }).refine((b) => b.ingredient_id || b.shopping_id, 'set ingredient_id or shopping_id');
 
 const base = z.number().int().nullable().default(null).describe('version you read; leave out only for something new');
-const stockChange = z.object({ kind: z.literal('stock'), id: z.string().optional().describe('leave out for something new, such as a new pack'), base_version: base, data: stockFields.omit({ id: true }).partial().nullable() });
+const stockChange = z.object({ kind: z.literal('stock'), id: z.string().optional().describe('leave out for something new, such as a new pack'), base_version: base, data: stockFields.omit({ id: true }).extend({ cooked_g: z.number().nonnegative().describe('instead of amount, for a box with a batch: the cooked weight that is left') }).partial().nullable() });
+const batchChange = z.object({ kind: z.literal('batch'), id: z.string(), base_version: base, data: batchFields.omit({ id: true }).partial().nullable().describe('null removes the batch and its boxes') });
 const shoppingChange = z.object({ kind: z.literal('shopping'), id: z.string().optional().describe('leave out for a new item'), base_version: base, data: shoppingFields.omit({ id: true }).partial().nullable() });
 /** One change. Fields left out keep their value, data null removes the record. */
 const planKinds = [
@@ -318,9 +338,9 @@ const supplementKinds = [
 ] as const;
 export const supplementChange = z.discriminatedUnion('kind', supplementKinds);
 export const mealPlanChange = z.discriminatedUnion('kind', planKinds);
-export const kitchenChange = z.discriminatedUnion('kind', [stockChange, shoppingChange]);
+export const kitchenChange = z.discriminatedUnion('kind', [stockChange, shoppingChange, batchChange]);
 export const extraChange = shoppingChange;
-export const planChangeSchema = z.discriminatedUnion('kind', [...planKinds, ...supplementKinds, stockChange, shoppingChange]);
+export const planChangeSchema = z.discriminatedUnion('kind', [...planKinds, ...supplementKinds, stockChange, shoppingChange, batchChange]);
 
 type Stamps = { version: number; created_at: string; updated_at: string };
 export type IngredientInput = z.input<typeof ingredientSchema>;
@@ -337,6 +357,7 @@ export type Meal = MealData & Stamps;
 export type Target = z.output<typeof targetSchema> & Stamps;
 export type Rules = z.output<typeof rulesSchema> & Stamps;
 export type Lot = z.output<typeof stockSchema> & Stamps;
+export type Batch = z.output<typeof batchSchema> & Stamps;
 export type Eaten = z.output<typeof eatenSchema> & Stamps;
 export type Task = z.output<typeof taskSchema> & Stamps;
 export type Supplement = z.output<typeof supplementSchema> & Stamps;

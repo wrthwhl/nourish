@@ -28,7 +28,7 @@ export async function clearNotifications(start: string) {
 type Props = { entries: Entry[]; reload: string; confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren; add: ComponentChildren };
 
 export function MealList({ entries, reload, confirm, busy: moving, move, info, add }: Props) {
-  const { eat, skip, change, busy: saving, message, question } = useConfirm([reload], (id) => entries.find((m) => m.id === id)?.title ?? '');
+  const { eat, skip, change, busy: saving, message, result } = useConfirm([reload], (id) => entries.find((m) => m.id === id)?.title ?? '');
   const busy = saving || moving;
   const setTask = (t: Task, status: Task['status']) => {
     if (status !== 'open') void clearNotifications(`task/${t.id}/`).catch(() => {});
@@ -73,7 +73,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
   return (
     <>
       {message && <p class="bad" role="alert">{message}</p>}
-      {question}
+      {result}
       <ul class="rows meals" ref={list}>
         {entries.map((e, i) => {
           const { meal: m, task: t } = e;
