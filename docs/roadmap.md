@@ -76,7 +76,7 @@ Open
 - [x] Thymer inventory page points to Nourish, so there is only one list
 - [ ] Migros product numbers and pack sizes for what Marco buys
 - [x] Plan-food skill uses the stock in Nourish
-- [x] Day view marks eaten and skipped meals, skipped ones no longer count in the day total, all in one list: swipe or tap the circle to confirm, drag to change the order (not published yet)
+- [x] Day view marks eaten and skipped meals, skipped ones no longer count in the day total, all in one list: swipe or tap the circle to confirm, drag to change the order. Gym and rest day switch with a long press. Live since Dec 23
 - [ ] Marco takes one real list shopping
 
 ## 4. Prep, boxes and Fridge screen
