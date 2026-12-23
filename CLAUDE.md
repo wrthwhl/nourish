@@ -20,6 +20,7 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What
 - `shared/plan.ts`: turns a planned meal into what is eaten, adds up days, compares with targets. A meal stores only what differs from its recipe.
 - Every plan change goes through `Plan.change` (Marco) or `Plan.propose` (Claude, kept with the state before, so it can be undone).
 - `shared/stock.ts`: what is left, needed and to buy. Only counts and purchases are stored. A meal comes off the stock only when Marco confirms it as eaten, never by itself. A new count replaces the calculated amount.
+- `server/reminders.ts`: which phones get reminders and what is due, `server/push.ts`: encrypts and sends. On Cloudflare one alarm wakes the app (`server/worker.ts`). `web/public/sw.js` shows them.
 - `web/src/`: phone screens (Preact).
 
 `server/schema.sql` only creates missing tables. Changing an existing table needs a migration step, which does not exist yet.

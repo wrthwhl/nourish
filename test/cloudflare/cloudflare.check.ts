@@ -5,6 +5,7 @@ import { after, before, test } from 'node:test';
 import { createTestHarness } from 'wrangler';
 import { addMissing, connect, differences, readAll } from '../../scripts/records.ts';
 import { fingerprint } from '../../server/auth.ts';
+import type { RemindersView } from '../../server/reminders.ts';
 import { loginService, type LoginService } from '../login-service.ts';
 
 const SITE = 'https://nourish.example.com';
@@ -64,4 +65,21 @@ test('the connector works, and records survive a full round trip', async () => {
   assert.equal(list.length, draft.recipes.length);
   assert.deepEqual(differences(all, await readAll(mac)), []);
   await mac.close();
+});
+
+test('the alarm goes off by itself, and strangers cannot reach the reminders', async () => {
+  const post = (what: string, data: object, headers = loggedIn() as Record<string, string>) => get(`/api/reminders/${what}`, { ...headers, 'content-type': 'application/json' }, { method: 'POST', body: JSON.stringify(data) });
+  const view = async () => (await (await get('/api/reminders', loggedIn())).json()) as RemindersView;
+  assert.equal((await get('/api/reminders')).status, 401);
+  assert.equal((await post('answer', { id: 'test', action: 'done' }, {})).status, 401);
+  assert.equal((await get('/sw.js')).status, 200);
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/abc';
+  assert.equal((await post('phone', { endpoint, p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' })).status, 200);
+  assert.equal((await post('test', {})).status, 200);
+  // Without a phone nothing leaves this computer, but the alarm still goes off.
+  assert.equal((await post('remove', { endpoint })).status, 200);
+  assert.equal((await view()).test!.sent_at, null);
+  for (let i = 0; i < 25 && !(await view()).test!.sent_at; i++) await new Promise((ok) => setTimeout(ok, 1000));
+  assert.ok((await view()).test!.sent_at);
+  assert.equal((await view()).test!.due_at, null);
 });

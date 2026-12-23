@@ -138,6 +138,7 @@ export function DayPage({ date }: { date: string }) {
       <p style={{ marginTop: '12px' }}><AddLink date={date} /></p>
       {day.meals.length > 0 && <DayTotal day={day} />}
       <NoteCard field={`day/${date}`} title="Note for the day" value={day.note} save={(note) => set({ note })} />
+      <Link to="/reminders" class="link">Reminders</Link>
     </>
   );
 }

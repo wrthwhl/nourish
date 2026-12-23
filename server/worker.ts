@@ -4,6 +4,7 @@ import { createApp } from './app.ts';
 import { whoIs, type AuthSettings } from './auth.ts';
 import type { Sql } from './db.ts';
 import { open } from './plan.ts';
+import { Reminders } from './reminders.ts';
 import schema from './schema.sql';
 
 type Env = AuthSettings & {
@@ -29,12 +30,28 @@ export class CloudSql implements Sql {
 
 export class Nourish extends DurableObject<Env> {
   private app: ReturnType<typeof createApp>;
+  private reminders: Reminders;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.app = createApp(open(new CloudSql(ctx.storage)), [env.HOST]);
+    const sql = new CloudSql(ctx.storage);
+    this.reminders = new Reminders(sql, `https://${env.HOST}`);
+    this.app = createApp({ ...open(sql), reminders: this.reminders }, [env.HOST]);
   }
-  fetch(req: Request) {
-    return this.app.fetch(req);
+  async fetch(req: Request) {
+    const res = await this.app.fetch(req);
+    if (req.method !== 'GET') await this.wake();
+    return res;
+  }
+  /** Cloudflare calls this at the time set in wake, and again a little later if it fails. */
+  async alarm() {
+    await this.reminders.run();
+    await this.wake();
+  }
+  private async wake() {
+    const [at, set] = [this.reminders.next(), await this.ctx.storage.getAlarm()];
+    if (at === null) {
+      if (set !== null) await this.ctx.storage.deleteAlarm();
+    } else if (at !== set) await this.ctx.storage.setAlarm(at);
   }
 }
 

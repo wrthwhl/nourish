@@ -200,3 +200,32 @@ CREATE TABLE IF NOT EXISTS shopping (
   version INTEGER NOT NULL,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
+
+-- ---------- reminders ----------
+
+-- Phones that get reminders. The id is the address the browser gave for this phone.
+CREATE TABLE IF NOT EXISTS phones (
+  id TEXT PRIMARY KEY,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+-- Proves to the notification service that this app is sending. Made on first use, in no backup.
+CREATE TABLE IF NOT EXISTS push_key (
+  id TEXT PRIMARY KEY CHECK (id = 'key'),
+  public TEXT NOT NULL,
+  private TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+-- What was sent and answered. What is due comes from the plan, except for the test and "Later".
+CREATE TABLE IF NOT EXISTS reminders (
+  id TEXT PRIMARY KEY,
+  due_at TEXT,
+  sent INTEGER NOT NULL,
+  sent_at TEXT,
+  answer TEXT CHECK (answer IN ('done', 'later')),
+  answered_at TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;

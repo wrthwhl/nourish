@@ -2,6 +2,9 @@
 interface DurableObjectStorage {
   sql: { exec(sql: string, ...args: any[]): { toArray(): Record<string, any>[] } };
   transactionSync<T>(fn: () => T): T;
+  getAlarm(): Promise<number | null>;
+  setAlarm(at: number): Promise<void>;
+  deleteAlarm(): Promise<void>;
 }
 interface DurableObjectState {
   storage: DurableObjectStorage;

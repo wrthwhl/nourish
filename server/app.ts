@@ -4,10 +4,11 @@ import { StoreError, type Store } from './db.ts';
 import { mcpHandler } from './mcp.ts';
 import { boughtSchema } from '../shared/schema.ts';
 import type { Plan } from './plan.ts';
+import type { Reminders } from './reminders.ts';
 import { parse } from './tables.ts';
 
 /** `hosts` are the names the app answers to. This stops other websites from reaching it through your browser. */
-export function createApp({ store, plan }: { store: Store; plan: Plan }, hosts: string[]) {
+export function createApp({ store, plan, reminders }: { store: Store; plan: Plan; reminders?: Reminders }, hosts: string[]) {
   const app = new Hono();
 
   app.use(async (c, next) => {
@@ -62,6 +63,18 @@ export function createApp({ store, plan }: { store: Store; plan: Plan }, hosts: 
     plan.resolve(c.req.param('id'), c.req.param('action') as 'accept' | 'decline' | 'undo');
     return c.json({ ok: true });
   });
+  if (reminders) {
+    app.get('/api/reminders', async (c) => c.json(await reminders.view()));
+    app.post('/api/reminders/:what{phone|remove|test|answer}', async (c) => {
+      const data = await body(c);
+      const what = c.req.param('what');
+      if (what === 'phone') reminders.addPhone(data);
+      else if (what === 'remove') reminders.removePhone(String(data.endpoint));
+      else if (what === 'test') reminders.test();
+      else reminders.answer(data);
+      return c.json({ ok: true });
+    });
+  }
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
 
   const mcp = mcpHandler(store, plan);

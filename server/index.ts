@@ -3,6 +3,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { dirname, join } from 'node:path';
 import { createApp } from './app.ts';
 import { open } from './plan.ts';
+import { Reminders } from './reminders.ts';
 import { FileSql } from './sqlite.ts';
 
 const file = process.env.DB_FILE ?? './data/nourish.db';
@@ -11,7 +12,9 @@ const bind = process.env.BIND ?? '127.0.0.1';
 const hosts = ['localhost', '127.0.0.1', ...(process.env.HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean)];
 
 const sql = new FileSql(file);
-const app = createApp(open(sql), hosts);
+const reminders = new Reminders(sql, 'https://nourish.example.com');
+const app = createApp({ ...open(sql), reminders }, hosts);
+setInterval(() => void reminders.run().catch((e) => console.error(e.message)), 5000).unref();
 app.use('/assets/*', async (c, next) => {
   await next();
   if (c.res.ok) c.header('Cache-Control', 'public, max-age=31536000, immutable');

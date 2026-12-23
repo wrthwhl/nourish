@@ -10,6 +10,7 @@ Last updated: Dec 23 2026. Marco decides when each stage starts.
 | 1b | Login and access away from home, on Cloudflare | Done |
 | 2 | Weekly plan | Done |
 | 3 | Simple stock list, shopping list sent to Migros | Live, stock is filled |
+| 3b | What happens when during the day, with gentle reminders | In progress |
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log and summaries, then offline use | Later |
@@ -79,6 +80,17 @@ Open
 - [x] Day view marks eaten and skipped meals, skipped ones no longer count in the day total, all in one list: swipe or tap the circle to confirm, drag to change the order. Gym and rest day switch with a long press. Live since Dec 23
 - [ ] Marco takes one real list shopping
 
+## 3b. Times and gentle reminders
+Plan approved Dec 23. No quiet hours: the phone's own modes decide.
+- [ ] Test on the phone first: turn on reminders, "Send a test", the buttons Done and Later (built, not published yet). If it is not reliable, stop and talk about alternatives
+- [ ] Tasks with a time in the day view, in one list with the meals: tick, drag, "not needed"
+- [ ] Meals can have a time and "start cooking X minutes before"
+- [ ] Reminders: normal once, important ones repeat (exact time: after 10 and 30 minutes, rough time: after 2 hours)
+- [ ] Evening check at 20:00: open meals, food to use up, tomorrow's early tasks
+- [ ] Settings: this phone, the four kinds, the evening time
+- [ ] Claude can read and suggest tasks and times. Backup includes them
+- [ ] Timed parts of the day notes become tasks
+
 ## 4. Prep, boxes and Fridge screen
 - [ ] Start a prep session at any time: one ordered task list across recipes, with combined amounts, timers and ticks
 - [ ] Weigh the cooked food. The app works out the factor for that batch and creates the boxes
@@ -88,8 +100,6 @@ Open
 - [ ] Cooked amounts count in the macros, such as the roasted squash in the jerk dinner
 
 ## 5. Today view with basic food log
-- [ ] When things should happen: planned times for meals and prep, shown in order through the day
-- [ ] Gentle reminders as notifications on the phone. To decide: which ones, quiet hours, what if he is late
 - [ ] Each part of the meal with its action: take out, reheat, cook now or add at serving, longest job first
 - [ ] Ticking a part adds it to the food log, with grams
 

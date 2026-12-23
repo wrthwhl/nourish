@@ -8,6 +8,7 @@ import { DayPage, NewMeal, PlanPage } from './plan.tsx';
 import { MealPage } from './meal.tsx';
 import { FoodPage, NewFood, StockPage } from './stock.tsx';
 import { ShoppingPage } from './shopping.tsx';
+import { RemindersPage } from './reminders.tsx';
 import { TargetsPage } from './targets.tsx';
 import { RecipeList } from './recipes.tsx';
 import { RecipePage } from './recipe.tsx';
@@ -18,7 +19,7 @@ function App() {
   const path = usePath();
   const [, section, id] = path.split('/');
   const cooking = (section === 'r' || section === 'meal') && path.endsWith('/cook');
-  const inPlan = ['plan', 'day', 'meal', 'targets'].includes(section!);
+  const inPlan = ['plan', 'day', 'meal', 'targets', 'reminders'].includes(section!);
   const inStock = ['stock', 'food', 'shopping'].includes(section!);
   const inIngredients = section === 'ingredients';
   return (
@@ -36,6 +37,7 @@ function App() {
           : section === 'food' && id ? <FoodPage key={path} id={path.slice('/food/'.length)} />
           : section === 'shopping' ? <ShoppingPage />
           : section === 'targets' ? <TargetsPage />
+          : section === 'reminders' ? <RemindersPage />
           : <RecipeList />}
       </main>
       <div class="dock">

@@ -7,6 +7,7 @@ import '../store.test.ts';
 import '../amounts.test.ts';
 import '../plan.test.ts';
 import '../stock.test.ts';
+import '../reminders.test.ts';
 
 const add = (id: string, kcal: unknown, state = 'raw') => emptySqlOnce().all(
   "INSERT INTO ingredients (id, name, kcal, values_state, source, loss_notes, version, created_at, updated_at) VALUES (?, 'x', ?, ?, '', '', 1, '', '')", id, kcal, state);
