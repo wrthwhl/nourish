@@ -82,7 +82,7 @@ Open
 
 ## 3b. Times and gentle reminders
 Plan approved Dec 23. No quiet hours: the phone's own modes decide.
-- [ ] Test on the phone first: turn on reminders, "Send a test", the buttons Done and Later (built, not published yet). If it is not reliable, stop and talk about alternatives
+- [ ] Test on the phone first: turn on reminders, "Send a test", the buttons Done and Later (live since Dec 23, not tried on the phone yet). If it is not reliable, stop and talk about alternatives
 - [ ] Tasks with a time in the day view, in one list with the meals: tick, drag, "not needed"
 - [ ] Meals can have a time and "start cooking X minutes before"
 - [ ] Reminders: normal once, important ones repeat (exact time: after 10 and 30 minutes, rough time: after 2 hours)
