@@ -8,6 +8,7 @@ import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { post, useData, useDraft } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
 import { ConfirmCard } from './confirm.tsx';
+import { MealList } from './meals.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
 
 const format = (o: Intl.DateTimeFormatOptions) => {
@@ -109,13 +110,12 @@ export function DayPage({ date }: { date: string }) {
   const path = weekPath(date);
   const { data: week, error } = useData<WeekView>(path);
   const { message, busy, change } = useChange(path);
-  const [ordering, setOrdering] = useState(false);
   const day = week?.days.find((d) => d.date === date);
   if (!week || !day) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const changes = week.changes.filter((c) => c.dates.includes(date));
   const byClaude = new Set(changes.filter((c) => c.status === 'accepted').flatMap((c) => c.meals.map((m) => m.id)));
-  const move = (at: number, by: number) => {
-    const order = day.meals.toSpliced(at, 1).toSpliced(at + by, 0, day.meals[at]!);
+  const move = (from: number, to: number) => {
+    const order = day.meals.toSpliced(from, 1).toSpliced(to, 0, day.meals[from]!);
     return change(...order.flatMap((m, i) => (m.position === i + 1 ? [] : [{ kind: 'meal' as const, id: m.id, base_version: m.version, data: { position: i + 1 } }])));
   };
   const set = (data: object) => change({ kind: 'day', id: date, base_version: day.version, data });
@@ -136,27 +136,10 @@ export function DayPage({ date }: { date: string }) {
       {message && <p class="bad" role="alert">{message}</p>}
       <Suggestions changes={changes} reload={path} />
       {day.meals.length > 0 && (
-        <ul class="rows meals">
-          {day.meals.map((m, at) => (
-            <li key={m.id} class={m.eaten?.status}>
-              <Link to={`/meal/${m.id}`}>
-                <span class="mark" aria-hidden="true">{m.eaten?.status === 'eaten' ? '✓' : m.eaten ? '–' : ''}</span>
-                <span class="name">
-                  <span class="title">{m.recipe.title}</span>{m.role !== m.recipe.title && <small> {m.role}</small>}
-                  <small class="sum">{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}</small>
-                </span>
-              </Link>
-              {ordering && <>
-                <button aria-label={`Move ${m.recipe.title} up`} disabled={busy || at === 0} onClick={() => move(at, -1)}>↑</button>
-                <button aria-label={`Move ${m.recipe.title} down`} disabled={busy || at === day.meals.length - 1} onClick={() => move(at, 1)}>↓</button>
-              </>}
-            </li>
-          ))}
-        </ul>
+        <MealList meals={day.meals} reload={path} confirm={date <= today()} busy={busy} move={move}
+          info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}</>} />
       )}
-      {day.meals.length > 1 && <button class="link" aria-pressed={ordering} onClick={() => setOrdering(!ordering)}>{ordering ? 'Done' : 'Change order'}</button>}
       <p style={{ marginTop: '12px' }}><AddLink date={date} /></p>
-      {date <= today() && <ConfirmCard meals={day.meals.filter((m) => !m.eaten).map((m) => ({ id: m.id, date, role: m.role, title: m.recipe.title }))} reload={[path]} title="Eaten?" />}
       {day.meals.length > 0 && <DayTotal day={day} />}
       <NoteCard field={`day/${date}`} title="Note for the day" value={day.note} save={(note) => set({ note })} />
     </>

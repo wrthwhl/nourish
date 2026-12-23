@@ -10,7 +10,7 @@ import { shortDate, useChange } from './plan.tsx';
 const eaten = (id: string, counted = false): PlanChangeInput => ({ kind: 'eaten', id, data: { status: 'eaten', counted } });
 const list = (names: string[]) => (names.length > 2 ? `${names[0]} and ${names.length - 1} other foods` : names.join(' and '));
 
-function useConfirm(reload: string[], title: (id: string) => string) {
+export function useConfirm(reload: string[], title: (id: string) => string) {
   const { data } = useData<KitchenView>('kitchen');
   const { message, busy, change } = useChange('kitchen', ...reload);
   const [asking, setAsking] = useState<string[]>([]);
@@ -34,18 +34,18 @@ function useConfirm(reload: string[], title: (id: string) => string) {
 }
 
 /** Meals that are still open, by day. */
-export function ConfirmCard({ meals, reload, title, folded = false }: { meals: OpenMeal[]; reload: string[]; title?: string; folded?: boolean }) {
+export function ConfirmCard({ meals, reload, folded = false }: { meals: OpenMeal[]; reload: string[]; folded?: boolean }) {
   const { eat, skip, busy, message, question } = useConfirm(reload, (id) => meals.find((m) => m.id === id)?.title ?? '');
   if (!meals.length) return null;
   const days = [...Map.groupBy(meals, (m) => m.date)];
-  const heading = title ?? `${meals.length} ${meals.length === 1 ? 'meal' : 'meals'} not confirmed`;
+  const heading = `${meals.length} ${meals.length === 1 ? 'meal' : 'meals'} not confirmed`;
   const body = (
     <>
       {message && <p class="bad" role="alert">{message}</p>}
       {question}
       {days.map(([date, list]) => (
         <div key={date}>
-          {!title && <p class="quiet" style={{ margin: '8px 0 0' }}>{shortDate(date)}</p>}
+          <p class="quiet" style={{ margin: '8px 0 0' }}>{shortDate(date)}</p>
           {list.map((m) => (
             <div class="confirm" key={m.id}>
               <span class="name">{m.title}{m.role !== m.title && <small> {m.role}</small>}</span>

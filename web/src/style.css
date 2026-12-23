@@ -156,16 +156,25 @@ a.link { display: inline-flex; align-items: center; min-height: 44px; text-decor
 summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 
 /* Meals of a day */
-.meals li { display: flex; align-items: center; }
-.meals a { flex: 1; min-width: 0; flex-wrap: nowrap; justify-content: flex-start; }
-.meals .mark { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 50%; }
+.meals li { position: relative; background: var(--card); }
+.meals .front { display: flex; align-items: center; background: var(--card); touch-action: pan-y; transition: transform 0.2s; }
+.meals a { flex: 1; min-width: 0; padding: 10px 0 10px 14px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.meals .mark { width: 54px; min-height: 60px; flex: none; display: grid; place-items: center; margin-right: -14px; }
+.meals .mark span { width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid var(--mute); border-radius: 50%; font-weight: 700; }
 .meals .sum { display: block; font-weight: 400; }
-.meals .eaten .mark { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
+.meals .eaten .mark span { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
 .meals .eaten .title, .meals .skipped .title { color: var(--mute); }
 .meals .skipped .title { text-decoration: line-through; }
 .meals .eaten .sum b { color: var(--teal); }
-.meals li > button { width: 48px; min-height: 60px; flex: none; font-size: 1.2rem; font-weight: 700; color: var(--teal); }
-.meals li > button:disabled { opacity: 0.3; }
+.meals .handle { width: 52px; min-height: 60px; flex: none; display: grid; place-items: center; color: var(--mute); touch-action: none; cursor: grab; }
+.meals .dragged { z-index: 1; box-shadow: 0 4px 18px #0004; }
+.meals .giving-way { transition: transform 0.15s; }
+.swipe { position: relative; overflow: hidden; }
+.swipe .behind { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 18px; font-weight: 700; background: var(--line); }
+.swipe.left .behind { justify-content: flex-end; }
+.swipe.far.right .behind { background: var(--teal); color: var(--on-teal); }
+.swipe.far.left .behind { background: var(--mute); color: var(--bg); }
+.under { justify-content: space-between; padding-left: 14px; min-height: 44px; }
 
 /* Stock and shopping */
 .confirm { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
