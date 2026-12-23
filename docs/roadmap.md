@@ -140,7 +140,7 @@ Part B, live since Dec 23:
 - [x] Computing time, second step (connector calls still took 7 to 46 ms on Cloudflare after that, limit 10 ms, none refused): recipes and Claude's changes are kept in memory until something is saved, the connector describes its tools once, and only a save works out the next reminder. Live since Dec 23
 - [x] Measured on Cloudflare on Dec 23 after publishing (`wrangler tail`, entry "Nourish", 24 matched connector requests): recipes and supplements about 3 ms, stock 7 to 25, shopping list 12 to 23, a week 15 to 32, highest seen 66, none refused. The app's own pages need the login and were not measured, they use the same calculations
 - [x] The 10 ms limit of the free plan does not stop the database object: a throwaway test app calculated about 600 ms there 71 times on Dec 23 and was never refused, while the front worker was cut off. Our front worker needs 0 to 1 ms. Keep requests short anyway
-- [ ] Get every request under 10 ms, before stage 6. Cloudflare's pages contradict each other (30 s for the database object, but "Workers limits also apply", which is 10 ms on the free plan). An explanation Marco found on Dec 23 reads it as 10 ms, so that is what we plan with, although nothing was ever refused. On the live app: stock 7 to 25 ms, shopping list 12 to 23, a week 15 to 32, highest 66. Best together with the review of the pantry calculation, which costs the most. The daily limits are far away: a request reads at most about 1,000 rows of 5 million a day
+- [ ] Get every request under 10 ms, before stage 6. Cloudflare's pages contradict each other (30 s for the database object, but "Workers limits also apply", which is 10 ms on the free plan). An explanation Marco found on Dec 23 reads it as 10 ms, so that is what we plan with, although nothing was ever refused. On the live app: stock 7 to 25 ms, shopping list 12 to 23, a week 15 to 32, highest 66. Measured from a cold start: the pantry calculation is about a third of a pantry page, the list of Claude's changes another third. The daily limits are far away: a request reads at most about 1,000 rows of 5 million a day
 - [x] One-line header: bowl, title and arrows. Live since Dec 23
 - [x] Menu with icons, the bowl in the middle opens today, "Stock" is now called "Pantry" in the app. Live since Dec 23
 - [x] Opening screen: wordmark with the bowl as the u, "Loading…" after two seconds, "Try again" if the app does not arrive. The app opens on today, and the bowl has two leaves everywhere
@@ -164,11 +164,12 @@ Part B, live since Dec 23:
 
 ## Review: how the pantry is calculated
 Marco asked for this on Dec 23: it may be too complex and fragile. Go through it together before stage 6, and simplify where possible.
-- [ ] Write down in plain words which rules exist, with one example each: which box a meal uses, what happens when it falls short, a count on the same day as a meal, open meals, cooked and dry weight
+- [x] The rules in plain words with examples: `docs/pantry.md`
 - [ ] A box that falls short: today up to 10% missing is ignored, and above that the rest is taken from the dry or raw food, as if it were cooked fresh. Is that ever what Marco does, or should the app just say "not enough"?
 - [x] The macros counted the planned amount, also when the box held up to 10% less. Since part B of stage 5 they count what was there
-- [ ] Replay the real history from a backup and compare it with what Marco counted
-- [ ] Decide which rules can go
+- [x] Compared the calculation with eight real counts: no rule was wrong, but two days are too few
+- [ ] Compare again in January
+- [ ] Marco decides on the four proposals at the end of `docs/pantry.md`
 
 ## 6. Full food log and summaries, then offline use
 - [ ] Log anything else that was eaten, with grams

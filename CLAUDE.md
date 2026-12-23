@@ -20,6 +20,7 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What
 - `shared/plan.ts`: turns a planned meal into what is eaten, adds up days, compares with targets. A meal stores only what differs from its recipe.
 - Every plan change goes through `Plan.change` (Marco) or `Plan.propose` (Claude, kept with the state before, so it can be undone).
 - What the code calls stock is "Pantry" on the screen.
+- `docs/pantry.md`: the pantry rules in plain words. Keep it in step with `shared/stock.ts`.
 - `shared/stock.ts`: what is left, needed and to buy. Only counts and purchases are stored. A meal comes off the stock only when Marco confirms it as eaten, never by itself. A new count replaces the calculated amount.
 - Cooked food: a `batch` holds what went in and what came out, a box is a stock entry with a `batch_id`. Boxes are stored in dry or raw weight, cooked grams are calculated from their batch. Weighing goes through `Plan.weighed`.
 - Prep: `shared/prep.ts` suggests what to cook (`to_cook`: what `take` in `shared/stock.ts` found no box for), adds up ingredients and orders the steps. The session itself is kept on the phone only (`web/src/prep.tsx`), the stock changes only by weighing.
