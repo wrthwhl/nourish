@@ -31,7 +31,7 @@ export function ShoppingPage() {
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {message && <p class="bad" role="alert">{message}</p>}
       <ConfirmCard meals={data.open} reload={[path]} folded />
-      <Suggestions changes={data.changes.filter((c) => c.status === 'open')} reload={path} />
+      <Suggestions changes={data.changes} reload={path} />
       <label class="field">For meals until<input type="date" min={data.today} value={data.until} onChange={(e) => { forget('kitchen?'); setUntil(e.currentTarget.value); }} /></label>
       {lines.length > 0 ? (
         <ul class="rows" style={{ marginTop: '8px' }}>
@@ -44,8 +44,8 @@ export function ShoppingPage() {
                 {data.foods.some((f) => f.key === l.key && f.lots.some((x) => x.reserve)) && <small>You have an emergency pack</small>}
                 {l.if_eaten && <small class="bad">{l.buy ? `${amount(l.if_eaten)} if you ate the open meals` : 'Only if you ate the open meals'}</small>}
               </span>
-              <span class="end"><b>{l.packs ? `${l.packs} ${l.packs === 1 ? 'pack' : 'packs'}` : l.buy ? amount(l.buy) : l.if_eaten ? amount(l.if_eaten) : ''}</b>
-                {l.packs && l.buy && <small class="quiet">need {amount(l.buy)}</small>}
+              <span class="end"><b>{l.packs ? `${l.packs} ${l.packs === 1 ? 'pack' : 'packs'}` : l.buy ? `${l.about ? '~' : ''}${amount(l.buy)}` : l.if_eaten ? amount(l.if_eaten) : ''}</b>
+                {l.packs && l.buy && <small class="quiet">need {l.about && '~'}{amount(l.buy)}</small>}
                 {l.shopping_id && data.items.find((i) => i.id === l.shopping_id)?.wanted && <button class="link" disabled={busy} aria-label={`Take ${l.name} off the list`} onClick={() => remove(l)}>{l.ingredient_id ? 'Remove extra' : 'Remove'}</button>}
               </span>
             </li>

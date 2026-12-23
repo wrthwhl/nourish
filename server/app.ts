@@ -3,7 +3,7 @@ import { Hono, type Context } from 'hono';
 import { StoreError, type Store } from './db.ts';
 import { mcpHandler } from './mcp.ts';
 import { boughtSchema } from '../shared/schema.ts';
-import type { Plan } from './plan.ts';
+import type { Page, Plan } from './plan.ts';
 import type { Reminders } from './reminders.ts';
 import { parse } from './tables.ts';
 
@@ -54,7 +54,11 @@ export function createApp({ store, plan, reminders }: { store: Store; plan: Plan
   app.get('/api/planning', (c) => c.json(plan.planning()));
   app.get('/api/kitchen', (c) => c.json(plan.kitchen(c.req.query('until'))));
   app.get('/api/prep', (c) => c.json(plan.prep()));
-  app.get('/api/left/:ids', (c) => c.json(plan.leftNow(c.req.param('ids').split(','))));
+  app.get('/api/left/:ids', (c) => {
+    const ids = c.req.param('ids').split(',');
+    return c.json({ left: plan.leftNow(ids), less: plan.lessInBox(ids) });
+  });
+  app.get('/api/changes/:page{plan|targets|pantry|supplements}/:date?', (c) => c.json(plan.done(c.req.param('page') as Page, c.req.param('date'))));
   app.post('/api/weighed', async (c) => c.json({ id: plan.weighed(await body(c)) }));
   app.post('/api/bought', async (c) => {
     plan.bought(parse(boughtSchema.array().min(1), (await body(c)).items));

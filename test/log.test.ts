@@ -88,6 +88,20 @@ test('a box that holds a little less than planned: only what was there was eaten
   assert.deepEqual(foods('second'), [['e', 2], ['l', 60]]);
 });
 
+test('a box with much less than planned: the meal took what was there, never dry food on top', () => {
+  plan.change([{ kind: 'stock', id: 'dry', data: { ingredient_id: 'lentils', amount: 1000, place: 'cupboard', counted_at: at(-2) } }, meal('lunch', { role: 'Lunch' }), meal('m')]);
+  box(80);
+  // Dinner is ticked first. Lunch is still open and must not take anything away from it.
+  plan.change([eaten('m')]);
+  assert.deepEqual([foods(), left('cooked-lentils'), left('lentils'), plan.lessInBox(['m'])], [[['e', 2], ['l', 60]], 20, 920, []]);
+  plan.change([eaten('lunch', { status: 'eaten', at: `${D}T20:00:00.000Z` })]);
+  assert.deepEqual([foods('lunch'), left('cooked-lentils'), left('lentils')], [[['e', 2], ['l', 20]], 0, 920]);
+  assert.deepEqual(plan.lessInBox(['lunch', 'm']), [{ meal_id: 'lunch', key: 'l', name: 'Cooked lentils', cooked: true, had: 40, planned: 120 }]);
+  // Corrected upwards: the macros follow, the dry lentils only change when a batch is weighed.
+  plan.change([eaten('lunch', { amounts: [{ key: 'l', cooked_g: 100 }] }, 1)]);
+  assert.deepEqual([foods('lunch'), left('cooked-lentils'), left('lentils')], [[['e', 2], ['l', 50]], 0, 920]);
+});
+
 test('meals eaten before the log are calculated from the plan, until an amount is corrected', () => {
   plan.change([meal('m', { items: [{ key: 'p', ingredient_id: 'pepper', amount: 1, unit: 'tsp' }] })]);
   plan.change([eaten('m', { status: 'eaten', foods: null })]);

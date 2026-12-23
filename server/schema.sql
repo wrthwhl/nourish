@@ -200,7 +200,7 @@ CREATE TABLE IF NOT EXISTS meals_eaten (
   id TEXT PRIMARY KEY REFERENCES meals(id),
   status TEXT NOT NULL CHECK (status IN ('eaten', 'skipped')),
   at TEXT NOT NULL,
-  counted INTEGER NOT NULL, -- eaten before the food was counted that day
+  counted INTEGER NOT NULL DEFAULT 0, -- no longer used, always 0
   version INTEGER NOT NULL,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;

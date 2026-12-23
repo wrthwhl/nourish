@@ -58,9 +58,9 @@ test('a meal only comes off the stock when it is confirmed', () => {
 });
 
 test('a count wins: earlier days and meals confirmed before it are already in it', () => {
-  plan.change([eggs('a', 5, ago(1)), meal('before', ago(2), 2), meal('same', ago(1), 1), meal('late', ago(1), 1), meal('in', ago(1), 1)]);
-  plan.change([eaten('before'), eaten('same', { at: `${ago(1)}T08:00:00.000Z` }), eaten('late'), eaten('in', { counted: true })]);
-  assert.equal(left(), 4); // only "late" was confirmed after the count, and not in it
+  plan.change([eggs('a', 5, ago(1)), meal('before', ago(2), 2), meal('same', ago(1), 1), meal('late', ago(1), 1)]);
+  plan.change([eaten('before'), eaten('same', { at: `${ago(1)}T08:00:00.000Z` }), eaten('late')]);
+  assert.equal(left(), 4); // only "late" was confirmed after the count
   plan.change([lot('a', { ingredient_id: 'egg', amount: 3, unit: 'pc' }, 1)]);
   assert.equal(left(), 3);
   assert.equal(food().lots[0]!.counted, true);
@@ -170,9 +170,9 @@ test('food planned in cooked weight counts once its batch is weighed', () => {
   assert.deepEqual(day().gaps, []);
   assert.deepEqual(portion('m'), [50, 130]);
   assert.deepEqual(plan.kitchen().shopping.unsure, []);
-  // More than the box holds: the rest is named.
+  // More than the box holds: the rest is estimated from the last batch.
   plan.change([lentils('n', addDays(T, 1), 200, 'cooked')]);
-  assert.deepEqual(plan.kitchen().shopping.unsure.map((u) => `${u.need}, ${u.reason}`), ['70 g, dry weight unknown']);
+  assert.deepEqual(plan.kitchen().shopping.unsure.map((u) => `${u.need}, ${u.reason}`), ['~30 g, not in your pantry']);
 });
 
 test('counting one pack settles the others, and undo brings everything back', () => {
@@ -182,8 +182,7 @@ test('counting one pack settles the others, and undo brings everything back', ()
   const c = plan.propose([{ kind: 'stock', id: 'a', base_version: 1, data: { amount: 2 } }], 'Counted', true);
   assert.deepEqual(amounts(), { a: 2, b: 6 }); // the 3 eaten eggs do not move over to b
   assert.deepEqual(c.other, ['Egg: 4 pc → 2 pc']);
-  assert.equal(plan.kitchen().changes.length, 1);
-  assert.equal(plan.planning().changes.length, 0);
+  assert.deepEqual([plan.kitchen().changes.length, plan.done('pantry').length, plan.done('targets').length], [0, 1, 0]);
   plan.resolve(c.id, 'undo');
   assert.deepEqual(amounts(), { a: 1, b: 6 });
   plan.change([{ kind: 'stock', id: 'a', base_version: 3, data: null }]);
@@ -221,13 +220,15 @@ test('what cannot be counted is named, never assumed', () => {
   assert.deepEqual(shopping.lines.map((l) => [l.name, l.buy, l.why]), [['Olive oil', null, ['running low']]]);
 });
 
-test('cooked food is used first, the rest is cooked from its ingredients', () => {
+test('planning cooks what no box has, but a meal that was eaten took only what was in the box', () => {
   plan.change([
     lot('box', { component_id: 'cooked-lentils', amount: 40, counted_at: noon(ago(1)) }), lot('dry', { ingredient_id: 'lentils', amount: 500, place: 'cupboard', counted_at: noon(ago(1)) }),
-    { kind: 'meal', id: 'm', data: { date: T, role: 'Dinner', recipe_id: 'egg-lentils' } }, eaten('m'),
+    { kind: 'meal', id: 'm', data: { date: T, role: 'Dinner', recipe_id: 'egg-lentils' } },
   ]);
-  assert.equal(left('cooked-lentils'), 0);
-  assert.equal(left('lentils'), 480);
+  assert.deepEqual([plan.kitchen().to_cook[0]!.g, Math.round(food('lentils').needed[0]!.amount)], [20, 20]);
+  plan.change([eaten('m')]);
+  assert.deepEqual([left('cooked-lentils'), left('lentils')], [0, 500]);
+  assert.deepEqual(plan.lessInBox(['m']).map((l) => [l.name, l.cooked, l.had, l.planned]), [['Cooked lentils', false, 40, 60]]);
   assert.throws(() => plan.change([lot('x', { component_id: 'egg-lentils', amount: 5 })]), /not a component/);
   assert.throws(() => plan.change([lot('x', { ingredient_id: 'egg' })]), /amount or a level/);
   assert.throws(() => store.deleteIngredient('oil', 1) as never ?? plan.change([lot('x', { ingredient_id: 'oil', level: 'have' })]), /No ingredient/);

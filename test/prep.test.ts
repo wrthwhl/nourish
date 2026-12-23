@@ -55,7 +55,14 @@ test('a cooked weight is only converted with a batch that was weighed', () => {
   const box = plan.kitchen().foods.find((f) => f.component_id === 'roast')!.lots[0]!;
   plan.change([{ kind: 'stock', id: box.id, base_version: box.version, data: { amount: 0 } }]);
   assert.equal(need('roast')!.g, 240);
-  assert.equal(need('roast')!.about!.id, id);
+  assert.deepEqual([need('roast')!.about!.id, need('roast')!.cooked_g], [id, 150]);
+  // The shopping list uses the same estimate and says so, and counts what is there raw.
+  const list = () => { const { lines, unsure } = plan.kitchen().shopping; return [lines.map((l) => [l.name, Math.round(l.buy!.amount), l.about]), unsure.filter((u) => u.name.includes('quash')).map((u) => `${u.need}, ${u.reason}`)]; };
+  assert.deepEqual(list(), [[], ['~240 g, not in your pantry']]);
+  plan.change([{ kind: 'stock', id: 'raw', data: { ingredient_id: 'squash', amount: 100, place: 'cupboard' } }]);
+  assert.deepEqual(list(), [[['Squash', 140, true]], []]);
+  plan.change([{ kind: 'stock', id: 'raw', base_version: 1, data: { amount: 900 } }]);
+  assert.deepEqual(list(), [[], []]);
 });
 
 test('a box that expires before the meal does not count', () => {
@@ -94,16 +101,24 @@ test('many changes by Claude do not mean many database queries', () => {
   let queries = 0;
   const count = new Watched({ all: (q, ...a) => (queries++, sql.all(q, ...a)), tx: (fn) => sql.tx(fn) });
   const counted = new Plan(count, new Store(count));
-  assert.ok(counted.week(T).changes.length > 0);
-  assert.ok(queries < 60, `week: ${queries}`);
+  assert.ok(counted.week(T).by_claude.length > 0);
+  assert.ok(queries < 30, `week: ${queries}`);
   queries = 0;
-  assert.equal(counted.kitchen().changes.length, 1);
+  assert.equal(counted.kitchen().changes.length, 0);
   assert.ok(queries < 20, `kitchen: ${queries}`);
+  queries = 0;
+  assert.ok(counted.done('plan', T).length > 0);
+  assert.equal(counted.done('pantry').length, 1);
+  assert.ok(queries < 30, `changes: ${queries}`);
 });
 
 test('what is kept between requests is never out of date', () => {
   plan.propose([meal('a', 1, 'cooked-lentils', 60, 'dry')], 'Test', true);
-  const change = () => plan.week(T).changes.concat(plan.week(addDays(T, 1)).changes).find((c) => c.reason === 'Test');
+  const change = () => {
+    const found = plan.done('plan', addDays(T, 1)).find((c) => c.reason === 'Test');
+    assert.deepEqual(plan.week(addDays(T, 1)).by_claude, found ? ['a'] : []);
+    return found;
+  };
   assert.ok(change());
   // A refused save leaves nothing behind.
   assert.throws(() => plan.change([{ kind: 'meal', id: 'a', base_version: 1, data: { note: 'x' } }, { kind: 'meal', id: 'none', base_version: 4, data: { note: 'x' } }]), StoreError);

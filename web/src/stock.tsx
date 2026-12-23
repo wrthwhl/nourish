@@ -10,7 +10,7 @@ import { ConfirmCard } from './confirm.tsx';
 import { parseNumber, useData, useDraft } from './data.ts';
 import { Link, goUp, swap } from './nav.tsx';
 import { PrepLink } from './prep.tsx';
-import { Back, Suggestions, newId, shortDate, useChange } from './plan.tsx';
+import { Back, ByClaude, newId, shortDate, useChange } from './plan.tsx';
 
 export const amount = (a: Amount) => formatAmount(a.amount, a.unit);
 export const PLACE: Record<Place, string> = { fridge: 'Fridge', freezer: 'Freezer', cupboard: 'Cupboard' };
@@ -67,7 +67,7 @@ export function StockPage() {
         </section>
       ))}
       <p class="add-row"><Link to="/stock/new">+ Food</Link> <Link to="/stock/cooked">+ Cooked food</Link></p>
-      <Suggestions changes={data.changes.filter((c) => c.status === 'accepted')} reload="kitchen" />
+      <ByClaude page="pantry" reload="kitchen" />
     </>
   );
 }

@@ -294,7 +294,6 @@ const eatenFields = z.object({
   id: z.string().describe('id of the meal'),
   status: z.enum(['eaten', 'skipped']),
   at: moment.describe('set by the app: about when it was eaten'),
-  counted: z.boolean().describe('no longer used: leave out'),
   foods: z.array(foodSchema).nullable().describe('everything that was eaten; replaces the whole list. Leave out: the app keeps what was planned. For other amounts use "amounts"'),
 });
 export const eatenSchema = eatenFields.superRefine(({ foods }, ctx) => {

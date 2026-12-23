@@ -76,6 +76,8 @@ test('Claude suggests, changes and undoes, and the app accepts', async () => {
   assert.equal((await post(`/api/plan-changes/${s.data.id}/accept`)).status, 409);
   const p = await read();
   assert.equal(p.rules.text, 'low GI');
+  const done = async (path: string) => (await (await app.request(`/api/changes/${path}`, { headers: { host: 'localhost:3040' } })).json() as unknown[]).length;
+  assert.deepEqual([p.changes.length, await done('plan/2030-01-04'), await done('plan/2030-01-14'), await done('pantry')], [1, 1, 0, 0]);
   assert.deepEqual(p.days[2].meals[0].amounts, ['2 pc Egg', '60 g Cooked lentils (dry)']);
   assert.equal(p.days[2].type, 'gym');
 

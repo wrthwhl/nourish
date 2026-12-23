@@ -31,7 +31,7 @@ test('a backup restores everything into an empty app and never overwrites', asyn
     { kind: 'day', id: '2030-01-02', data: { type: 'gym', note: 'prep' } },
     { kind: 'target', id: 'gym/2030-01-01', data: { kcal_max: 2000 } },
     { kind: 'rules', data: { text: 'low GI' } },
-    { kind: 'eaten', id: 'past', data: { status: 'eaten', at: '2020-01-01T12:00:00.000Z', counted: true } },
+    { kind: 'eaten', id: 'past', data: { status: 'eaten', at: '2020-01-01T12:00:00.000Z' } },
     { kind: 'meal', id: 'older', data: { date: '2020-01-01', role: 'Dinner', recipe_id: 'egg-lentils' } },
     { kind: 'eaten', id: 'older', data: { status: 'eaten', at: '2020-01-01T19:00:00.000Z' } },
     { kind: 'meal_time', id: 'out', data: { time: '12:00', exact: true } },
@@ -55,6 +55,8 @@ test('a backup restores everything into an empty app and never overwrites', asyn
   assert.equal(backup.plan.eaten.find((e: { id: string }) => e.id === 'past').foods[0].amount, 100);
   // Backups from before the food log do not have it: such a meal keeps being calculated from the plan.
   delete backup.plan.eaten.find((e: { id: string }) => e.id === 'older').foods;
+  // They also have a mark that is gone.
+  for (const e of backup.plan.eaten) e.counted = false;
   assert.equal((await addMissing(to, backup)).added.length, 22);
   assert.deepEqual(differences(backup, await readAll(to)), []);
   assert.deepEqual(empty.viewRecipe('egg-lentils').macros_per_serving, full.viewRecipe('egg-lentils').macros_per_serving);

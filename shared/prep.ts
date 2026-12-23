@@ -9,8 +9,8 @@ export type PrepRecipe = Recipe & { names: Record<string, string> };
 /** How much to cook, in dry or raw grams of the main ingredient. */
 export type Pick = { id: string; g: number };
 
-/** What a planned meal needs and no box covers. */
-export type Lacking = { component_id: string; g: number; of: number; cooked: boolean; meal: { id: string; title: string; date: string } };
+/** What a planned meal needs and no box covers. Fields as in `ToCook`. */
+export type Lacking = Omit<ToCook, 'title' | 'basis' | 'meals'> & { meal: { id: string; title: string; date: string } };
 export type ToCook = {
   component_id: string; title: string; basis: 'dry' | 'raw';
   /** Dry or raw grams. null when only the cooked weight is known and it was never weighed before. */
@@ -25,20 +25,17 @@ export type ToCook = {
 /** A meal that gets nearly all of its share from a box is no reason to cook: nobody cooks 5 g of lentils. */
 const ENOUGH = 0.1;
 export const isEnough = (missing: number, of: number) => missing <= of * ENOUGH;
-/** Cooked today, it keeps for its fridge days. Meals after that need a later batch. `batches`: newest first. */
-export function toCook(lacking: Lacking[], look: Lookup, batches: Batch[], now: string): ToCook[] {
-  return [...Map.groupBy(lacking.filter((l) => !isEnough(l.g, l.of)), (l) => l.component_id)].flatMap(([component_id, all]): ToCook[] => {
+/** Cooked today, it keeps for its fridge days. Meals after that need a later batch. */
+export function toCook(lacking: Lacking[], look: Lookup, now: string): ToCook[] {
+  return [...Map.groupBy(lacking, (l) => l.component_id)].flatMap(([component_id, all]): ToCook[] => {
     const recipe = look.recipe(component_id);
     const c = recipe?.component;
     if (!c) return [];
     const uses = c.fridge_days === null ? all : all.filter((l) => l.meal.date <= addDays(now, c.fridge_days!));
     if (!uses.length) return [];
-    const sum = (cooked: boolean) => uses.reduce((n, l) => n + (l.cooked === cooked ? l.g : 0), 0);
-    const [plain, cooked_g] = [sum(false), sum(true)];
-    const last = cooked_g ? batches.find((b) => b.component_id === component_id) ?? null : null;
-    const g = !cooked_g ? Math.round(plain) : last ? Math.ceil((plain + (cooked_g * last.basis_g) / last.cooked_g) / 5) * 5 : null;
+    const g = uses.some((l) => l.g === null) ? null : Math.round(uses.reduce((n, l) => n + l.g!, 0));
     const meals = [...new Map(uses.map((l) => [l.meal.id, l.meal])).values()];
-    return [{ component_id, title: recipe.title, basis: c.basis, g, about: last, cooked_g, meals }];
+    return [{ component_id, title: recipe.title, basis: c.basis, g, about: uses.find((l) => l.about)?.about ?? null, cooked_g: uses.reduce((n, l) => n + l.cooked_g, 0), meals }];
   }).sort((a, b) => a.meals[0]!.date.localeCompare(b.meals[0]!.date) || a.title.localeCompare(b.title));
 }
 

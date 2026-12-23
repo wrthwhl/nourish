@@ -116,8 +116,8 @@ async function addPlan(to: Connection, plan: PlanRecords, added: string[], skipp
   added.push(...[...meals, ...changes].map((c) => `${c.kind} ${c.id}`));
 }
 
-/** Older backups do not know what was eaten. Say so, or the app would keep what is planned now. */
-const noFoods = (eaten: Rec[] = []) => eaten.map((e): Rec => ({ foods: null, ...e }));
+/** Older backups do not know what was eaten. Say so, or the app would keep what is planned now. Their mark "counted" is gone. */
+const noFoods = (eaten: Rec[] = []) => eaten.map(({ counted, ...e }): Rec => ({ foods: null, ...e }) as unknown as Rec);
 
 /** Compares content, not versions and dates. Names every record that is missing or different. */
 export function differences(a: Records, b: Records): string[] {

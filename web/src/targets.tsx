@@ -5,7 +5,7 @@ import { TARGETS, targetFor, today } from '../../shared/plan.ts';
 import { DAY_TYPES, RULES_ID, type DayType, type Target } from '../../shared/schema.ts';
 import { parseNumber, useData, useDraft } from './data.ts';
 import { NUTRIENT } from './macros.tsx';
-import { Back, NoteCard, Suggestions, shortDate, useChange } from './plan.tsx';
+import { Back, ByClaude, NoteCard, Suggestions, shortDate, useChange } from './plan.tsx';
 
 const NAME: Record<DayType, string> = { gym: 'Gym day', rest: 'Rest day' };
 
@@ -21,6 +21,7 @@ export function TargetsPage() {
       {!data ? !error && <p class="message">Loading…</p> : (
         <>
           <Suggestions changes={data.changes} reload="planning" />
+          <ByClaude page="targets" reload="planning" />
           {DAY_TYPES.map((t) => <TargetCard key={t} type={t} all={data.targets} change={change} />)}
           <NoteCard field="rules" title="Planning rules" value={data.rules?.text ?? ''} save={(text) => change({ kind: 'rules', base_version: data.rules?.version ?? null, data: { text } })} />
           <p class="quiet">Claude reads these before planning.</p>

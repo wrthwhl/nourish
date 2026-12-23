@@ -7,7 +7,7 @@ import { doseText, lowText, type Due } from '../../shared/supplements.ts';
 import { parseNumber, useData, useDraft } from './data.ts';
 import { clearNotifications } from './meals.tsx';
 import { Link, goUp } from './nav.tsx';
-import { Back, Suggestions, newId, shortDate, useChange } from './plan.tsx';
+import { Back, ByClaude, newId, shortDate, useChange } from './plan.tsx';
 
 const clockText = (time: string) => time.replace(/^0/, '');
 const whenText = (d: Due) => [
@@ -91,7 +91,7 @@ export function SupplementsPage() {
       ))}
       <p class="add-row"><Link to="/supplement/new">+ Supplement or medicine</Link></p>
       <p class="quiet">Nourish does not check doses or whether things go together. Ask your doctor or pharmacist.</p>
-      <Suggestions changes={data.changes.filter((c) => c.status === 'accepted')} reload="supplements" />
+      <ByClaude page="supplements" reload="supplements" />
     </>
   );
 }

@@ -4,7 +4,7 @@ import type { MealView } from '../../server/plan.ts';
 import { formatAmount } from '../../shared/amounts.ts';
 import { today } from '../../shared/plan.ts';
 import type { PlanChangeInput } from '../../shared/schema.ts';
-import type { LeftNow, OpenMeal } from '../../shared/stock.ts';
+import type { LeftNow, LessInBox, OpenMeal } from '../../shared/stock.ts';
 import { load } from './data.ts';
 import { Link } from './nav.tsx';
 import { shortDate, useChange } from './plan.tsx';
@@ -28,18 +28,23 @@ export function useConfirm(reload: string[], title: (id: string) => string, link
   return { eat, skip: (id: string) => then({ kind: 'eaten', id, data: { status: 'skipped' } }), change: then, busy, message, result };
 }
 
-/** Food counted the same day: what should be left, so Marco can compare it with what is there. */
+/** Boxes that had less than planned, and food counted the same day: what should be left, so Marco can compare it with what is there. */
 export function Left({ ids, title, link = false, reload, close }: { ids: string[]; title: string; link?: boolean; reload: string[]; close: () => void }) {
   const path = `left/${ids.map(encodeURIComponent).join(',')}`;
-  const [foods, setFoods] = useState<LeftNow[]>();
+  const [data, setData] = useState<{ left: LeftNow[]; less: LessInBox[] }>();
   const [picked, setPicked] = useState<string[]>([]);
   const { message, busy, change } = useChange('kitchen', ...reload);
   useEffect(() => {
     let live = true;
-    load<LeftNow[]>(path).then((f) => live && setFoods(f), () => {});
+    load<{ left: LeftNow[]; less: LessInBox[] }>(path).then((d) => live && setData(d), () => {});
     return () => { live = false; };
   }, [path]);
   const correct = link && ids.length === 1 && <Link to={`/meal/${ids[0]}`}>Change amounts</Link>;
+  const less = data?.less.map((l) => (
+    <p key={`${l.meal_id}/${l.key}`}>{l.name}: the box had <b>{formatAmount(l.had, 'g')}</b>, {formatAmount(l.planned, 'g')} planned. {correct ? 'Ate more? Change the amount.' : <>Ate more? <Link to={`/meal/${l.meal_id}`}>Change the amount</Link></>}</p>
+  ));
+  const foods = data?.left;
+  if (!foods?.length && less?.length) return <div class="ask" role="status"><p><b>{title}.</b></p>{less}<div class="row"><button class="link" onClick={close}>OK</button>{correct}</div></div>;
   if (!foods?.length) return correct ? <div class="confirm" role="status"><span class="name"><b>{title}</b></span>{correct}</div> : null;
   const pick = async (f: LeftNow) => {
     if (await change(...f.fix.map(({ id, base_version, amount }): PlanChangeInput => ({ kind: 'stock', id, base_version, data: { amount } })))) setPicked([...picked, f.key]);
@@ -47,7 +52,7 @@ export function Left({ ids, title, link = false, reload, close }: { ids: string[
   const text = (a: LeftNow['left']) => formatAmount(a.amount, a.unit);
   return (
     <div class="ask" role="status">
-      <p><b>{title}.</b> Is this what is left now?</p>
+      {less?.length ? <><p><b>{title}.</b></p>{less}<p>Is this what is left now?</p></> : <p><b>{title}.</b> Is this what is left now?</p>}
       {message && <p class="bad" role="alert">{message}</p>}
       {foods.map((f) => {
         const other = picked.includes(f.key);

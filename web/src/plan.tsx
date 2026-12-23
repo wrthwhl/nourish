@@ -64,7 +64,7 @@ export function PlanPage({ date }: { date?: string }) {
   if (!week) return <><Title>Plan</Title><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const dates = `${dayMonth(week.from)} – ${dayMonth(addDays(week.from, 6))}`;
   const thisWeek = week.days.some((d) => d.date === now);
-  const waiting = planning?.changes.filter((c) => c.status === 'open').length ?? 0;
+  const waiting = planning?.changes.length ?? 0;
   return (
     <>
       <Turn what="Week" before={`/plan/${addDays(week.from, -7)}`} after={`/plan/${addDays(week.from, 7)}`} title={thisWeek ? 'This week' : dates} small={thisWeek ? dates : undefined} />
@@ -89,6 +89,7 @@ export function PlanPage({ date }: { date?: string }) {
         <Link to="/targets" class="link">Targets and rules{waiting > 0 && ` (${waiting} suggested)`}</Link>
         {!thisWeek && <button class="link" onClick={() => swap('/plan')}>This week</button>}
       </div>
+      <ByClaude key={week.from} page={`plan/${week.from}`} reload={weekPath(week.from)} />
     </>
   );
 }
@@ -119,7 +120,7 @@ export function DayPage({ date }: { date: string }) {
   const day = week?.days.find((d) => d.date === date);
   if (!week || !day) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const changes = week.changes.filter((c) => c.dates.includes(date));
-  const byClaude = new Set(changes.filter((c) => c.status === 'accepted').flatMap((c) => c.meals.map((m) => m.id)));
+  const byClaude = new Set(week.by_claude);
   const entries = entriesOf(day);
   const reorder = (from: number, to: number, time?: string) => {
     const order = entries.toSpliced(from, 1).toSpliced(to, 0, entries[from]!);
@@ -173,6 +174,7 @@ export function DayPage({ date }: { date: string }) {
       {day.meals.length > 0 && <DayTotal day={day} />}
       <NoteCard field={`day/${date}`} title="Note for the day" value={day.note} save={(note) => set({ note })} />
       <div class="row"><Link to="/supplements" class="link">Supplements</Link><Link to="/reminders" class="link">Reminders</Link></div>
+      <ByClaude key={date} page={`plan/${week.from}`} reload={path} date={date} />
     </>
   );
 }
@@ -267,15 +269,14 @@ export function NoteCard({ field, title, value, save }: { field: string; title: 
 
 // ---------- suggestions ----------
 
-/** Open suggestions in full, and what Claude changed, with Undo. */
+/** Open suggestions in full. */
 export function Suggestions({ changes, reload }: { changes: ChangeView[]; reload: string }) {
   const { message, busy, run } = useChange(reload);
   const act = (c: ChangeView, action: string) => run(`plan-changes/${c.id}/${action}`, {});
-  const done = changes.filter((c) => c.status === 'accepted');
   return (
     <>
       {message && <p class="bad" role="alert">{message}</p>}
-      {changes.filter((c) => c.status === 'open').map((c) => (
+      {changes.map((c) => (
         <section class="card suggestion" key={c.id}>
           <h2>Claude suggests</h2>
           <p>{c.reason}</p>
@@ -288,17 +289,34 @@ export function Suggestions({ changes, reload }: { changes: ChangeView[]; reload
           </div>
         </section>
       ))}
-      {done.length > 0 && (
-        <details class="card">
-          <summary>Changed by Claude ({done.length})</summary>
-          {done.map((c) => (
-            <div class="field" key={c.id}>
-              <div>{c.reason} <small class="quiet">{[...c.dates.map(shortDate), ...c.other].join(' · ')}</small></div>
-              <button class="link" disabled={busy} onClick={() => act(c, 'undo')}>Undo</button>
-            </div>
-          ))}
-        </details>
-      )}
+    </>
+  );
+}
+
+/** What Claude changed, with Undo. Only loaded when it is opened. `date`: only what touches that day. */
+export function ByClaude({ page, reload, date }: { page: string; reload: string; date?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details class="card" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Changed by Claude</summary>
+      {open && <Done path={`changes/${page}`} reload={reload} date={date} />}
+    </details>
+  );
+}
+function Done({ path, reload, date }: { path: string; reload: string; date?: string }) {
+  const { data, error } = useData<ChangeView[]>(path);
+  const { message, busy, run } = useChange(reload, path);
+  const list = data?.filter((c) => !date || c.dates.includes(date));
+  return (
+    <>
+      {(message || error) && <p class="bad" role="alert">{message || error}</p>}
+      {!list ? !error && <p class="quiet">Loading…</p> : !list.length && <p class="quiet">Nothing that can still be undone.</p>}
+      {list?.map((c) => (
+        <div class="field" key={c.id}>
+          <div>{c.reason} <small class="quiet">{[...c.dates.map(shortDate), ...c.other].join(' · ')}</small></div>
+          <button class="link" disabled={busy} onClick={() => run(`plan-changes/${c.id}/undo`, {})}>Undo</button>
+        </div>
+      ))}
     </>
   );
 }
