@@ -18,6 +18,34 @@ export interface Sql {
   tx<T>(fn: () => T): T;
 }
 
+/** Notices every write, so what was calculated can be kept until then. */
+export class Watched implements Sql {
+  writes = 0;
+  /** Those that may have changed recipes or ingredients. */
+  recipeWrites = 0;
+  private sql: Sql;
+  constructor(sql: Sql) {
+    this.sql = sql;
+  }
+  all(sql: string, ...args: any[]) {
+    if (!/^\s*SELECT\b/i.test(sql)) {
+      this.writes++;
+      if (/^\s*(INSERT INTO|UPDATE)\s+(recipes|components|recipe_items|steps|step_components|ingredients)\b/i.test(sql) || !/^\s*(INSERT INTO|UPDATE)\b/i.test(sql)) this.recipeWrites++;
+    }
+    return this.sql.all(sql, ...args);
+  }
+  tx<T>(fn: () => T): T {
+    try {
+      return this.sql.tx(fn);
+    } catch (e) {
+      // Undone again: what was read in between is wrong too.
+      this.writes++;
+      this.recipeWrites++;
+      throw e;
+    }
+  }
+}
+
 export class Tables {
   protected sql: Sql;
 
@@ -34,6 +62,20 @@ export class Tables {
 
   protected tx<T>(fn: () => T): T {
     return this.sql.tx(fn);
+  }
+
+  /** Keeps what `make` returns until the next write, or until the key is another one. What it returns must not be changed. */
+  protected kept<T>(kind: 'writes' | 'recipeWrites', make: () => T, key = () => ''): () => T {
+    let at: string | undefined;
+    let value: T;
+    return () => {
+      const now = this.sql instanceof Watched ? `${this.sql[kind]} ${key()}` : undefined;
+      if (now === undefined || now !== at) {
+        value = make();
+        at = now;
+      }
+      return value;
+    };
   }
 
   /** Refuses a save that is based on an outdated version. */
@@ -76,8 +118,8 @@ export class Tables {
 const quote = (c: string) => `"${c}"`;
 
 export function clean<T>(row: Row, ...drop: string[]): T {
-  const out = { ...row };
-  for (const k of drop.length ? [...drop, 'deleted_at'] : ['deleted_at']) delete out[k];
+  const out: Row = {};
+  for (const k in row) if (k !== 'deleted_at' && !drop.includes(k)) out[k] = row[k];
   return out as T;
 }
 

@@ -1,3 +1,4 @@
+import { Title } from './brand.tsx';
 import { useState } from 'preact/hooks';
 import type { IngredientView } from '../../server/db.ts';
 import { NUTRIENTS, type Nutrient } from '../../shared/schema.ts';
@@ -15,7 +16,7 @@ export function IngredientList() {
   const found = data?.filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase()) && (!onlyMissing || missing(i)));
   return (
     <>
-      <h1 class="page">Ingredients</h1>
+      <Title>Ingredients</Title>
       <input class="search" type="search" placeholder="Search ingredients" aria-label="Search ingredients" value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
       {(count > 0 || onlyMissing) && <button class="toggle" role="switch" aria-checked={onlyMissing} onClick={() => setOnlyMissing(!onlyMissing)}>Missing values ({count})</button>}
       {error && <p class="message bad">{error}</p>}

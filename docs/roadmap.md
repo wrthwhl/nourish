@@ -120,7 +120,7 @@ Open
 - [ ] Try the reminders on the phone for a day
 
 ## Design
-- [x] Marco's own icon for the home screen, browser tab and notifications, small logo on the main pages. Artwork in `graphics/`, his originals in `graphics/original/`
+- [x] Marco's own icon for the home screen, browser tab and notifications, the bowl on the main pages. Artwork in `graphics/`, his originals in `graphics/original/`
 - [ ] Reminder page: explain the error when a browser blocks push messages, and do not say "This phone" on a computer
 
 ## 4. Prep, boxes and Fridge screen
@@ -137,7 +137,11 @@ Part B, live since Dec 23:
 - [x] It suggests what planned meals need within the fridge days and no box covers
 - [x] Weighing at the end makes the boxes, and the prep task is done
 - [x] Fewer database queries: a week page needs 44 instead of 341
-- [ ] Computing time: connector calls still took 16 to 46 ms on Cloudflare after that (limit 10 ms, none refused). Find out what takes the time there, and measure the app's own pages
+- [x] Computing time, second step (connector calls still took 7 to 46 ms on Cloudflare after that, limit 10 ms, none refused): recipes and Claude's changes are kept in memory until something is saved, the connector describes its tools once, and only a save works out the next reminder. Not published yet
+- [ ] Measure on Cloudflare after publishing, also the app's own pages. Compare before and after a change with `node test/cloudflare/speed.ts`
+- [x] One-line header: bowl, title and arrows. Not published yet
+- [ ] Wordmark with the bowl as the u on the opening screen (Marco decides)
+- [ ] Values for lime, herbs and spices, and the missing fibre and sodium (Marco sees them first)
 - [ ] One box per ingredient by default, mixed only if quality does not suffer, amounts kept economical
 
 Later: boxes with mixed dishes in portions, such as chili

@@ -1,4 +1,5 @@
 // What is at home: by place, with what expires first on top.
+import { Bowl } from './brand.tsx';
 import { useState } from 'preact/hooks';
 import type { IngredientView } from '../../server/db.ts';
 import type { KitchenView } from '../../server/plan.ts';
@@ -23,10 +24,10 @@ export const mealText = (w: string) => w.replace(/\/(\d{4}-\d\d-\d\d)$/, (_, d) 
 export const swissDay = (at: string) => shortDate(today(new Date(at)));
 
 export const Tabs = ({ shopping }: { shopping: boolean }) => (
-  <div class="two">
+  <div class="top"><Bowl /><div class="two">
     <Link to="/stock" aria-current={shopping ? undefined : 'page'}>At home</Link>
     <Link to="/shopping" aria-current={shopping ? 'page' : undefined}>Shopping list</Link>
-  </div>
+  </div></div>
 );
 
 export function StockPage() {

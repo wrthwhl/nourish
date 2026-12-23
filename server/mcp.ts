@@ -129,113 +129,127 @@ export function mcpHandler(store: Store, plan: Plan) {
     const text = (l: (typeof left)[number], a: 'left' | 'other') => `${size(l[a])}${l.cooked ? ' cooked' : ''}`;
     return { ...change(c), ...(left.length && { left_now: left.map((l) => ({ name: l.name, probably: text(l, 'left'), or: text(l, 'other') })) }) };
   };
+  // Described once. Every request gets a new server, and working all this out again would take too much computing time on Cloudflare.
+  const tools: ((server: McpServer) => void)[] = [];
+  const tool = <S extends z.ZodObject = z.ZodObject>(name: string, about: { description: string; annotations: typeof read; inputSchema?: S }, fn: (input: z.infer<S>) => Promise<ReturnType<typeof run>>) => {
+    if (about.inputSchema) describedOnce(about.inputSchema);
+    tools.push((server) => void server.registerTool(name, about as { inputSchema: z.ZodObject }, fn as (input: object) => ReturnType<typeof fn>));
+  };
+
+  tool('list_recipes', { description: 'List all recipes and components (id and title).', annotations: read }, async () =>
+    run(() => store.listRecipes()));
+
+  tool('get_recipe', {
+    description: 'Read one recipe with amounts, steps, version and calculated macros per serving. gaps names what could not be counted.',
+    inputSchema: z.object({ id: z.string() }), annotations: read,
+  }, async ({ id }) => run(() => store.viewRecipe(id)));
+
+  tool('save_recipe', {
+    description: 'Create or change a recipe. Send only the fields that change; items and steps are replaced as whole lists. Ingredients and components must exist first.',
+    inputSchema: z.object({ base_version: baseVersion, recipe: recipeChange }), annotations: write,
+  }, async ({ base_version, recipe }) => run(() => store.saveRecipe(recipe, base_version)));
+
+  tool('delete_recipe', {
+    description: 'Remove a recipe. Only after Marco said yes. Refused while other recipes use it.',
+    inputSchema: z.object({ id: z.string(), base_version: z.number().int() }), annotations: remove,
+  }, async ({ id, base_version }) => run(() => (store.deleteRecipe(id, base_version), { deleted: id })));
+
+  tool('list_ingredients', {
+    description: 'List ingredients with values per 100 g, source, version and where they are used. Check here before creating one, to avoid duplicates.',
+    inputSchema: z.object({ search: z.string().optional().describe('part of the name') }), annotations: read,
+  }, async ({ search }) => run(() => {
+    const q = search?.toLowerCase();
+    return store.listIngredients().filter((i) => !q || i.name.toLowerCase().includes(q) || i.id.includes(q));
+  }));
+
+  tool('save_ingredient', {
+    description: 'Create or change an ingredient. Send only the fields that change.',
+    inputSchema: z.object({ base_version: baseVersion, ingredient: ingredientChange }), annotations: write,
+  }, async ({ base_version, ingredient }) => run(() => store.saveIngredient(ingredient, base_version)));
+
+  tool('delete_ingredient', {
+    description: 'Remove an ingredient. Only after Marco said yes. Refused while a recipe uses it.',
+    inputSchema: z.object({ id: z.string(), base_version: z.number().int() }), annotations: remove,
+  }, async ({ id, base_version }) => run(() => (store.deleteIngredient(id, base_version), { deleted: id })));
+
+  tool('get_plan', {
+    description: 'Read the week that contains a date: meals with amounts and macros, tasks and times, day totals against the targets, planning rules, open suggestions and your earlier changes. Meals and days carry the version needed for a change.',
+    inputSchema: z.object({ date: z.iso.date().optional().describe('any day of the week; default today') }), annotations: read,
+  }, async ({ date }) => run(() => planForClaude(plan, date ?? today())));
+
+  const changeInput = z.object({
+    reason: z.string().min(1).describe('one short sentence, shown to Marco'),
+    changes: z.array(mealPlanChange).min(1).describe('saved together or not at all'),
+  });
+  tool('suggest_plan_change', {
+    description: 'Suggest changes to meals, their times, tasks, days (gym or rest, note), targets or planning rules (not for confirming meals). Nothing changes until Marco accepts. Returns the effect on the day totals.',
+    inputSchema: changeInput, annotations: write,
+  }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, false))));
+
+  tool('change_plan', {
+    description: 'Change the plan now, or confirm a meal (kind eaten). Only for what Marco asked for directly or agreed to in this chat, otherwise use suggest_plan_change. Marco sees it marked as your change and can undo it.',
+    inputSchema: changeInput, annotations: write,
+  }, async ({ reason, changes }) => run(() => withLeft(plan.propose(changes, reason, true), changes.flatMap((c) => (c.kind === 'eaten' && c.data?.status === 'eaten' ? [c.id] : [])))));
+
+  tool('resolve_plan_change', {
+    description: 'Accept or decline an open suggestion, or undo a change you made. Only after Marco said so.',
+    inputSchema: z.object({ id: z.string(), action: z.enum(['accept', 'decline', 'undo']) }), annotations: write,
+  }, async ({ id, action }) => run(() => change(plan.resolve(id, action))));
+
+  tool('get_stock', {
+    description: 'What Marco has at home: amounts left, use-by dates, what planned meals still need, past meals not confirmed yet, and cooked food that no box covers (to_cook), which he can cook in a prep session in the app. Read this first for any question about food at home.', annotations: read,
+  }, async () => run(() => stockForClaude(plan)));
+
+  tool('get_supplements', {
+    description: 'Supplements and medicines Marco takes: dose, when, what is left, and what he ticked in the last 4 weeks.', annotations: read,
+  }, async () => run(() => supplementsForClaude(plan)));
+
+  tool('change_supplements', {
+    description: 'Add or change a supplement or medicine (kind supplement), or tick what Marco says he took (kind intake). Only what he said or agreed to in this chat. A medicine dose only when his doctor or pharmacist changed it. Marco can undo it.',
+    inputSchema: z.object({ reason: changeInput.shape.reason, changes: z.array(supplementChange).min(1).describe('saved together or not at all') }), annotations: write,
+  }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, true))));
+
+  tool('get_shopping_list', {
+    description: 'What to buy for the planned meals, minus the stock, plus staples running low and extras. "unsure" names food that could not be counted: ask Marco about it.',
+    inputSchema: z.object({ until: z.iso.date().optional().describe('last day to cover; default everything planned') }), annotations: read,
+  }, async ({ until }) => run(() => shoppingForClaude(plan, until)));
+
+  tool('change_stock', {
+    description: 'Save what Marco said about his stock (a count, a new pack, a use-by date, a level) or about the shopping list (an extra he asked for, or packs you put on the Migros list: id = ingredient_id, wanted false, packs). Saving an amount is a new count and replaces the calculated one. If he counted several packs of a food, send all of them together. Marco can undo it.',
+    inputSchema: z.object({ reason: changeInput.shape.reason, changes: z.array(kitchenChange).min(1).describe('saved together or not at all') }), annotations: write,
+  }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, true))));
+
+  tool('record_batch', {
+    description: 'Marco cooked a component (lentils, chicken, roasted squash) and weighed it: dry or raw weight in, cooked weight out. Makes the boxes and takes the ingredients off the stock. The component must exist as a recipe. Marco can undo it.',
+    inputSchema: weighedSchema.omit({ id: true }), annotations: write,
+  }, async (batch) => run(() => {
+    const { change: c, id } = plan.proposeWeighed(batch);
+    return withLeft(c, [id]);
+  }));
+
+  tool('suggest_shopping', {
+    description: 'Your own ideas for extra shopping items, for example a promotion or food for the days after the plan. They are on the list only after Marco accepts. Not for something he asked for: use change_stock.',
+    inputSchema: z.object({ reason: changeInput.shape.reason, changes: z.array(extraChange).min(1) }), annotations: write,
+  }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, false))));
+
+  tool('record_purchase', {
+    description: 'Put what Marco bought into the stock and take it off the shopping list. Only what he says he bought or what is on his receipt. Give the amount in g or pieces, the place for new food, and the use-by date if known.',
+    inputSchema: z.object({ items: z.array(boughtSchema).min(1) }), annotations: write,
+  }, async ({ items }) => run(() => change(plan.proposeBought(items))));
+
+  tool('export_plan', { description: 'For the backup script only: the whole plan and stock as stored. Use get_plan to read it.', annotations: read }, async () =>
+    run(() => plan.export()));
+
   return createMcpHandler(() => {
     const server = new McpServer({ name: 'nourish', version: '0.1.0' }, { instructions: INSTRUCTIONS });
-
-    server.registerTool('list_recipes', { description: 'List all recipes and components (id and title).', annotations: read }, async () =>
-      run(() => store.listRecipes()));
-
-    server.registerTool('get_recipe', {
-      description: 'Read one recipe with amounts, steps, version and calculated macros per serving. gaps names what could not be counted.',
-      inputSchema: z.object({ id: z.string() }), annotations: read,
-    }, async ({ id }) => run(() => store.viewRecipe(id)));
-
-    server.registerTool('save_recipe', {
-      description: 'Create or change a recipe. Send only the fields that change; items and steps are replaced as whole lists. Ingredients and components must exist first.',
-      inputSchema: z.object({ base_version: baseVersion, recipe: recipeChange }), annotations: write,
-    }, async ({ base_version, recipe }) => run(() => store.saveRecipe(recipe, base_version)));
-
-    server.registerTool('delete_recipe', {
-      description: 'Remove a recipe. Only after Marco said yes. Refused while other recipes use it.',
-      inputSchema: z.object({ id: z.string(), base_version: z.number().int() }), annotations: remove,
-    }, async ({ id, base_version }) => run(() => (store.deleteRecipe(id, base_version), { deleted: id })));
-
-    server.registerTool('list_ingredients', {
-      description: 'List ingredients with values per 100 g, source, version and where they are used. Check here before creating one, to avoid duplicates.',
-      inputSchema: z.object({ search: z.string().optional().describe('part of the name') }), annotations: read,
-    }, async ({ search }) => run(() => {
-      const q = search?.toLowerCase();
-      return store.listIngredients().filter((i) => !q || i.name.toLowerCase().includes(q) || i.id.includes(q));
-    }));
-
-    server.registerTool('save_ingredient', {
-      description: 'Create or change an ingredient. Send only the fields that change.',
-      inputSchema: z.object({ base_version: baseVersion, ingredient: ingredientChange }), annotations: write,
-    }, async ({ base_version, ingredient }) => run(() => store.saveIngredient(ingredient, base_version)));
-
-    server.registerTool('delete_ingredient', {
-      description: 'Remove an ingredient. Only after Marco said yes. Refused while a recipe uses it.',
-      inputSchema: z.object({ id: z.string(), base_version: z.number().int() }), annotations: remove,
-    }, async ({ id, base_version }) => run(() => (store.deleteIngredient(id, base_version), { deleted: id })));
-
-    server.registerTool('get_plan', {
-      description: 'Read the week that contains a date: meals with amounts and macros, tasks and times, day totals against the targets, planning rules, open suggestions and your earlier changes. Meals and days carry the version needed for a change.',
-      inputSchema: z.object({ date: z.iso.date().optional().describe('any day of the week; default today') }), annotations: read,
-    }, async ({ date }) => run(() => planForClaude(plan, date ?? today())));
-
-    const changeInput = z.object({
-      reason: z.string().min(1).describe('one short sentence, shown to Marco'),
-      changes: z.array(mealPlanChange).min(1).describe('saved together or not at all'),
-    });
-    server.registerTool('suggest_plan_change', {
-      description: 'Suggest changes to meals, their times, tasks, days (gym or rest, note), targets or planning rules (not for confirming meals). Nothing changes until Marco accepts. Returns the effect on the day totals.',
-      inputSchema: changeInput, annotations: write,
-    }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, false))));
-
-    server.registerTool('change_plan', {
-      description: 'Change the plan now, or confirm a meal (kind eaten). Only for what Marco asked for directly or agreed to in this chat, otherwise use suggest_plan_change. Marco sees it marked as your change and can undo it.',
-      inputSchema: changeInput, annotations: write,
-    }, async ({ reason, changes }) => run(() => withLeft(plan.propose(changes, reason, true), changes.flatMap((c) => (c.kind === 'eaten' && c.data?.status === 'eaten' ? [c.id] : [])))));
-
-    server.registerTool('resolve_plan_change', {
-      description: 'Accept or decline an open suggestion, or undo a change you made. Only after Marco said so.',
-      inputSchema: z.object({ id: z.string(), action: z.enum(['accept', 'decline', 'undo']) }), annotations: write,
-    }, async ({ id, action }) => run(() => change(plan.resolve(id, action))));
-
-    server.registerTool('get_stock', {
-      description: 'What Marco has at home: amounts left, use-by dates, what planned meals still need, past meals not confirmed yet, and cooked food that no box covers (to_cook), which he can cook in a prep session in the app. Read this first for any question about food at home.', annotations: read,
-    }, async () => run(() => stockForClaude(plan)));
-
-    server.registerTool('get_supplements', {
-      description: 'Supplements and medicines Marco takes: dose, when, what is left, and what he ticked in the last 4 weeks.', annotations: read,
-    }, async () => run(() => supplementsForClaude(plan)));
-
-    server.registerTool('change_supplements', {
-      description: 'Add or change a supplement or medicine (kind supplement), or tick what Marco says he took (kind intake). Only what he said or agreed to in this chat. A medicine dose only when his doctor or pharmacist changed it. Marco can undo it.',
-      inputSchema: z.object({ reason: changeInput.shape.reason, changes: z.array(supplementChange).min(1).describe('saved together or not at all') }), annotations: write,
-    }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, true))));
-
-    server.registerTool('get_shopping_list', {
-      description: 'What to buy for the planned meals, minus the stock, plus staples running low and extras. "unsure" names food that could not be counted: ask Marco about it.',
-      inputSchema: z.object({ until: z.iso.date().optional().describe('last day to cover; default everything planned') }), annotations: read,
-    }, async ({ until }) => run(() => shoppingForClaude(plan, until)));
-
-    server.registerTool('change_stock', {
-      description: 'Save what Marco said about his stock (a count, a new pack, a use-by date, a level) or about the shopping list (an extra he asked for, or packs you put on the Migros list: id = ingredient_id, wanted false, packs). Saving an amount is a new count and replaces the calculated one. If he counted several packs of a food, send all of them together. Marco can undo it.',
-      inputSchema: z.object({ reason: changeInput.shape.reason, changes: z.array(kitchenChange).min(1).describe('saved together or not at all') }), annotations: write,
-    }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, true))));
-
-    server.registerTool('record_batch', {
-      description: 'Marco cooked a component (lentils, chicken, roasted squash) and weighed it: dry or raw weight in, cooked weight out. Makes the boxes and takes the ingredients off the stock. The component must exist as a recipe. Marco can undo it.',
-      inputSchema: weighedSchema.omit({ id: true }), annotations: write,
-    }, async (batch) => run(() => {
-      const { change: c, id } = plan.proposeWeighed(batch);
-      return withLeft(c, [id]);
-    }));
-
-    server.registerTool('suggest_shopping', {
-      description: 'Your own ideas for extra shopping items, for example a promotion or food for the days after the plan. They are on the list only after Marco accepts. Not for something he asked for: use change_stock.',
-      inputSchema: z.object({ reason: changeInput.shape.reason, changes: z.array(extraChange).min(1) }), annotations: write,
-    }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, false))));
-
-    server.registerTool('record_purchase', {
-      description: 'Put what Marco bought into the stock and take it off the shopping list. Only what he says he bought or what is on his receipt. Give the amount in g or pieces, the place for new food, and the use-by date if known.',
-      inputSchema: z.object({ items: z.array(boughtSchema).min(1) }), annotations: write,
-    }, async ({ items }) => run(() => change(plan.proposeBought(items))));
-
-    server.registerTool('export_plan', { description: 'For the backup script only: the whole plan and stock as stored. Use get_plan to read it.', annotations: read }, async () =>
-      run(() => plan.export()));
-
+    for (const add of tools) add(server);
     return server;
   });
+}
+
+/** Keeps the description of the input that Claude reads. */
+function describedOnce(schema: z.ZodObject) {
+  const standard = schema['~standard'];
+  let json: Record<string, unknown> | undefined;
+  Object.defineProperty(schema, '~standard', { value: { ...standard, jsonSchema: { ...standard.jsonSchema, input: (o: Parameters<typeof standard.jsonSchema.input>[0]) => (json ??= standard.jsonSchema.input(o)) } } });
 }

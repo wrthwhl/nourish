@@ -1,4 +1,5 @@
 // The week and the day: what is planned, how it adds up, and what Claude suggests.
+import { Title, Turn } from './brand.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeSummary } from '../../server/db.ts';
 import type { ChangeView, DayView, MealView, PlanningView, WeekView } from '../../server/plan.ts';
@@ -59,16 +60,13 @@ export function PlanPage({ date }: { date?: string }) {
   const { data: week, error } = useData<WeekView>(weekPath(date));
   const { data: planning } = useData<PlanningView>('planning');
   const now = today();
-  if (!week) return <><h1 class="page">Plan</h1><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
+  if (!week) return <><Title>Plan</Title><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
+  const dates = `${dayMonth(week.from)} – ${dayMonth(addDays(week.from, 6))}`;
   const thisWeek = week.days.some((d) => d.date === now);
   const waiting = planning?.changes.filter((c) => c.status === 'open').length ?? 0;
   return (
     <>
-      <div class="move">
-        <button aria-label="Week before" onClick={() => swap(`/plan/${addDays(week.from, -7)}`, 'back')}>‹</button>
-        <h1>{thisWeek ? 'This week' : `${dayMonth(week.from)} – ${dayMonth(addDays(week.from, 6))}`}</h1>
-        <button aria-label="Week after" onClick={() => swap(`/plan/${addDays(week.from, 7)}`)}>›</button>
-      </div>
+      <Turn bowl what="Week" before={`/plan/${addDays(week.from, -7)}`} after={`/plan/${addDays(week.from, 7)}`} title={thisWeek ? 'This week' : dates} small={thisWeek ? dates : undefined} />
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       <ConfirmCard meals={week.open} reload={[weekPath(week.from)]} folded />
       <Suggestions changes={week.changes} reload={weekPath(week.from)} />
@@ -150,11 +148,7 @@ export function DayPage({ date }: { date: string }) {
   return (
     <>
       <Back to={`/plan/${week.from}`} />
-      <div class="move">
-        <button aria-label="Day before" onClick={() => swap(`/day/${addDays(date, -1)}`, 'back')}>‹</button>
-        <h1>{longDate(date)}</h1>
-        <button aria-label="Day after" onClick={() => swap(`/day/${addDays(date, 1)}`)}>›</button>
-      </div>
+      <Turn what="Day" before={`/day/${addDays(date, -1)}`} after={`/day/${addDays(date, 1)}`} title={longDate(date)} />
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       <DayType key={date} type={day.type} busy={busy} set={(type) => set({ type })} />
       {message && <p class="bad" role="alert">{message}</p>}

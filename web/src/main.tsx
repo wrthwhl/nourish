@@ -14,7 +14,6 @@ import { TaskForm, TaskPage } from './task.tsx';
 import { TargetsPage } from './targets.tsx';
 import { RecipeList } from './recipes.tsx';
 import { RecipePage } from './recipe.tsx';
-import { Brand } from './brand.tsx';
 import { PrepCook, PrepPage } from './prep.tsx';
 import { WeighPage } from './weigh.tsx';
 import './style.css';
@@ -27,11 +26,9 @@ function App() {
   const inPlan = ['plan', 'day', 'meal', 'task', 'targets', 'reminders', 'supplements', 'supplement'].includes(section!);
   const inStock = ['stock', 'food', 'shopping', 'prep'].includes(section!);
   const inIngredients = section === 'ingredients';
-  const mainPage = ['', 'plan', 'stock', 'shopping'].includes(section!) && !path.endsWith('/new') && !path.startsWith('/stock/') || path === '/ingredients';
   return (
     <>
       <main>
-        {mainPage && <Brand />}
         {section === 'r' && id ? <RecipePage key={id} id={id} cooking={cooking} />
           : inIngredients && id ? <IngredientPage key={id} id={id} />
           : inIngredients ? <IngredientList />

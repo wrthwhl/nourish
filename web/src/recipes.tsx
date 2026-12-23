@@ -1,3 +1,4 @@
+import { Title } from './brand.tsx';
 import { useState } from 'preact/hooks';
 import type { RecipeSummary } from '../../server/db.ts';
 import { useData } from './data.ts';
@@ -11,7 +12,7 @@ export function RecipeList() {
   const components = found?.filter((r) => r.is_component) ?? [];
   return (
     <>
-      <h1 class="page">Recipes</h1>
+      <Title>Recipes</Title>
       <input class="search" type="search" placeholder="Search recipes" aria-label="Search recipes" value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
       {error && <p class="message bad">{error}</p>}
       {data?.length === 0 && <p class="message">No recipes yet. Ask Claude to save one.</p>}

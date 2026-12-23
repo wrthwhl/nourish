@@ -31,9 +31,7 @@ export class Store extends Tables {
   }
 
   /** All at once, for calculating a whole week. */
-  everyIngredient(): Map<string, Ingredient> {
-    return new Map(this.all('SELECT * FROM ingredients').map((r) => [r.id, clean<Ingredient>(r)]));
-  }
+  everyIngredient = this.kept('recipeWrites', () => new Map(this.all('SELECT * FROM ingredients').map((r) => [r.id as string, clean<Ingredient>(r)])));
 
   /** base_version is the version the change is based on, or null for a new ingredient. */
   saveIngredient(change: Change, base_version: number | null): Ingredient {
@@ -83,7 +81,7 @@ export class Store extends Tables {
   }
 
   /** All with five queries, deleted ones too. One by one would take too much computing time on Cloudflare. */
-  everyRecipe(): Map<string, Recipe> {
+  everyRecipe = this.kept('recipeWrites', (): Map<string, Recipe> => {
     const by = (key: string, sql: string) => Map.groupBy(this.all(sql), (r) => r[key] as string);
     const components = new Map(this.all('SELECT * FROM components').map((c) => [c.id as string, c]));
     const items = by('recipe_id', 'SELECT * FROM recipe_items WHERE deleted_at IS NULL ORDER BY position');
@@ -93,7 +91,7 @@ export class Store extends Tables {
       const c = components.get(r.id);
       return [r.id, this.fullRecipe(r, c && (!c.deleted_at || c.deleted_at >= (r.deleted_at ?? '9')) ? c : undefined, items.get(r.id) ?? [], steps.get(r.id) ?? [], links.get(r.id) ?? [])];
     }));
-  }
+  });
 
   private fullRecipe(r: Row, c: Row | undefined, items: Row[], steps: Row[], links: Row[]): Recipe {
     return {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { Store, type Sql } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
+import { StoreError, Watched } from '../server/tables.ts';
 import { addDays, today } from '../shared/plan.ts';
 import { inOrder, together, type PrepRecipe } from '../shared/prep.ts';
 import { seed } from './fixtures.ts';
@@ -91,11 +92,28 @@ test('many changes by Claude do not mean many database queries', () => {
   for (let i = 0; i < 30; i++) plan.propose([meal(`m${i}`, i % 5, 'cooked-lentils', 60, 'dry')], 'Test', true);
   plan.propose([{ kind: 'stock', data: { ingredient_id: 'squash', amount: 300, unit: 'g', place: 'cupboard' } }], 'Test', true);
   let queries = 0;
-  const count: Sql = { all: (q, ...a) => (queries++, sql.all(q, ...a)), tx: (fn) => sql.tx(fn) };
+  const count = new Watched({ all: (q, ...a) => (queries++, sql.all(q, ...a)), tx: (fn) => sql.tx(fn) });
   const counted = new Plan(count, new Store(count));
   assert.ok(counted.week(T).changes.length > 0);
   assert.ok(queries < 60, `week: ${queries}`);
   queries = 0;
   assert.equal(counted.kitchen().changes.length, 1);
-  assert.ok(queries < 40, `kitchen: ${queries}`);
+  assert.ok(queries < 20, `kitchen: ${queries}`);
+});
+
+test('what is kept between requests is never out of date', () => {
+  plan.propose([meal('a', 1, 'cooked-lentils', 60, 'dry')], 'Test', true);
+  const change = () => plan.week(T).changes.concat(plan.week(addDays(T, 1)).changes).find((c) => c.reason === 'Test');
+  assert.ok(change());
+  // A refused save leaves nothing behind.
+  assert.throws(() => plan.change([{ kind: 'meal', id: 'a', base_version: 1, data: { note: 'x' } }, { kind: 'meal', id: 'none', base_version: 4, data: { note: 'x' } }]), StoreError);
+  assert.equal(plan.meal('a').note, '');
+  assert.ok(change());
+  // Changed again by hand: Claude's change can no longer be undone.
+  plan.change([{ kind: 'meal', id: 'a', base_version: 1, data: { note: 'x' } }]);
+  assert.equal(change(), undefined);
+  const { version, title } = store.getRecipe('cooked-lentils')!;
+  store.saveRecipe({ id: 'cooked-lentils', title: 'Lentils' }, version);
+  assert.notEqual(title, 'Lentils');
+  assert.deepEqual(Object.values(plan.meal('a').recipe.names), ['Lentils']);
 });

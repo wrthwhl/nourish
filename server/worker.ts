@@ -5,6 +5,7 @@ import { whoIs, type AuthSettings } from './auth.ts';
 import type { Sql } from './db.ts';
 import { open } from './plan.ts';
 import { Reminders } from './reminders.ts';
+import { Watched } from './tables.ts';
 import schema from './schema.sql';
 
 type Env = AuthSettings & {
@@ -31,16 +32,20 @@ export class CloudSql implements Sql {
 export class Nourish extends DurableObject<Env> {
   private app: ReturnType<typeof createApp>;
   private reminders: Reminders;
+  private sql: Watched;
+  /** The writes there were when the next reminder was last worked out. */
+  private woken = -1;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    const sql = new CloudSql(ctx.storage);
+    const sql = this.sql = new Watched(new CloudSql(ctx.storage));
     const parts = open(sql);
     this.reminders = new Reminders(sql, parts.plan, `https://${env.HOST}`);
     this.app = createApp({ ...parts, reminders: this.reminders }, [env.HOST]);
   }
   async fetch(req: Request) {
     const res = await this.app.fetch(req);
-    if (req.method !== 'GET') await this.wake();
+    // Only a change can move the next reminder. Claude's questions are POST requests too.
+    if (req.method !== 'GET' && this.sql.writes !== this.woken) await this.wake();
     return res;
   }
   /** Cloudflare calls this at the time set in wake. After a failure it tries again every minute, as long as the reminder is still useful. */
@@ -55,12 +60,14 @@ export class Nourish extends DurableObject<Env> {
     await this.wake(earliest);
   }
   private async wake(earliest = 0) {
+    const { writes } = this.sql;
     const next = this.reminders.next();
     const at = next === null ? null : Math.max(next, earliest);
     const set = await this.ctx.storage.getAlarm();
     if (at === null) {
       if (set !== null) await this.ctx.storage.deleteAlarm();
     } else if (at !== set) await this.ctx.storage.setAlarm(at);
+    this.woken = writes;
   }
 }
 

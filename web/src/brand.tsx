@@ -1,7 +1,20 @@
-// The logo at the top of the main pages. Artwork: graphics/.
-export const Brand = () => (
-  <p class="brand" role="img" aria-label="Nourish">
-    <img src="/bowl.svg" alt="" width="33" height="26" />
-    <span aria-hidden="true">Nour<i>ı<svg viewBox="1160 610 400 305"><path d="M1274,814c4.2-12.61,8.12-25.53,13-37.88c2.83-7.17,13.76-26.4,13.88-32.58c.08-4.31-3.58-12.12-5.14-16.34c-15.22-41.18-41.28-67.09-76.74-91.2c-7.13-4.85-18.5-12.82-27-14c-37.39,74.77-37.98,162.39,28,222c11.34,10.25,25.45,24.75,40,30c.9-32.29-14.51-84.65-23.03-116.42c-2.82-10.5-10.29-24.14-11.11-34.61c-.32-4.1,2.75-7.67,6.96-6.67c8.27,1.94,17.96,26.77,20.86,34.72c4.91,13.5,10.29,27.43,14.32,40.98c1.99,6.7,2.39,15.98,6,22Z" /><path d="M1290,902c16.67-16.67,28.89-40.04,45-58c34.09-38.01,67.51-72.54,109.5-102.39c4.12-2.93,14.65-12.57,19.5-6.61c5.92,7.28-9,16.86-12.85,21.24c-12.76,14.5-27.79,27.24-40.68,41.52c-34.04,37.73-67.36,79.72-93.47,123.24c35.22,0,63.22-9.75,96-20c23.44-7.33,51.9-26.53,68.22-45.03c7.95-9.01,17.07-17.05,23.85-27.25c37.5-56.33,48.22-115.9,47.93-182.72c-5.67,0-11.33,0-17,0c0,.34,0,.67,0,1c-19.91-.45-39.9,5.21-59,9c-118.24,23.47-188.05,128.87-187,246Z" /></svg></i>sh</span>
-  </p>
+// The top line of the pages. Artwork: graphics/.
+import type { ComponentChildren } from 'preact';
+import { swap } from './nav.tsx';
+
+export const Bowl = () => <img class="bowl" src="/bowl.svg" alt="" width="40" height="32" />;
+
+/** The bowl and the title of a main page. */
+export const Title = ({ children }: { children: ComponentChildren }) => <div class="top"><Bowl /><h1>{children}</h1></div>;
+
+/** The title with a line below it, and arrows to the page before and after. */
+export const Turn = ({ title, small, what, before, after, bowl }: { title: string; small?: string; what: string; before: string; after: string; bowl?: boolean }) => (
+  <div class="top">
+    {bowl && <Bowl />}
+    <h1>{title}{small && <small>{small}</small>}</h1>
+    <div class="turn">
+      <button aria-label={`${what} before`} onClick={() => swap(before, 'back')}>‹</button>
+      <button aria-label={`${what} after`} onClick={() => swap(after)}>›</button>
+    </div>
+  </div>
 );

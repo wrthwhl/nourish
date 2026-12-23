@@ -1,3 +1,4 @@
+import { Watched } from '../../server/tables.ts';
 import { CloudSql } from '../../server/worker.ts';
 
 /** The test object's storage, set before the tests run. */
@@ -5,5 +6,5 @@ export const current: { storage?: DurableObjectStorage } = {};
 
 export const emptySql = () => {
   for (const t of ['intakes', 'supplements', 'reminder_settings', 'tasks', 'meal_times', 'reminders', 'push_key', 'phones', 'shopping', 'boxes', 'stock', 'batches', 'meals_eaten', 'plan_changes', 'meal_items', 'meal_changes', 'meals', 'plan_days', 'planning_rules', 'day_targets', 'step_components', 'steps', 'recipe_items', 'components', 'recipes', 'ingredients']) current.storage!.sql.exec(`DROP TABLE IF EXISTS ${t}`);
-  return new CloudSql(current.storage!);
+  return new Watched(new CloudSql(current.storage!));
 };

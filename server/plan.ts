@@ -8,10 +8,11 @@ import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
 import { countedSince, kitchen, leftNow, purchase, type Bought, type Amount, type Kitchen, type KitchenInput, type LeftNow, type OpenMeal, type Portion } from '../shared/stock.ts';
 import { dueOn, lowText, supplyOf, takenOn, type Due, type MealFat, type Supply } from '../shared/supplements.ts';
 import { Store, type RecipeView } from './db.ts';
-import { StoreError, Tables, clean, parse, type Row, type Sql } from './tables.ts';
+import { StoreError, Tables, Watched, clean, parse, type Row, type Sql } from './tables.ts';
 
 type Kind = PlanChange['kind'];
 type Look = Lookup & { targets?: Target[]; eaten?: Map<string, Eaten>; times?: Map<string, MealTime> };
+type Known = Map<Kind, Map<string, Row | undefined>>;
 type Applied = { kind: Kind; id: string; before: Row | null; version: number };
 /** `recipe` is the meal as it is eaten. `from_recipe` has the recipe's own amounts for changed items. */
 const dayText = (date: string) => new Date(`${date}T12:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
@@ -59,7 +60,7 @@ const NO_LISTS = ['meal_id', 'position', 'id', 'created_at', 'updated_at'];
 export class Plan extends Tables {
   private store: Store;
   /** Records read at once, only while the list of changes is put together. */
-  private known?: Map<Kind, Map<string, Row | undefined>>;
+  private known?: Known;
   constructor(sql: Sql, store: Store) {
     super(sql);
     this.store = store;
@@ -255,14 +256,28 @@ export class Plan extends Tables {
 
   /** Open suggestions, and changes by Claude that can still be undone. */
   private activeChanges(look: Look, kinds: Kind[], wanted: (dates: string[]) => boolean = () => true): ChangeView[] {
-    const since = addDays(today(), -60);
-    const rows = this.all("SELECT * FROM plan_changes WHERE status = 'open' OR (status = 'accepted' AND created_at >= ?) ORDER BY created_at DESC, id", since)
-      .map((c) => ({ c, touches: JSON.parse(c.changes) as PlanChange[] })).filter(({ touches }) => touches.some((x) => kinds.includes(x.kind)));
-    return this.together(rows.flatMap((r) => r.touches), () => rows.map((r) => r.c).filter((c) => wanted(this.datesOf(c)) && (c.status === 'open' || this.untouched(c))).map((c) => this.changeView(c, look)));
+    const { rows, known } = this.latest();
+    return this.using(known, () => rows.filter((r) => r.kinds.some((k) => kinds.includes(k)) && wanted(r.dates)).map((r) => this.changeView(r.c, look)));
+  }
+  private latest = this.kept('writes', () => {
+    const all = this.all("SELECT * FROM plan_changes WHERE status = 'open' OR (status = 'accepted' AND created_at >= ?) ORDER BY created_at DESC, id", addDays(today(), -60))
+      .map((c) => ({ c, touches: JSON.parse(c.changes) as PlanChange[] }));
+    const known = this.together(all.flatMap((r) => r.touches));
+    const rows = this.using(known, () => all.filter(({ c }) => c.status === 'open' || this.untouched(c)).map(({ c, touches }) => ({ c, kinds: touches.map((t) => t.kind), dates: this.datesOf(c) })));
+    return { rows, known };
+  }, () => today());
+
+  private using<T>(known: Known, fn: () => T): T {
+    this.known = known;
+    try {
+      return fn();
+    } finally {
+      this.known = undefined;
+    }
   }
 
-  /** Reads the records these changes are about at once, and uses them while fn runs. One by one would take too much computing time on Cloudflare. */
-  private together<T>(changes: PlanChange[], fn: () => T): T {
+  /** Reads the records these changes are about at once. One by one would take too much computing time on Cloudflare. */
+  private together(changes: PlanChange[]): Known {
     const ids = new Map<Kind, Set<string>>();
     const need = (kind: Kind, id: string) => void (ids.get(kind) ?? ids.set(kind, new Set()).get(kind)!).add(id);
     for (const c of changes) {
@@ -270,21 +285,17 @@ export class Plan extends Tables {
       if (c.kind === 'eaten' || c.kind === 'meal_time') need('meal', c.id);
       if (c.kind === 'intake') need('supplement', c.id.split('/')[0]!);
     }
-    this.known = new Map([...ids].map(([kind, set]) => [kind, new Map([...set].map((id) => [id, undefined as Row | undefined]))]));
-    try {
-      for (const [kind, rows] of this.known) {
-        const list = JSON.stringify([...rows.keys()]);
-        for (const r of this.all(`${from(kind)} WHERE t.id IN (SELECT value FROM json_each(?))`, list)) rows.set(r.id, r);
-        if (kind !== 'meal') continue;
-        for (const table of ['meal_changes', 'meal_items'] as const) {
-          const lists = Map.groupBy(this.all(`${MEAL_LIST[table]('IN (SELECT value FROM json_each(?))')}`, list), (r) => r.meal_id as string);
-          for (const [id, r] of rows) if (r) r[table] = lists.get(id) ?? [];
-        }
+    const known: Known = new Map([...ids].map(([kind, set]) => [kind, new Map([...set].map((id) => [id, undefined as Row | undefined]))]));
+    for (const [kind, rows] of known) {
+      const list = JSON.stringify([...rows.keys()]);
+      for (const r of this.all(`${from(kind)} WHERE t.id IN (SELECT value FROM json_each(?))`, list)) rows.set(r.id, r);
+      if (kind !== 'meal') continue;
+      for (const table of ['meal_changes', 'meal_items'] as const) {
+        const lists = Map.groupBy(this.all(`${MEAL_LIST[table]('IN (SELECT value FROM json_each(?))')}`, list), (r) => r.meal_id as string);
+        for (const [id, r] of rows) if (r) r[table] = lists.get(id) ?? [];
       }
-      return fn();
-    } finally {
-      this.known = undefined;
     }
+    return known;
   }
 
   /** Whether nothing a carried out change touched was changed since. */
@@ -794,7 +805,8 @@ export class Plan extends Tables {
 }
 
 /** The recipes and the plan on one database. */
-export function open(sql: Sql) {
+export function open(database: Sql) {
+  const sql = database instanceof Watched ? database : new Watched(database);
   const store = new Store(sql);
   return { store, plan: new Plan(sql, store) };
 }
