@@ -138,7 +138,8 @@ Part B, live since Dec 23:
 - [x] Weighing at the end makes the boxes, and the prep task is done
 - [x] Fewer database queries: a week page needs 44 instead of 341
 - [x] Computing time, second step (connector calls still took 7 to 46 ms on Cloudflare after that, limit 10 ms, none refused): recipes and Claude's changes are kept in memory until something is saved, the connector describes its tools once, and only a save works out the next reminder. Live since Dec 23
-- [ ] Measure on Cloudflare after publishing, also the app's own pages. `wrangler tail` showed only the front worker on Dec 23, not the database object: use the CPU time in the Cloudflare dashboard. Compare before and after a change with `node test/cloudflare/speed.ts`
+- [x] Measured on Cloudflare on Dec 23 after publishing (`wrangler tail`, entry "Nourish", 24 matched connector requests): recipes and supplements about 3 ms, stock 7 to 25, shopping list 12 to 23, a week 15 to 32, highest seen 66, none refused. The app's own pages need the login and were not measured, they use the same calculations
+- [ ] Find out whether the 10 ms limit of the free plan counts for the database object at all. Cloudflare's limits page names 30 seconds for it, but also says Worker limits apply
 - [x] One-line header: bowl, title and arrows. Live since Dec 23
 - [x] Menu with icons, the bowl in the middle opens today, "Stock" is now called "Pantry" in the app. Live since Dec 23
 - [x] Opening screen: wordmark with the bowl as the u, "Loading…" after two seconds, "Try again" if the app does not arrive. The app opens on today, and the bowl has two leaves everywhere
