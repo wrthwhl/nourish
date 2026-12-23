@@ -155,12 +155,12 @@ Part A, live since Dec 23:
 - [x] A box that holds up to 10% less than planned is enough: nobody cooks 5 g of lentils
 - [x] Claude is told exactly how amounts in step text are shown, and right after saving if a unit or name appears twice ("100 g g of orange")
 
-Part B, built on Dec 23, not published yet:
+Part B, live since Dec 23:
 - [x] "Eaten" keeps the foods and grams of that moment, so later recipe changes leave past days alone. A box that held a little less counts with what was there. Meals eaten before this have no entry and are still calculated from the plan
 - [x] "Change amounts" after eating, without changing the plan. The plan of an eaten meal can no longer be changed, only moved
 - [x] Totals show what is eaten so far and the whole day
 - [x] Claude can log differences
-- [ ] Opening screen: bowl that hops while loading. Marco chooses between the bowl alone and the bowl in the wordmark
+- [x] Opening screen: the bowl in the wordmark hops while loading, with a shadow
 
 ## Review: how the pantry is calculated
 Marco asked for this on Dec 23: it may be too complex and fragile. Go through it together before stage 6, and simplify where possible.
