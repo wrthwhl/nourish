@@ -132,11 +132,12 @@ Part A, live since Dec 23:
 - [x] Cooked amounts count in the macros once the batch is weighed, such as roasted squash
 - [x] Marco's current boxes as batches, recipes for plain chicken strips and salmon, fridge days for squash
 
-Part B, built and tested, not published yet:
+Part B, live since Dec 23:
 - [x] Start a prep session at any time: one ordered task list across recipes, with combined amounts, timers and ticks
 - [x] It suggests what planned meals need within the fridge days and no box covers
 - [x] Weighing at the end makes the boxes, and the prep task is done
-- [x] Shorter requests: a week page needs 44 database queries instead of 341. Measure on Cloudflare after publishing
+- [x] Fewer database queries: a week page needs 44 instead of 341
+- [ ] Computing time: connector calls still took 16 to 46 ms on Cloudflare after that (limit 10 ms, none refused). Find out what takes the time there, and measure the app's own pages
 - [ ] One box per ingredient by default, mixed only if quality does not suffer, amounts kept economical
 
 Later: boxes with mixed dishes in portions, such as chili
