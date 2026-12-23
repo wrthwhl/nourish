@@ -14,7 +14,8 @@ type Applied = { kind: Kind; id: string; before: Row | null; version: number };
 /** `recipe` is the meal as it is eaten. `from_recipe` has the recipe's own amounts for changed items. */
 const dayText = (date: string) => new Date(`${date}T12:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
 
-export type MealView = Meal & { eaten: Eaten | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView; from_recipe: Record<string, number> };
+/** `can_cook`: there are steps, also where the week leaves them out. */
+export type MealView = Meal & { can_cook: boolean; eaten: Eaten | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView; from_recipe: Record<string, number> };
 export type DayView = { date: string; type: Day['type']; note: string; version: number | null; target: Target | null; meals: MealView[]; tasks: Task[]; macros: MealMacros; checks: Check[] };
 export type ChangeView = {
   id: string; status: 'open' | 'accepted' | 'declined' | 'undone'; reason: string; created_at: string;
@@ -353,6 +354,7 @@ export class Plan extends Tables {
     if (c.kind === 'task') {
       const next = parse(SCHEMA.task, { ...TASK_DEFAULTS, position: 0, ...old, ...data, id: c.id });
       if (data.position === undefined && (!old || next.date !== old.date || (next.time && next.time !== old.time))) next.position = placeFor(next.time, this.placed(next.date, next.id));
+      if (next.recipe_id && next.recipe_id !== old?.recipe_id && !this.store.getRecipe(next.recipe_id, next.date < today())) throw new StoreError(400, `No recipe "${next.recipe_id}". Save it first.`);
       return next;
     }
     if (c.kind === 'stock') {
@@ -455,7 +457,7 @@ export class Plan extends Tables {
     const { version, created_at, updated_at } = meal;
     const plain = base ? mealRecipe({ ...meal, changes: [] }, base).recipe.items : [];
     const from_recipe = Object.fromEntries(plain.filter((it) => meal.changes.some((c) => c.key === it.key)).map((it) => [it.key, it.amount]));
-    return { ...meal, eaten: (look.eaten ? look.eaten.get(meal.id) : (this.read('eaten', meal.id) as Eaten | undefined)) ?? null, time: (look.times ? look.times.get(meal.id) : (this.read('meal_time', meal.id) as MealTime | undefined)) ?? null, macros, from_recipe, recipe: { ...recipe, steps: steps ? recipe.steps : [], names, used_in: [], macros_per_serving: { totals: macros.totals, gaps: macros.gaps }, version, created_at, updated_at } };
+    return { ...meal, can_cook: recipe.steps.length > 0, eaten: (look.eaten ? look.eaten.get(meal.id) : (this.read('eaten', meal.id) as Eaten | undefined)) ?? null, time: (look.times ? look.times.get(meal.id) : (this.read('meal_time', meal.id) as MealTime | undefined)) ?? null, macros, from_recipe, recipe: { ...recipe, steps: steps ? recipe.steps : [], names, used_in: [], macros_per_serving: { totals: macros.totals, gaps: macros.gaps }, version, created_at, updated_at } };
   }
 
   private dayView(date: string, meals: Meal[], look: Look, day = this.read('day', date) as Day | undefined, tasks = this.tasksBetween(date, date)): DayView {
@@ -505,7 +507,7 @@ export class Plan extends Tables {
         const t = ((c.data === null ? old : now ?? old) ?? {}) as Partial<Task>;
         for (const d of [old?.date, t.date]) if (d && !view.dates.includes(d)) view.dates.push(d);
         const what = [t.date && dayText(t.date), t.time && timeText(t as Task), t.title].filter(Boolean).join(', ');
-        view.other.push(c.data === null ? `Remove task: ${what}` : old && c.data.status ? `${what}: ${{ open: 'open again', done: 'done', dropped: 'not needed' }[c.data.status]}` : `${old ? 'Task' : 'New task'}: ${what}${t.important ? ' (important)' : ''}${t.note ? `. ${t.note}` : ''}`);
+        view.other.push(c.data === null ? `Remove task: ${what}` : old && c.data.status ? `${what}: ${{ open: 'open again', done: 'done', dropped: 'not needed' }[c.data.status]}` : `${old ? 'Task' : 'New task'}: ${what}${t.important ? ' (important)' : ''}${t.recipe_id ? `, recipe: ${look.recipe(t.recipe_id)?.title ?? t.recipe_id}` : ''}${t.note ? `. ${t.note}` : ''}`);
       } else {
         const what = ((c.data === null ? old : now ?? old) ?? {}) as Partial<Lot & ShoppingItem>;
         const name = (what.ingredient_id && look.ingredient(what.ingredient_id)?.name) || (what.component_id && look.recipe(what.component_id)?.title) || what.name || c.id!;

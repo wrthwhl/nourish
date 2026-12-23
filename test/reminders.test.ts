@@ -267,3 +267,15 @@ test('open tasks of past days are pointed out', () => {
   plan.change([{ kind: 'task', id: 'old', data: { date: addDays(T, -1), title: 'old' } }, { kind: 'task', id: 'now', data: { date: T, title: 'now' } }]);
   assert.deepEqual(plan.week(T).late.map((t) => t.id), ['old']);
 });
+
+test('a task can point to a recipe, which then cannot be deleted', () => {
+  const sql = emptySql();
+  const parts = open(sql);
+  seed(parts.store);
+  const recipe = parts.store.listRecipes()[0]!;
+  const T = today();
+  parts.plan.change([{ kind: 'task', id: 't', data: { date: T, title: 'Cook', recipe_id: recipe.id } }]);
+  assert.equal(parts.plan.task('t').recipe_id, recipe.id);
+  assert.throws(() => parts.plan.change([{ kind: 'task', id: 'x', data: { date: T, title: 'x', recipe_id: 'nope' } }]), /No recipe/);
+  assert.throws(() => parts.store.deleteRecipe(recipe.id, parts.store.getRecipe(recipe.id)!.version), /planned for|used/);
+});

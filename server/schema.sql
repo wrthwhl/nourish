@@ -238,6 +238,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   title TEXT NOT NULL,
   note TEXT NOT NULL,
   about TEXT NOT NULL CHECK (about IN ('prep', 'shop')),
+  recipe_id TEXT REFERENCES recipes(id), -- what to cook, if the task is cooking
   time TEXT, -- Swiss time, "15:00". Without one there is no reminder
   exact INTEGER NOT NULL,
   important INTEGER NOT NULL,

@@ -1,11 +1,12 @@
 // One task: what to do, when, and how much it matters. Also the time of a meal.
 import { useState } from 'preact/hooks';
+import type { RecipeSummary } from '../../server/db.ts';
 import type { MealView } from '../../server/plan.ts';
 import { TASK_DEFAULTS, type Task } from '../../shared/schema.ts';
 import { timeText } from '../../shared/reminders.ts';
 import { today } from '../../shared/plan.ts';
 import { useData, useDraft } from './data.ts';
-import { goUp, weekPath } from './nav.tsx';
+import { go, goUp, weekPath } from './nav.tsx';
 import { Back, newId, shortDate, useChange } from './plan.tsx';
 
 type When = { time: string; exact: boolean; important: boolean };
@@ -39,8 +40,9 @@ export function TaskPage({ id }: { id: string }) {
 
 export function TaskForm({ task, date }: { task?: Task; date: string }) {
   const start = { ...TASK_DEFAULTS, title: '', ...task, date, time: task?.time ?? '' };
-  const [draft, setDraft] = useDraft(`task/${task?.id ?? `new/${date}`}`, { title: start.title, note: start.note, date, about: start.about as Task['about'], time: start.time, exact: start.exact, important: start.important });
+  const [draft, setDraft] = useDraft(`task/${task?.id ?? `new/${date}`}`, { title: start.title, note: start.note, date, about: start.about as Task['about'], recipe_id: start.recipe_id as string | null, time: start.time, exact: start.exact, important: start.important });
   const { message, busy, change } = useChange(weekPath(date), ...(draft.date === date ? [] : [weekPath(draft.date)]));
+  const { data: recipes } = useData<RecipeSummary[]>('recipes');
   const [sure, setSure] = useState(false);
   const set = (v: Partial<typeof draft>) => setDraft({ ...draft, ...v });
   const back = `/day/${date}`;
@@ -49,6 +51,7 @@ export function TaskForm({ task, date }: { task?: Task; date: string }) {
       <Back to={back} />
       <h1>{task ? 'Task' : `New task, ${shortDate(date)}`}</h1>
       {message && <p class="bad" role="alert">{message}</p>}
+      {task?.recipe_id && <button class="primary" onClick={() => go(`/r/${task.recipe_id}/cook`)}>Cook ▸</button>}
       <form class="card" onSubmit={async (e) => {
         e.preventDefault();
         if (await change({ kind: 'task', id: task?.id ?? newId(), base_version: task?.version ?? null, data: { ...draft, time: draft.time || null } })) goUp(back);
@@ -61,6 +64,11 @@ export function TaskForm({ task, date }: { task?: Task; date: string }) {
           <button type="button" aria-pressed={draft.about === 'prep'} onClick={() => set({ about: 'prep' })}>Prep</button>
           <button type="button" aria-pressed={draft.about === 'shop'} onClick={() => set({ about: 'shop' })}>Shopping</button>
         </div>
+        {draft.about === 'prep' && (
+          <label class="field wide">Recipe<select value={draft.recipe_id ?? ''} onChange={(e) => set({ recipe_id: e.currentTarget.value || null })}>
+            <option value="">None</option>{(recipes ?? []).map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+          </select></label>
+        )}
         <label class="field wide">Note<textarea rows={2} value={draft.note} onInput={(e) => set({ note: e.currentTarget.value })} /></label>
         <button class="primary" disabled={busy || !draft.title.trim()}>Save</button>
       </form>

@@ -88,6 +88,8 @@ Built and tested on the Mac, not published yet
 - [x] Tasks with a time in the day view, in one list with the meals: tick, drag, "not needed". Dragged past a time that no longer fits, it asks for the new one
 - [x] Open tasks of past days are shown once at the top of today
 - [x] Meals can have a time and "start cooking X minutes before"
+- [x] "Cook" opens the steps straight from the day list, from a task with a recipe and from the reminder to start cooking
+- [x] Adding something is a quiet last line in each list instead of a big button
 - [x] Reminders: normal once, important ones repeat (exact time: after 10 and 30 minutes, rough time: after 2 hours)
 - [x] Evening check at 20:00: open meals, food to use up, tomorrow's early tasks
 - [x] Settings: this phone, the four kinds, the evening time

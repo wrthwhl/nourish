@@ -34,7 +34,7 @@ export function taskReminder(t: Task): Reminder | null {
 }
 
 export function cookReminder(m: Cooking): Reminder {
-  return { id: `cook/${m.id}/${m.date}T${m.time}-${m.start_min}`, ...rhythm(swissTime(m.date, m.time) - m.start_min * MIN, m), title: `Start cooking: ${m.title}`, body: `For ${timeText(m)}`, url: `/meal/${m.id}`, actions: BUTTONS };
+  return { id: `cook/${m.id}/${m.date}T${m.time}-${m.start_min}`, ...rhythm(swissTime(m.date, m.time) - m.start_min * MIN, m), title: `Start cooking: ${m.title}`, body: `For ${timeText(m)}`, url: `/meal/${m.id}/cook`, actions: BUTTONS };
 }
 
 /** When to send this one next, or null. A time that has passed by too long, or before `since`, is left out. */

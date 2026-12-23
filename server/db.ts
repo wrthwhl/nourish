@@ -135,10 +135,11 @@ export class Store extends Tables {
 
   lookup: Lookup = { ingredient: (id) => this.getIngredient(id), recipe: (id) => this.getRecipe(id) };
 
-  /** Refuses to delete what a meal from today on uses. */
+  /** Refuses to delete what a meal or open task from today on uses. */
   private notPlanned(id: string, name: string) {
     const meals = this.all(`SELECT DISTINCT m.date, m.role FROM meals m LEFT JOIN meal_items i ON i.meal_id = m.id AND i.deleted_at IS NULL
-      WHERE m.deleted_at IS NULL AND m.date >= ?2 AND (m.recipe_id = ?1 OR i.ingredient_id = ?1 OR i.component_id = ?1) ORDER BY m.date, m.role`, id, today());
+      WHERE m.deleted_at IS NULL AND m.date >= ?2 AND (m.recipe_id = ?1 OR i.ingredient_id = ?1 OR i.component_id = ?1)
+      UNION SELECT date, title AS role FROM tasks WHERE deleted_at IS NULL AND status = 'open' AND date >= ?2 AND recipe_id = ?1 ORDER BY 1, 2`, id, today());
     if (meals.length) throw new StoreError(409, `${name} is planned for: ${meals.map((m) => `${m.role} on ${m.date}`).join(', ')}`);
   }
 

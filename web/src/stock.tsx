@@ -53,7 +53,7 @@ export function StockPage() {
           <ul class="rows stock">{list.map((f) => <FoodRow key={f.key} food={f} />)}</ul>
         </section>
       ))}
-      <p style={{ marginTop: '14px' }}><Link to="/stock/new" class="wide-button center">+ Add food</Link></p>
+      <p class="add-row"><Link to="/stock/new">+ Food</Link></p>
       <Suggestions changes={data.changes.filter((c) => c.status === 'accepted')} reload="kitchen" />
     </>
   );
@@ -102,7 +102,7 @@ export function FoodPage({ id }: { id: string }) {
       {food.unclear.map((u) => <p class="bad" key={u}>Not counted. {u}</p>)}
       {food.lots.map((l) => <Pack key={l.id} lot={l} />)}
       {adding ? <NewPack food={food} close={() => setAdding(false)} />
-        : !food.lots.some((l) => l.level) && <button class="wide-button" onClick={() => setAdding(true)}>+ Another pack</button>}
+        : !food.lots.some((l) => l.level) && <p class="add-row"><button onClick={() => setAdding(true)}>+ Another pack</button></p>}
     </>
   );
 }

@@ -174,12 +174,13 @@ const taskFields = z.object({
   title: z.string().trim().min(1).describe('short, what to do, e.g. "Take the soup out of the freezer"'),
   note: z.string(),
   about: z.enum(['prep', 'shop']),
+  recipe_id: z.string().nullable().describe('recipe or component to cook, if there is one: the task then opens its steps'),
   time: time.nullable().describe('when to do it and be reminded, Swiss time. For a shop, early enough before it closes. null means no reminder'),
   exact, important,
   status: z.enum(['open', 'done', 'dropped']).describe('dropped means not needed'),
 });
 export const taskSchema = taskFields;
-export const TASK_DEFAULTS = { note: '', about: 'prep', time: null, exact: false, important: false, status: 'open' };
+export const TASK_DEFAULTS = { note: '', about: 'prep', recipe_id: null, time: null, exact: false, important: false, status: 'open' };
 
 const mealTimeFields = z.object({
   id: z.string().describe('id of the meal'),

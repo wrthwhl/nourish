@@ -22,9 +22,9 @@ async function clearNotifications(id: string) {
   for (const n of (await r?.getNotifications()) ?? []) if (n.tag.startsWith(`task/${id}/`)) n.close();
 }
 
-type Props = { entries: Entry[]; reload: string; confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren };
+type Props = { entries: Entry[]; reload: string; confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren; add: ComponentChildren };
 
-export function MealList({ entries, reload, confirm, busy: moving, move, info }: Props) {
+export function MealList({ entries, reload, confirm, busy: moving, move, info, add }: Props) {
   const { eat, skip, change, busy: saving, message, question } = useConfirm([reload], (id) => entries.find((m) => m.id === id)?.title ?? '');
   const busy = saving || moving;
   const setTask = (t: Task, status: Task['status']) => {
@@ -38,7 +38,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info }:
 
   const grab = (e: PointerEvent, from: number) => {
     if (busy || e.button) return;
-    const rows = [...list.current!.children].map((li) => li.getBoundingClientRect());
+    const rows = [...list.current!.children].slice(0, entries.length).map((li) => li.getBoundingClientRect());
     start.current = { y: e.clientY + scrollY, middles: rows.map((r) => r.top + scrollY + r.height / 2) };
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     setDrag({ from, to: from, dy: 0, height: rows[from]!.height });
@@ -92,6 +92,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info }:
                     <small class="sum">{t ? <>{state && <b>{words[state === 'eaten' ? 0 : 1]}{(t.note || t.important) && ' · '}</b>}{t.important && `Important${t.note ? ' · ' : ''}`}{t.note}</> : info(m!)}</small>
                   </span>
                 </Link>
+                {!state && (t ? t.recipe_id : m!.can_cook) && <Link class="cook-now" to={t ? `/r/${t.recipe_id}/cook` : `/meal/${e.id}/cook`} draggable={false} aria-label={`Cook: ${e.title}`}>Cook</Link>}
                 {entries.length > 1 && (
                   <button class="handle" aria-label={`Move ${e.title}. Drag, or use the arrow keys`} onPointerDown={(ev) => grab(ev, i)} onPointerMove={pull} onPointerUp={drop} onPointerCancel={cancel}
                     onKeyDown={(ev) => {
@@ -105,6 +106,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info }:
             </li>
           );
         })}
+        <li class="add-row">{add}</li>
       </ul>
       {((confirm && open.length > 0) || entries.some((e) => e.task?.status === 'open')) && (
         <div class="row under">

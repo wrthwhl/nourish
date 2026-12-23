@@ -20,7 +20,7 @@ export function MealPage({ id, cooking }: { id: string; cooking: boolean }) {
   const { data: meal, error } = useData<MealView>(`meals/${id}`);
   const [progress, setProgress] = useLocal<Progress>(`meal.${id}`, { servings: 0, step: 0, finishOnly: false, used: {} });
   if (!meal) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
-  if (cooking) return <Cook recipe={meal.recipe} home={`/meal/${id}`} servings={meal.servings} progress={progress} update={(p) => setProgress({ ...progress, ...p })} />;
+  if (cooking && meal.can_cook) return <Cook recipe={meal.recipe} home={`/meal/${id}`} servings={meal.servings} progress={progress} update={(p) => setProgress({ ...progress, ...p })} />;
   return <Meal meal={meal} error={error} />;
 }
 
@@ -44,6 +44,7 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
     if (await removing.run('plan', { changes: [{ kind: 'meal', id: meal.id, base_version: meal.version, data: null }] })) goUp(`/day/${meal.date}`);
   };
   const groups = [...new Set(recipe.items.map((i) => i.group))];
+  const add = !adding && <div class="add-row"><button onClick={() => setAdding(true)}>+ Ingredient</button></div>;
 
   return (
     <>
@@ -69,10 +70,11 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
         <section class="card items" key={g}>
           {g && <h2>{g}</h2>}
           {recipe.items.filter((i) => i.group === g).map((i) => <Row key={i.key} meal={meal} item={i} save={setAmount} />)}
+          {g === groups.at(-1) && add}
         </section>
       ))}
-      {adding ? <AddFood meal={meal} save={(item) => set({ items: [...meal.items, item] })} close={() => setAdding(false)} />
-        : <button class="wide-button" onClick={() => setAdding(true)}>+ Add an ingredient</button>}
+      {!groups.length && !adding && <section class="card items">{add}</section>}
+      {adding && <AddFood meal={meal} save={(item) => set({ items: [...meal.items, item] })} close={() => setAdding(false)} />}
       {(meal.estimate || (!meal.recipe_id && !meal.items.length)) && <Estimate meal={meal} save={(estimate) => set({ estimate })} />}
       <MacroCard perServing={meal.macros} title={meal.estimate ? 'This meal (contains an estimate)' : 'This meal'} />
       <MealTimeCard meal={meal} reload={[`meals/${meal.id}`, week]} />

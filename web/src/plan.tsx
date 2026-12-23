@@ -169,11 +169,9 @@ export function DayPage({ date }: { date: string }) {
             <button class="primary" disabled={busy}>Move</button><button type="button" class="link" onClick={() => setRetime(undefined)}>Leave it</button></div>
         </form>
       )}
-      {entries.length > 0 && (
-        <MealList entries={entries} reload={path} confirm={date <= today()} busy={busy} move={move}
-          info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}</>} />
-      )}
-      <div class="add"><AddLink date={date} /><Link to={`/day/${date}/task`} class="wide-button center">+ Add a task</Link></div>
+      <MealList entries={entries} reload={path} confirm={date <= today()} busy={busy} move={move}
+        info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}</>}
+        add={<><Link to={`/day/${date}/new`}>+ Meal</Link><Link to={`/day/${date}/task`}>+ Task</Link></>} />
       {day.meals.length > 0 && <DayTotal day={day} />}
       <NoteCard field={`day/${date}`} title="Note for the day" value={day.note} save={(note) => set({ note })} />
       <Link to="/reminders" class="link">Reminders</Link>
@@ -214,7 +212,6 @@ function DayType({ type, busy, set }: { type: DayView['type']; busy: boolean; se
   );
 }
 
-const AddLink = ({ date }: { date: string }) => <Link to={`/day/${date}/new`} class="wide-button center">+ Add a meal</Link>;
 export const Back = ({ to }: { to: string }) => <button class="back" onClick={() => goUp(to)}>‹ Back</button>;
 
 function DayTotal({ day }: { day: DayView }) {

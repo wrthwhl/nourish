@@ -54,7 +54,7 @@ export function ShoppingPage() {
       ) : <p class="message">{data.foods.length ? 'Nothing to buy.' : 'Enter your stock first, then the list shows what is missing.'}</p>}
       <div style={{ marginTop: '12px' }}>
         {adding ? <section class="card"><Pick placeholder="What do you need?" pick={(i) => extra({ ingredient_id: i.id })} other={(name) => extra({ name })} /><button class="link" onClick={() => setAdding(false)}>Cancel</button></section>
-          : <button class="wide-button" onClick={() => setAdding(true)}>+ Add an item</button>}
+          : <p class="add-row"><button onClick={() => setAdding(true)}>+ Item</button></p>}
       </div>
       {unsure.length > 0 && (
         <details class="card" open={unsure.length <= 6}>

@@ -143,7 +143,6 @@ small { font-size: 0.85rem; }
 .compare p { margin: 0 0 3px; overflow-wrap: anywhere; }
 .compare .new { font-weight: 700; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.wide-button { width: 100%; min-height: 54px; border: 1.5px dashed var(--mute); border-radius: 16px; font-weight: 700; color: var(--teal); }
 .item.out s { opacity: 0.55; }
 .range { display: inline-flex; align-items: center; gap: 6px; }
 .range .number { width: 4.6em; }
@@ -192,7 +191,13 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .meals .time { display: block; font-weight: 700; color: var(--teal); }
 .meals .eaten .time, .meals .skipped .time { color: var(--mute); }
 .meals .task .mark span { border-radius: 9px; }
-.add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+/* Quiet way to add something, as the last line of a list */
+.add-row { display: flex; gap: 8px; margin: 0; }
+.add-row a, .add-row button, .meals .add-row a { flex: none; display: flex; align-items: center; min-height: 48px; padding: 0 14px; font-weight: 400; color: var(--mute); text-decoration: none; background: none; border: 0; }
+.items .add-row { border-top: 1px solid var(--line); }
+.items .add-row:first-child { border-top: 0; }
+.items .add-row button { padding: 0; }
+.meals a.cook-now { flex: none; min-height: 40px; padding: 0 14px; margin-left: 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--teal); }
 
 /* Stock and shopping */
 .confirm { display: flex; align-items: center; gap: 8px; padding: 4px 0; }

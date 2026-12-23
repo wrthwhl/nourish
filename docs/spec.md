@@ -62,6 +62,7 @@ Today
 - I can tick a part as done, and that adds it to my food log.
 
 Prep
+- The purpose is to cook larger batches, so I spend less time in the kitchen and have food on days when I have no time to cook. I usually eat part of what I cook right when I cook it. Preparing something today only for a later day is the exception.
 - I can start a prep session at any time, not only on a set day (e.g. a new lentil batch on Wednesday noon).
 - A session shows one ordered task list across several recipes, with combined amounts, timers and ticks.
 - When a component is done I weigh it cooked and type the weight. The app works out the cooking factor for that batch and creates the boxes.
