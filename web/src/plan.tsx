@@ -1,5 +1,5 @@
 // The week and the day: what is planned, how it adds up, and what Claude suggests.
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeSummary } from '../../server/db.ts';
 import type { ChangeView, DayView, MealView, PlanningView, WeekView } from '../../server/plan.ts';
 import { formatAmount } from '../../shared/amounts.ts';
@@ -128,11 +128,7 @@ export function DayPage({ date }: { date: string }) {
         <button aria-label="Day after" onClick={() => swap(`/day/${addDays(date, 1)}`)}>›</button>
       </div>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
-      <div class="choice" role="group" aria-label="Kind of day">
-        {(['gym', 'rest'] as const).map((t) => (
-          <button key={t} aria-pressed={day.type === t} disabled={busy} onClick={() => set({ type: day.type === t ? null : t })}>{t === 'gym' ? 'Gym day' : 'Rest day'}</button>
-        ))}
-      </div>
+      <DayType key={date} type={day.type} busy={busy} set={(type) => set({ type })} />
       {message && <p class="bad" role="alert">{message}</p>}
       <Suggestions changes={changes} reload={path} />
       {day.meals.length > 0 && (
@@ -143,6 +139,39 @@ export function DayPage({ date }: { date: string }) {
       {day.meals.length > 0 && <DayTotal day={day} />}
       <NoteCard field={`day/${date}`} title="Note for the day" value={day.note} save={(note) => set({ note })} />
     </>
+  );
+}
+
+const HOLD = 600; // ms
+
+/** Changes the targets of the day, so a set type only switches after a long press. */
+function DayType({ type, busy, set }: { type: DayView['type']; busy: boolean; set: (type: 'gym' | 'rest') => unknown }) {
+  const timer = useRef<number | undefined>(undefined);
+  const switched = useRef(false);
+  const [holding, setHolding] = useState(false);
+  const [hint, setHint] = useState(false);
+  const stop = () => { clearTimeout(timer.current); setHolding(false); };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  if (!type) return (
+    <div class="choice" role="group" aria-label="Kind of day">
+      <button disabled={busy} onClick={() => set('gym')}>Gym day</button>
+      <button disabled={busy} onClick={() => set('rest')}>Rest day</button>
+    </div>
+  );
+  const other = type === 'gym' ? 'rest' : 'gym';
+  const change = () => { stop(); setHint(false); switched.current = true; set(other); };
+  return (
+    <div class="choice">
+      <button class={`hold ${holding ? 'holding' : ''}`} style={{ '--hold': `${HOLD}ms` }} disabled={busy} aria-label={`${type === 'gym' ? 'Gym' : 'Rest'} day. Change to ${other} day`}
+        onPointerDown={(e) => { if (e.button) return; switched.current = false; setHolding(true); timer.current = window.setTimeout(change, HOLD); }}
+        onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}
+        onClick={(e) => {
+          // Keyboard and screen reader: no accidental taps there, so switch at once.
+          if (e.detail === 0) change();
+          else if (!switched.current) setHint(true);
+        }}><span>{type === 'gym' ? 'Gym day' : 'Rest day'}</span></button>
+      {hint && <small class="quiet" role="status">Hold to change to {other} day</small>}
+    </div>
   );
 }
 

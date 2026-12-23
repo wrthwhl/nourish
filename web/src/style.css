@@ -155,6 +155,13 @@ a.link { display: inline-flex; align-items: center; min-height: 44px; text-decor
 .days + .row { margin-top: 10px; justify-content: space-between; }
 summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 
+/* Gym or rest day: fills up while held */
+.choice:has(.hold) { align-items: center; }
+.choice .hold { position: relative; overflow: hidden; background: var(--teal); color: var(--on-teal); border-color: var(--teal); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hold span { position: relative; }
+.hold::before { content: ''; position: absolute; inset: 0; background: #0005; transform: scaleX(0); transform-origin: left; transition: transform 0.15s; }
+.hold.holding::before { transform: scaleX(1); transition: transform var(--hold) linear; }
+
 /* Meals of a day */
 .meals li { position: relative; background: var(--card); }
 .meals .front { display: flex; align-items: center; background: var(--card); touch-action: pan-y; transition: transform 0.2s; }
