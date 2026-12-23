@@ -54,6 +54,8 @@ const NO_LISTS = ['meal_id', 'position', 'id', 'created_at', 'updated_at'];
 
 export class Plan extends Tables {
   private store: Store;
+  /** Records read at once, only while the list of changes is put together. */
+  private known?: Map<Kind, Map<string, Row | undefined>>;
   constructor(sql: Sql, store: Store) {
     super(sql);
     this.store = store;
@@ -78,7 +80,8 @@ export class Plan extends Tables {
     const tasks = this.tasksBetween(dates[0]!, dates[6]!);
     const supplements = this.supplementRows();
     const intakes = this.intakesBetween(dates[0]!, dates[6]!);
-    const days = dates.map((d) => this.dayView(d, meals.filter((m) => m.date === d), look, undefined, tasks.filter((t) => t.date === d), supplements, intakes));
+    const notes = new Map(this.all('SELECT * FROM plan_days WHERE id BETWEEN ? AND ? AND deleted_at IS NULL', dates[0]!, dates[6]!).map((r) => [r.id as string, flat<Day>(r)]));
+    const days = dates.map((d) => this.dayView(d, meals.filter((m) => m.date === d), look, notes.get(d) ?? null, tasks.filter((t) => t.date === d), supplements, intakes));
     return { from, days, open: this.openMeals(), late: this.lateTasks(), changes: this.activeChanges(look, ['meal', 'day', 'eaten', 'task', 'meal_time', 'intake'], (touched) => touched.some((d) => dates.includes(d))) };
   }
 
@@ -238,8 +241,35 @@ export class Plan extends Tables {
   /** Open suggestions, and changes by Claude that can still be undone. */
   private activeChanges(look: Look, kinds: Kind[], wanted: (dates: string[]) => boolean = () => true): ChangeView[] {
     const since = addDays(today(), -60);
-    return this.all("SELECT * FROM plan_changes WHERE status = 'open' OR (status = 'accepted' AND created_at >= ?) ORDER BY created_at DESC, id", since)
-      .filter((c) => (JSON.parse(c.changes) as PlanChange[]).some((x) => kinds.includes(x.kind)) && wanted(this.datesOf(c)) && (c.status === 'open' || this.untouched(c))).map((c) => this.changeView(c, look));
+    const rows = this.all("SELECT * FROM plan_changes WHERE status = 'open' OR (status = 'accepted' AND created_at >= ?) ORDER BY created_at DESC, id", since)
+      .map((c) => ({ c, touches: JSON.parse(c.changes) as PlanChange[] })).filter(({ touches }) => touches.some((x) => kinds.includes(x.kind)));
+    return this.together(rows.flatMap((r) => r.touches), () => rows.map((r) => r.c).filter((c) => wanted(this.datesOf(c)) && (c.status === 'open' || this.untouched(c))).map((c) => this.changeView(c, look)));
+  }
+
+  /** Reads the records these changes are about at once, and uses them while fn runs. One by one would take too much computing time on Cloudflare. */
+  private together<T>(changes: PlanChange[], fn: () => T): T {
+    const ids = new Map<Kind, Set<string>>();
+    const need = (kind: Kind, id: string) => void (ids.get(kind) ?? ids.set(kind, new Set()).get(kind)!).add(id);
+    for (const c of changes) {
+      need(c.kind, c.id!);
+      if (c.kind === 'eaten' || c.kind === 'meal_time') need('meal', c.id);
+      if (c.kind === 'intake') need('supplement', c.id.split('/')[0]!);
+    }
+    this.known = new Map([...ids].map(([kind, set]) => [kind, new Map([...set].map((id) => [id, undefined as Row | undefined]))]));
+    try {
+      for (const [kind, rows] of this.known) {
+        const list = JSON.stringify([...rows.keys()]);
+        for (const r of this.all(`${from(kind)} WHERE t.id IN (SELECT value FROM json_each(?))`, list)) rows.set(r.id, r);
+        if (kind !== 'meal') continue;
+        for (const table of ['meal_changes', 'meal_items'] as const) {
+          const lists = Map.groupBy(this.all(`${MEAL_LIST[table]('IN (SELECT value FROM json_each(?))')}`, list), (r) => r.meal_id as string);
+          for (const [id, r] of rows) if (r) r[table] = lists.get(id) ?? [];
+        }
+      }
+      return fn();
+    } finally {
+      this.known = undefined;
+    }
   }
 
   /** Whether nothing a carried out change touched was changed since. */
@@ -250,7 +280,7 @@ export class Plan extends Tables {
   private datesOf(row: Row): string[] {
     const before = new Map(((row.applied ? JSON.parse(row.applied) : []) as Applied[]).map((a) => [a.id, a.before]));
     const dates = (JSON.parse(row.changes) as PlanChange[]).flatMap((c) =>
-      c.kind === 'day' ? [c.id] : c.kind === 'intake' ? [c.id.split('/')[1]] : c.kind === 'task' ? [c.data?.date, before.get(c.id!)?.date, this.one('SELECT date FROM tasks WHERE id = ?', c.id)?.date] : c.kind === 'eaten' || c.kind === 'meal_time' ? [this.one('SELECT date FROM meals WHERE id = ?', c.id)?.date] : c.kind === 'meal' ? [c.data?.date, before.get(c.id!)?.date, this.one('SELECT date FROM meals WHERE id = ?', c.id)?.date] : []);
+      c.kind === 'day' ? [c.id] : c.kind === 'intake' ? [c.id.split('/')[1]] : c.kind === 'task' ? [c.data?.date, before.get(c.id!)?.date, this.stored('task', c.id!)?.date] : c.kind === 'eaten' || c.kind === 'meal_time' ? [this.stored('meal', c.id!)?.date] : c.kind === 'meal' ? [c.data?.date, before.get(c.id!)?.date, this.stored('meal', c.id!)?.date] : []);
     return [...new Set(dates.filter((d): d is string => !!d))].sort();
   }
 
@@ -579,11 +609,18 @@ export class Plan extends Tables {
   // ---------- records ----------
 
   private read(kind: Kind, id: string): Row | undefined {
-    const row = this.one(kind === 'stock' ? `${STOCK} AND s.id = ?` : `SELECT * FROM ${TABLE[kind]} WHERE id = ? AND deleted_at IS NULL`, id);
-    if (!row) return undefined;
+    const row = this.stored(kind, id);
+    if (!row || row.deleted_at) return undefined;
     if (kind !== 'meal') return flat<Row>(row);
-    const list = (table: string, order: string) => this.all(`SELECT * FROM ${table} WHERE meal_id = ? AND deleted_at IS NULL ORDER BY ${order}`, id);
-    return fullMeal(row, list('meal_changes', 'key'), list('meal_items', 'position'));
+    const { meal_changes, meal_items, ...meal } = row;
+    const list = (table: keyof typeof MEAL_LIST) => this.all(MEAL_LIST[table]('= ?'), id);
+    return fullMeal(meal, meal_changes ?? list('meal_changes'), meal_items ?? list('meal_items'));
+  }
+
+  /** The row as it is in the database, also a deleted one. */
+  private stored(kind: Kind, id: string): Row | undefined {
+    const rows = this.known?.get(kind);
+    return rows?.has(id) ? rows.get(id) : this.one(`${from(kind)} WHERE t.id = ?`, id);
   }
 
   private write(kind: Kind, data: Row, version: number) {
@@ -611,7 +648,7 @@ export class Plan extends Tables {
 
   /** Also counts deleted records, so an undo notices everything that happened since. */
   private version(kind: Kind, id: string): number | null {
-    return this.one(`SELECT version FROM ${TABLE[kind]} WHERE id = ?`, id)?.version ?? null;
+    return this.stored(kind, id)?.version ?? null;
   }
 
   private changeRow(id: string): Row {
@@ -646,7 +683,7 @@ export class Plan extends Tables {
     return { ...meal, can_cook: recipe.steps.length > 0, eaten: (look.eaten ? look.eaten.get(meal.id) : (this.read('eaten', meal.id) as Eaten | undefined)) ?? null, time: (look.times ? look.times.get(meal.id) : (this.read('meal_time', meal.id) as MealTime | undefined)) ?? null, macros, from_recipe, recipe: { ...recipe, steps: steps ? recipe.steps : [], names, used_in: [], macros_per_serving: { totals: macros.totals, gaps: macros.gaps }, version, created_at, updated_at } };
   }
 
-  private dayView(date: string, meals: Meal[], look: Look, day = this.read('day', date) as Day | undefined, tasks = this.tasksBetween(date, date), supplements = this.supplementRows(), intakes = this.intakesBetween(date, date)): DayView {
+  private dayView(date: string, meals: Meal[], look: Look, day: Day | null | undefined = this.read('day', date) as Day | undefined, tasks = this.tasksBetween(date, date), supplements = this.supplementRows(), intakes = this.intakesBetween(date, date)): DayView {
     const views = meals.map((m) => this.mealView(m, look));
     const macros = dayMacros(views.filter((v) => v.eaten?.status !== 'skipped').map((v) => v.macros));
     const target = targetFor(date, day?.type ?? null, look.targets ??= this.targets());
@@ -734,16 +771,10 @@ export class Plan extends Tables {
 
   /** Remembers what it read, and also finds deleted records: past meals still need them. */
   private lookup(): Look {
-    const remember = <T>(get: (id: string) => T) => {
-      const known = new Map<string, T>();
-      return (id: string) => {
-        if (!known.has(id)) known.set(id, get(id));
-        return known.get(id)!;
-      };
-    };
     let ingredients: Map<string, Ingredient> | undefined;
+    let recipes: Map<string, Recipe> | undefined;
     let batches: Batch[] | undefined;
-    return { batches: () => (batches ??= this.batches()), ingredient: (id) => (ingredients ??= this.store.everyIngredient()).get(id), recipe: remember((id) => this.store.getRecipe(id, true)) };
+    return { batches: () => (batches ??= this.batches()), ingredient: (id) => (ingredients ??= this.store.everyIngredient()).get(id), recipe: (id) => (recipes ??= this.store.everyRecipe()).get(id) };
   }
 }
 
@@ -776,6 +807,11 @@ function flat<T>(row: Row): T {
 }
 /** Boxes know their batch. */
 const STOCK = 'SELECT s.*, b.batch_id FROM stock s LEFT JOIN boxes b ON b.id = s.id AND b.deleted_at IS NULL WHERE s.deleted_at IS NULL';
+const from = (kind: Kind) => (kind === 'stock' ? 'SELECT t.*, b.batch_id FROM stock t LEFT JOIN boxes b ON b.id = t.id AND b.deleted_at IS NULL' : `SELECT t.* FROM ${TABLE[kind]} t`);
+const MEAL_LIST = {
+  meal_changes: (which: string) => `SELECT * FROM meal_changes WHERE meal_id ${which} AND deleted_at IS NULL ORDER BY key`,
+  meal_items: (which: string) => `SELECT * FROM meal_items WHERE meal_id ${which} AND deleted_at IS NULL ORDER BY position`,
+};
 const day = (at: string) => today(new Date(at));
 const newId = () => crypto.randomUUID().slice(0, 13);
 function needDate(date: string) {

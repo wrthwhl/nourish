@@ -2,7 +2,7 @@
 import { recipeMacros, servingMacros, type Lookup, type Macros } from '../shared/macros.ts';
 import { INGREDIENT_DEFAULTS, RECIPE_DEFAULTS, ingredientSchema, recipeSchema, type Ingredient, type Item, type Recipe, type RecipeData, type Step } from '../shared/schema.ts';
 import { today } from '../shared/plan.ts';
-import { StoreError, Tables, clean, parse } from './tables.ts';
+import { StoreError, Tables, clean, parse, type Row } from './tables.ts';
 
 export { StoreError, type Sql } from './tables.ts';
 
@@ -79,6 +79,23 @@ export class Store extends Tables {
     const steps = this.all('SELECT * FROM steps WHERE recipe_id = ? AND deleted_at IS NULL ORDER BY position', id);
     const links = this.all(`SELECT sc.step_id, sc.component_id FROM step_components sc JOIN steps s ON s.id = sc.step_id
       WHERE s.recipe_id = ? AND sc.deleted_at IS NULL ORDER BY sc.component_id`, id);
+    return this.fullRecipe(r, c, items, steps, links);
+  }
+
+  /** All with five queries, deleted ones too. One by one would take too much computing time on Cloudflare. */
+  everyRecipe(): Map<string, Recipe> {
+    const by = (key: string, sql: string) => Map.groupBy(this.all(sql), (r) => r[key] as string);
+    const components = new Map(this.all('SELECT * FROM components').map((c) => [c.id as string, c]));
+    const items = by('recipe_id', 'SELECT * FROM recipe_items WHERE deleted_at IS NULL ORDER BY position');
+    const steps = by('recipe_id', 'SELECT * FROM steps WHERE deleted_at IS NULL ORDER BY position');
+    const links = by('recipe_id', 'SELECT s.recipe_id, sc.step_id, sc.component_id FROM step_components sc JOIN steps s ON s.id = sc.step_id WHERE sc.deleted_at IS NULL ORDER BY sc.component_id');
+    return new Map(this.all('SELECT * FROM recipes').map((r) => {
+      const c = components.get(r.id);
+      return [r.id, this.fullRecipe(r, c && (!c.deleted_at || c.deleted_at >= (r.deleted_at ?? '9')) ? c : undefined, items.get(r.id) ?? [], steps.get(r.id) ?? [], links.get(r.id) ?? [])];
+    }));
+  }
+
+  private fullRecipe(r: Row, c: Row | undefined, items: Row[], steps: Row[], links: Row[]): Recipe {
     return {
       id: r.id, title: r.title, concept: r.concept, notes: r.notes, base_servings: r.base_servings,
       component: c ? { basis: c.basis, main_item: c.main_item, fridge_days: c.fridge_days, freezer: !!c.freezer, thaw: c.thaw, reheat: c.reheat } : null,
