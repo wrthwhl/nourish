@@ -9,7 +9,7 @@ Last updated: Dec 23 2026. Marco decides when each stage starts.
 | 1 | Recipes, components, Claude connector | Built, a few items open |
 | 1b | Login and access away from home, on Cloudflare | Done |
 | 2 | Weekly plan | Done |
-| 3 | Simple stock list, shopping list sent to Migros | Live, inventory comes next |
+| 3 | Simple stock list, shopping list sent to Migros | Live, stock is filled |
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log and summaries, then offline use | Later |
@@ -72,7 +72,8 @@ Built and tested with made-up data, live since Dec 23
 - [x] Meals more than three weeks old no longer change the stock. This keeps the calculation short: about 3 ms on the Mac with two months of meals
 
 Open
-- [ ] Move the kitchen inventory over from Thymer after Marco has checked it, so there is only one list
+- [x] Kitchen inventory moved over from Thymer on Dec 23
+- [ ] Thymer inventory page points to Nourish, so there is only one list
 - [ ] Migros product numbers and pack sizes for what Marco buys
 - [ ] Plan-food skill uses the stock in Nourish
 - [ ] Marco takes one real list shopping
