@@ -1,11 +1,12 @@
 // Runs the store and amounts tests, plus checks of the engine itself, inside Cloudflare's version of SQLite.
 import assert from 'node:assert/strict';
 import { DurableObject } from 'cloudflare:workers';
-import { befores, test, tests } from './node-test.ts';
+import { test, tests } from './node-test.ts';
 import { current, emptySql } from './sql.ts';
 import '../store.test.ts';
 import '../amounts.test.ts';
 import '../plan.test.ts';
+import '../prep.test.ts';
 import '../stock.test.ts';
 import '../reminders.test.ts';
 
@@ -33,10 +34,10 @@ export class Tests extends DurableObject {
   async fetch() {
     current.storage = this.ctx.storage;
     const results = [];
-    for (const [name, run] of tests) {
+    for (const [name, run, before] of tests) {
       try {
         sql = undefined;
-        for (const b of befores) await b();
+        await before();
         await run();
         results.push({ name });
       } catch (e) {

@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+import { Store, type Sql } from '../server/db.ts';
+import { Plan } from '../server/plan.ts';
+import { addDays, today } from '../shared/plan.ts';
+import { inOrder, together, type PrepRecipe } from '../shared/prep.ts';
+import { seed } from './fixtures.ts';
+import { emptySql } from '#empty-sql';
+
+let sql: Sql;
+let store: Store;
+let plan: Plan;
+let T: string;
+beforeEach(() => {
+  T = today();
+  sql = emptySql();
+  store = new Store(sql);
+  seed(store);
+  store.saveIngredient({ id: 'squash', name: 'Squash' }, null);
+  store.saveRecipe({
+    id: 'roast', title: 'Roasted squash', component: { basis: 'raw', main_item: 'q', fridge_days: 3, freezer: false, thaw: '', reheat: '' },
+    items: [{ key: 'q', ingredient_id: 'squash', amount: 400, unit: 'g', state: 'raw' }, { key: 'p', ingredient_id: 'pepper', amount: 1, unit: 'pinch' }],
+    steps: [{ title: 'Roast', text: 'Roast {q}.', phase: 'batch', timer_s: 2400 }, { title: 'Box', text: 'Weigh.', phase: 'store' }],
+  }, null);
+  plan = new Plan(sql, store);
+});
+const meal = (id: string, days: number, component_id: string, amount: number, state: string) =>
+  ({ kind: 'meal', id, data: { date: addDays(T, days), role: id, items: [{ key: 'c', component_id, amount, unit: 'g', state }] } });
+const batch = (component_id: string, basis_g: number, cooked_g: number) => plan.weighed({ component_id, basis_g, cooked_g });
+const need = (id: string) => plan.prep().to_cook.find((t) => t.component_id === id);
+
+test('suggests what planned meals need within the fridge days', () => {
+  plan.change([meal('a', 1, 'cooked-lentils', 60, 'dry'), meal('b', 4, 'cooked-lentils', 70, 'dry'), meal('late', 5, 'cooked-lentils', 80, 'dry')]);
+  assert.equal(need('cooked-lentils')!.g, 130);
+  assert.deepEqual(need('cooked-lentils')!.meals.map((m) => m.id), ['a', 'b']);
+  assert.equal(need('cooked-lentils')!.about, null);
+  assert.equal(need('roast'), undefined);
+});
+
+test('takes off what is there, and ignores a few missing grams', () => {
+  plan.change([meal('a', 1, 'cooked-lentils', 60, 'dry'), meal('b', 2, 'cooked-lentils', 60, 'dry')]);
+  batch('cooked-lentils', 60, 129);
+  assert.equal(need('cooked-lentils')!.g, 60);
+  assert.deepEqual(need('cooked-lentils')!.meals.map((m) => m.id), ['b']);
+  batch('cooked-lentils', 57, 120);
+  assert.equal(need('cooked-lentils'), undefined);
+});
+
+test('a cooked weight is only converted with a batch that was weighed', () => {
+  plan.change([meal('a', 2, 'roast', 150, 'cooked')]);
+  assert.equal(need('roast')!.g, null);
+  assert.equal(need('roast')!.cooked_g, 150);
+  const id = batch('roast', 800, 500);
+  const box = plan.kitchen().foods.find((f) => f.component_id === 'roast')!.lots[0]!;
+  plan.change([{ kind: 'stock', id: box.id, base_version: box.version, data: { amount: 0 } }]);
+  assert.equal(need('roast')!.g, 240);
+  assert.equal(need('roast')!.about!.id, id);
+});
+
+test('a box that expires before the meal does not count', () => {
+  plan.change([meal('a', 3, 'roast', 160, 'cooked')]);
+  plan.weighed({ component_id: 'roast', basis_g: 800, cooked_g: 500, boxes: [{ cooked_g: 500, place: 'fridge', use_by: addDays(T, 1) }] });
+  assert.equal(need('roast')!.g, 260);
+});
+
+const chosen = (...list: [string, number][]) => list.map(([id, g]) => ({ recipe: plan.prep().components.find((c) => c.id === id) as PrepRecipe, g }));
+
+test('adds up the same ingredient, keeps different units apart', () => {
+  store.saveRecipe({
+    id: 'sear', title: 'Seared squash', component: { basis: 'raw', main_item: 'q', fridge_days: 3, freezer: false, thaw: '', reheat: '' },
+    items: [{ key: 'q', ingredient_id: 'squash', amount: 100, unit: 'g', state: 'raw' }, { key: 'p', ingredient_id: 'pepper', amount: 1, unit: 'tsp' }],
+    steps: [{ title: 'Sear', text: 'Sear {q}.', phase: 'batch', timer_s: 300 }],
+  }, null);
+  const list = together(chosen(['roast', 800], ['sear', 200]));
+  assert.deepEqual(list.map((i) => [i.name, i.amount, i.unit, i.for.length]), [['Squash', 1000, 'g', 2], ['Black pepper', 2, 'pinch', 1], ['Black pepper', 2, 'tsp', 1]]);
+});
+
+test('starts with what takes longest, and weighs what is ready first', () => {
+  const steps = inOrder(chosen(['cooked-lentils', 180], ['roast', 400]));
+  assert.deepEqual(steps.map((s) => s.key), ['roast/0', 'cooked-lentils/0', 'cooked-lentils/1', 'roast/1']);
+});
+
+test('knows what is at home', () => {
+  plan.change([{ kind: 'stock', data: { ingredient_id: 'squash', amount: 300, unit: 'g', place: 'cupboard' } }, { kind: 'stock', data: { ingredient_id: 'pepper', level: 'empty', place: 'cupboard' } }]);
+  const { home, empty } = plan.prep();
+  assert.equal(home['i/squash']!.amount, 300);
+  assert.deepEqual(empty, ['i/pepper']);
+});
+
+test('many changes by Claude do not mean many database queries', () => {
+  for (let i = 0; i < 30; i++) plan.propose([meal(`m${i}`, i % 5, 'cooked-lentils', 60, 'dry')], 'Test', true);
+  plan.propose([{ kind: 'stock', data: { ingredient_id: 'squash', amount: 300, unit: 'g', place: 'cupboard' } }], 'Test', true);
+  let queries = 0;
+  const count: Sql = { all: (q, ...a) => (queries++, sql.all(q, ...a)), tx: (fn) => sql.tx(fn) };
+  const counted = new Plan(count, new Store(count));
+  assert.ok(counted.week(T).changes.length > 0);
+  assert.ok(queries < 60, `week: ${queries}`);
+  queries = 0;
+  assert.equal(counted.kitchen().changes.length, 1);
+  assert.ok(queries < 40, `kitchen: ${queries}`);
+});

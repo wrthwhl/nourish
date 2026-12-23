@@ -44,6 +44,7 @@ export function TaskForm({ task, date }: { task?: Task; date: string }) {
   const { message, busy, change } = useChange(weekPath(date), ...(draft.date === date ? [] : [weekPath(draft.date)]));
   const { data: recipes } = useData<RecipeSummary[]>('recipes');
   const [sure, setSure] = useState(false);
+  const stores = task?.status === 'open' && recipes?.some((r) => r.id === task.recipe_id && r.is_component);
   const set = (v: Partial<typeof draft>) => setDraft({ ...draft, ...v });
   const back = `/day/${date}`;
   return (
@@ -51,7 +52,9 @@ export function TaskForm({ task, date }: { task?: Task; date: string }) {
       <Back to={back} />
       <h1>{task ? 'Task' : `New task, ${shortDate(date)}`}</h1>
       {message && <p class="bad" role="alert">{message}</p>}
-      {task?.recipe_id && <button class="primary" onClick={() => go(`/r/${task.recipe_id}/cook`)}>Cook ▸</button>}
+      {task && (stores ? <button class="primary" onClick={() => go(`/prep/task/${task.id}`)}>Start prep ▸</button>
+        : task.recipe_id ? <button class="primary" onClick={() => go(`/r/${task.recipe_id}/cook`)}>Cook ▸</button>
+        : task.about === 'prep' && task.status === 'open' && <button class="link" onClick={() => go(`/prep/task/${task.id}`)}>Start a prep session ▸</button>)}
       <form class="card" onSubmit={async (e) => {
         e.preventDefault();
         if (await change({ kind: 'task', id: task?.id ?? newId(), base_version: task?.version ?? null, data: { ...draft, time: draft.time || null } })) goUp(back);

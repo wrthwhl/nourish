@@ -109,11 +109,11 @@ function NumberInput({ value, onSave }: { value: number; onSave: (n: number) => 
 }
 
 /** Steps that mention an item. */
-export const stepsUsing = (recipe: RecipeView, key: string) =>
+export const stepsUsing = (recipe: Cookable, key: string) =>
   recipe.steps.flatMap((s, i) => (splitText(s.text).some((p) => typeof p !== 'string' && p.key === key) ? [i] : []));
 
 /** A recipe, or a planned meal, which also knows what comes from a weighed box. */
-export type Cookable = RecipeView & Pick<MealView['recipe'], 'cooked'>;
+export type Cookable = Omit<RecipeView, 'macros_per_serving' | 'used_in'> & Pick<MealView['recipe'], 'cooked'>;
 const cookedPart = (recipe: Cookable, item: Item) => {
   const part = recipe.cooked?.[item.key];
   if (!part || item.state === 'cooked') return null;

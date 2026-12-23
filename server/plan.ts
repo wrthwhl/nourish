@@ -3,8 +3,9 @@ import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEF
 import type { Lookup } from '../shared/macros.ts';
 import { addDays, batchFor, checkDay, dayMacros, mealMacros, mealRecipe, monday, placeFor, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount } from '../shared/amounts.ts';
+import type { PrepRecipe, ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
-import { countedSince, kitchen, leftNow, purchase, type Bought, type Kitchen, type KitchenInput, type LeftNow, type OpenMeal, type Portion } from '../shared/stock.ts';
+import { countedSince, kitchen, leftNow, purchase, type Bought, type Amount, type Kitchen, type KitchenInput, type LeftNow, type OpenMeal, type Portion } from '../shared/stock.ts';
 import { dueOn, lowText, supplyOf, takenOn, type Due, type MealFat, type Supply } from '../shared/supplements.ts';
 import { Store, type RecipeView } from './db.ts';
 import { StoreError, Tables, clean, parse, type Row, type Sql } from './tables.ts';
@@ -33,6 +34,9 @@ export type PlanningView = { targets: Target[]; rules: Rules | null; changes: Ch
 /** `open` are past meals Marco has not confirmed yet, `late` are past tasks that are still open. */
 export type WeekView = { from: string; days: DayView[]; open: OpenMeal[]; late: Task[]; changes: ChangeView[] };
 export type KitchenView = Kitchen & { items: ShoppingItem[]; changes: ChangeView[] };
+
+/** `home` is what is there by food, null when only a level is known. `empty` are those. */
+export type PrepView = { to_cook: ToCook[]; components: PrepRecipe[]; home: Record<string, Amount | null>; empty: string[] };
 
 /** `days` is what happened on the last days, newest first, only from the first day it was taken. */
 export type SupplementView = Supplement & { supply: Supply; days: { date: string; status: Intake['status'] | null; amount: number | null }[] };
@@ -96,6 +100,17 @@ export class Plan extends Tables {
     const look = this.lookup();
     const items = this.rows<ShoppingItem>('shopping');
     return { ...this.calculate(look, items, until), items, changes: this.activeChanges(look, ['stock', 'shopping', 'batch']) };
+  }
+
+  /** For cooking ahead: what the plan needs, and everything that can be stored. */
+  prep(): PrepView {
+    const look = this.lookup();
+    const { to_cook, foods } = this.calculate(look, []);
+    const components = this.store.listRecipes().filter((r) => r.is_component).map(({ id }): PrepRecipe => {
+      const r = look.recipe(id) as Recipe;
+      return { ...r, names: Object.fromEntries(r.items.map((i) => [i.key, (i.component_id ? look.recipe(i.component_id)?.title : look.ingredient(i.ingredient_id!)?.name) ?? i.key])) };
+    });
+    return { to_cook, components, home: Object.fromEntries(foods.map((f) => [f.key, f.left])), empty: foods.filter((f) => f.lots.every((l) => l.level === 'empty')).map((f) => f.key) };
   }
 
   /** With `before`, only what was eaten before that day comes off. */

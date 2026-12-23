@@ -9,6 +9,7 @@ import type { Amount, Food, LotView } from '../../shared/stock.ts';
 import { ConfirmCard } from './confirm.tsx';
 import { parseNumber, useData, useDraft } from './data.ts';
 import { Link, goUp, swap } from './nav.tsx';
+import { PrepLink } from './prep.tsx';
 import { Back, Suggestions, newId, shortDate, useChange } from './plan.tsx';
 
 export const amount = (a: Amount) => formatAmount(a.amount, a.unit);
@@ -50,6 +51,7 @@ export function StockPage() {
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       <ConfirmCard meals={data.open} reload={[]} folded />
       <input class="search" type="search" placeholder="Search your stock" aria-label="Search your stock" value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
+      <PrepLink />
       {foods.some((f) => f.if_eaten) && <p class="quiet">* if you ate the meals not confirmed yet</p>}
       {!foods.length && !boxes.length && <p class="message">{q ? 'Not in your stock.' : 'Nothing entered yet. Add food here, or tell Claude what you have.'}</p>}
       {boxes.length > 0 && (

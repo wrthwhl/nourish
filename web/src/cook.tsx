@@ -164,10 +164,10 @@ export function Gather({ recipe, home, servings, progress, update }: Parameters<
   );
 }
 
-const Awake = ({ on, reason, retry }: ReturnType<typeof useScreenOn>) =>
+export const Awake = ({ on, reason, retry }: ReturnType<typeof useScreenOn>) =>
   <p class={`awake ${on ? 'on' : ''}`}>{on ? 'Screen stays on' : <button class="link" onClick={retry}>Screen can lock. {reason}</button>}</p>;
 
-function CookButtons({ children }: { children: preact.ComponentChildren }) {
+export function CookButtons({ children }: { children: preact.ComponentChildren }) {
   const [slot, setSlot] = useState<Element | null>(null);
   useEffect(() => setSlot(document.getElementById('dock-slot')), []);
   return slot && createPortal(<div class="cook-buttons">{children}</div>, slot);
@@ -179,7 +179,7 @@ function LinkedStorage({ id }: { id: string }) {
 }
 
 /** Keeps the screen on while cooking. Browsers allow this only over HTTPS (or on this computer). */
-function useScreenOn() {
+export function useScreenOn() {
   const [on, setOn] = useState(false);
   const [reason, setReason] = useState('');
   const [attempt, setAttempt] = useState(0);

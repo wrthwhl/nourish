@@ -1,6 +1,7 @@
 // Cooked food goes on the scale once: that makes the boxes, and later meals show cooked grams.
 import { useState } from 'preact/hooks';
 import type { RecipeSummary, RecipeView } from '../../server/db.ts';
+import type { PrepRecipe } from '../../shared/prep.ts';
 import type { KitchenView } from '../../server/plan.ts';
 import { formatAmount, scale } from '../../shared/amounts.ts';
 import { addDays, today } from '../../shared/plan.ts';
@@ -12,17 +13,18 @@ import { Back, newId, shortDate, useChange } from './plan.tsx';
 
 const g = (n: number) => formatAmount(n, 'g');
 
-/** On the recipe it opens with a tap, in the last step of cooking it is already open. */
-export function WeighCard({ recipe, servings, open = false }: { recipe: RecipeView; servings: number; open?: boolean }) {
+type Extra = { draft?: string; onSaved?: (id: string) => void };
+/** On the recipe it opens with a tap, in the last step of cooking it is already open. A prep session keeps what was saved itself (`onSaved`). */
+export function WeighCard({ recipe, servings, open = false, ...extra }: { recipe: PrepRecipe; servings: number; open?: boolean } & Extra) {
   const [shown, setShown] = useState(open);
   const main = recipe.items.find((i) => i.key === recipe.component!.main_item)!;
-  if (!shown) return <p class="add-row"><button onClick={() => setShown(true)}>Weigh what you cooked</button></p>;
-  return <Weigh recipe={recipe} basis={+scale(main.amount, recipe.base_servings, servings).toFixed(0)} />;
+  if (!shown && !open) return <p class="add-row"><button onClick={() => setShown(true)}>Weigh what you cooked</button></p>;
+  return <Weigh recipe={recipe} basis={+scale(main.amount, recipe.base_servings, servings).toFixed(0)} {...extra} />;
 }
 
-function Weigh({ recipe, basis }: { recipe: RecipeView; basis: number | null }) {
+function Weigh({ recipe, basis, draft = '', onSaved }: { recipe: PrepRecipe; basis: number | null } & Extra) {
   const c = recipe.component!;
-  const field = `weigh/${recipe.id}`;
+  const field = `weigh/${recipe.id}${draft}`;
   const { message, busy, run } = useChange('kitchen');
   const [into, setInto] = useDraft(`${field}/in`, basis === null ? '' : String(basis));
   const [cooked, setCooked] = useDraft(`${field}/out`, '');
@@ -44,7 +46,7 @@ function Weigh({ recipe, basis }: { recipe: RecipeView; basis: number | null }) 
       const id = newId();
       const use_by = place === 'fridge' ? useBy : null;
       const boxes = (two ? [b - two, two] : [b]).map((cooked_g) => ({ cooked_g, place, use_by }));
-      if (await run('weighed', { id, component_id: recipe.id, basis_g: a, cooked_g: b, boxes })) setSaved(id);
+      if (await run('weighed', { id, component_id: recipe.id, basis_g: a, cooked_g: b, boxes })) (onSaved ?? setSaved)(id);
     }}>
       <h2>Weigh what you cooked</h2>
       <p class="quiet">Before you eat from it, and without the box.</p>
@@ -62,7 +64,7 @@ function Weigh({ recipe, basis }: { recipe: RecipeView; basis: number | null }) 
 }
 
 /** Says at once how much goes on the plate. */
-function Weighed({ id, recipe, again }: { id: string; recipe: RecipeView; again: () => void }) {
+export function Weighed({ id, recipe, again }: { id: string; recipe: PrepRecipe; again?: () => void }) {
   const { data } = useData<KitchenView>('kitchen');
   const [checking, setChecking] = useState(true);
   const boxes = data?.foods.find((f) => f.component_id === recipe.id)?.lots.filter((l) => l.batch_id === id) ?? [];
@@ -75,7 +77,7 @@ function Weighed({ id, recipe, again }: { id: string; recipe: RecipeView; again:
       {[...meals.values()].map((n) => <p key={n[0]!.meal_id}><Link to={`/meal/${n[0]!.meal_id}`}>{n[0]!.title}</Link>, {n[0]!.date === today() ? 'today' : shortDate(n[0]!.date)}: <b>{g(n.reduce((s, x) => s + x.g, 0))}</b></p>)}
       {batch && !meals.size && <p class="quiet">No planned meal uses it yet.</p>}
       {checking && <Left ids={[id]} title="Taken off your stock" reload={[]} close={() => setChecking(false)} />}
-      <p><Link to={`/food/c/${recipe.id}`}>See the box</Link> · <button class="link" onClick={again}>Another batch</button></p>
+      <p><Link to={`/food/c/${recipe.id}`}>See the box</Link>{again && <> · <button class="link" onClick={again}>Another batch</button></>}</p>
     </section>
   );
 }

@@ -33,7 +33,7 @@ const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recip
 - Migros: after his OK, put the items on his Migros list with the Migros connector. Never remove or change what he put there himself; the connector sets a quantity, so read the list first and add to what is there. Then record the packs with change_stock (kind shopping). He does not tick items off: they disappear from the Migros list when he buys them. So later compare: what was sent and is gone was probably bought. Ask, then use record_purchase.
 - Eating out or anything without a recipe or label: estimate the macros, save them as estimate, tell Marco the numbers and that they are estimated. Never use an estimate for food whose values are in Nourish, and never put estimates into ingredients.
 - The plan is what is planned. Only meals marked as eaten were eaten.
-- Known limit: Nourish runs on Cloudflare's free plan, meant for 10 ms of computing time per request. Some connector calls have taken up to 14 ms without being refused. If a call fails with a server error (such as 503 or Cloudflare error 1102), this may be why. For a read, try once more. For a save, read the record first to see whether it was saved. If it keeps failing, tell Marco and mention this limit instead of retrying.`;
+- Known limit: Nourish runs on Cloudflare's free plan, meant for 10 ms of computing time per request. Some connector calls have taken up to 46 ms without being refused. If a call fails with a server error (such as 503 or Cloudflare error 1102), this may be why. For a read, try once more. For a save, read the record first to see whether it was saved. If it keeps failing, tell Marco and mention this limit instead of retrying.`;
 
 const baseVersion = z.number().int().nullable().default(null).describe('version you read; leave out only for a new record');
 const read = { readOnlyHint: true, openWorldHint: false };
@@ -82,9 +82,10 @@ function planForClaude(plan: Plan, date: string) {
 
 const size = (a: { amount: number; unit: 'g' | 'pc' | (string & {}) } | null) => a && formatAmount(a.amount, a.unit as 'g');
 function stockForClaude(plan: Plan) {
-  const { today: now, until, foods, open, changes } = plan.kitchen();
+  const { today: now, until, foods, open, changes, to_cook } = plan.kitchen();
   return {
     today: now, planned_until: until, open_meals: open,
+    to_cook: to_cook.map((t) => ({ component_id: t.component_id, title: t.title, amount: t.g === null ? `${formatAmount(t.cooked_g, 'g')} cooked, ${t.basis} weight unknown` : `${t.about ? 'about ' : ''}${formatAmount(t.g, 'g')} ${t.basis}`, for_meals: t.meals.map((m) => `${m.title}, ${m.date}`) })),
     foods: foods.map((f) => short({
       name: f.name, ingredient_id: f.ingredient_id, component_id: f.component_id, left: f.cooked_left === null ? size(f.left) : `${formatAmount(f.cooked_left, 'g')} cooked`, made_from: f.component_id && size(f.left), left_if_open_meals_were_eaten: size(f.if_eaten),
       planned_meals_need: f.needed.map(size).join(' + '), more_used_than_was_there: f.short || null, not_counted: f.unclear,
@@ -192,7 +193,7 @@ export function mcpHandler(store: Store, plan: Plan) {
     }, async ({ id, action }) => run(() => change(plan.resolve(id, action))));
 
     server.registerTool('get_stock', {
-      description: 'What Marco has at home: amounts left, use-by dates, what planned meals still need, and past meals not confirmed yet. Read this first for any question about food at home.', annotations: read,
+      description: 'What Marco has at home: amounts left, use-by dates, what planned meals still need, past meals not confirmed yet, and cooked food that no box covers (to_cook), which he can cook in a prep session in the app. Read this first for any question about food at home.', annotations: read,
     }, async () => run(() => stockForClaude(plan)));
 
     server.registerTool('get_supplements', {
