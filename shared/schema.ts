@@ -194,6 +194,49 @@ export const MEAL_TIME_DEFAULTS = { exact: false, important: false, start_min: n
 export const reminderSettingsSchema = z.object({ prep: z.boolean(), cook: z.boolean(), shop: z.boolean(), evening: z.boolean(), evening_at: time });
 export const REMINDER_DEFAULTS = { prep: true, cook: true, shop: true, evening: true, evening_at: '20:00' };
 
+// ---------- supplements and medicines ----------
+
+export const TIMINGS = ['time', 'fat', 'free'] as const;
+const supplementFields = z.object({
+  id: z.string().regex(/^[\w-]+$/),
+  name: z.string().trim().min(1).max(40).describe('short, as in the notification, e.g. "Zinc"'),
+  product: z.string().describe('brand and full product name'),
+  strength: z.string().describe('per unit, as on the label, e.g. "15 mg zinc per tablet"'),
+  medicine: z.boolean(),
+  prescribed: z.boolean().describe('true when it needs a prescription'),
+  amount: z.number().positive().describe('taken at once, in unit'),
+  unit: z.string().trim().min(1).describe('singular, e.g. "tablet", "softgel", "g"'),
+  timing: z.enum(TIMINGS).describe('time: daily at a fixed time. fat: daily with the planned meal that has the most fat. free: only now and then, never reminded of or counted as missed'),
+  time: time.nullable().describe('only for timing "time": remind when it is not ticked by then, Swiss time'),
+  hint: z.string().max(60).describe('a few words for the day view, e.g. "First thing in the morning"'),
+  remind: z.boolean(),
+  important: z.boolean().describe('true repeats the reminder every 2 hours until it is ticked'),
+  note: z.string().describe('why, and what the doctor or leaflet says, with the source'),
+  link: z.union([z.literal(''), z.url({ protocol: /^https?$/ })]),
+  from_date: date,
+  until_date: date.nullable().describe('last day he took it. null: still takes it'),
+  count: z.number().nonnegative().nullable().describe('how much is there right now, in unit. A new count replaces the calculated amount. null: never counted'),
+  counted_at: z.iso.datetime().nullable().describe('set by the app when count is saved'),
+  pack: z.number().positive().nullable().describe('in one pack, in unit'),
+  warn_at: z.number().nonnegative().describe('say so when only this many doses are left'),
+  ordered_on: date.nullable().describe('ordered or renewed, not here yet. Emptied by a new count'),
+});
+export const SUPPLEMENT_DEFAULTS = { product: '', strength: '', medicine: false, prescribed: false, unit: 'capsule', timing: 'free', time: null, hint: '', remind: true, important: false, note: '', link: '', until_date: null, count: null, counted_at: null, pack: null, warn_at: 14, ordered_on: null };
+export const supplementSchema = supplementFields.superRefine((s, ctx) => {
+  if ((s.timing === 'time') !== (s.time !== null)) ctx.addIssue({ code: 'custom', message: s.time ? 'only for timing "time"' : 'set a time', path: ['time'] });
+  if (s.until_date && s.until_date < s.from_date) ctx.addIssue({ code: 'custom', message: 'is before the first day', path: ['until_date'] });
+});
+
+const intakeFields = z.object({
+  id: z.string().regex(/^[\w-]+\/\d{4}-\d\d-\d\d$/, 'use supplement id/date, e.g. "zinc/2026-12-28"'),
+  supplement_id: z.string(),
+  date,
+  status: z.enum(['taken', 'skipped']),
+  amount: z.number().positive().describe('really taken, in the unit of the supplement. Leave out for the usual amount'),
+  at: z.iso.datetime().describe('set by the app'),
+});
+export const intakeSchema = intakeFields;
+
 // ---------- stock and shopping ----------
 
 export const PLACES = ['fridge', 'freezer', 'cupboard'] as const;
@@ -269,10 +312,15 @@ const planKinds = [
   z.object({ kind: z.literal('task'), id: z.string().optional().describe('leave out for a new task'), base_version: base, data: taskFields.omit({ id: true }).partial().nullable() }),
   z.object({ kind: z.literal('meal_time'), id: z.string().describe('id of the meal'), base_version: base, data: mealTimeFields.omit({ id: true }).partial().nullable().describe('null: the meal has no time') }),
 ] as const;
+const supplementKinds = [
+  z.object({ kind: z.literal('supplement'), id: z.string().describe('for a new one a short id such as "zinc"'), base_version: base, data: supplementFields.omit({ id: true }).partial().nullable().describe('null removes it with its history. If he only stopped taking it, set until_date') }),
+  z.object({ kind: z.literal('intake'), id: intakeFields.shape.id.describe('supplement id/date, e.g. "zinc/2026-12-28"'), base_version: base, data: intakeFields.pick({ status: true, amount: true, at: true }).partial().nullable().describe('null: not ticked') }),
+] as const;
+export const supplementChange = z.discriminatedUnion('kind', supplementKinds);
 export const mealPlanChange = z.discriminatedUnion('kind', planKinds);
 export const kitchenChange = z.discriminatedUnion('kind', [stockChange, shoppingChange]);
 export const extraChange = shoppingChange;
-export const planChangeSchema = z.discriminatedUnion('kind', [...planKinds, stockChange, shoppingChange]);
+export const planChangeSchema = z.discriminatedUnion('kind', [...planKinds, ...supplementKinds, stockChange, shoppingChange]);
 
 type Stamps = { version: number; created_at: string; updated_at: string };
 export type IngredientInput = z.input<typeof ingredientSchema>;
@@ -291,6 +339,8 @@ export type Rules = z.output<typeof rulesSchema> & Stamps;
 export type Lot = z.output<typeof stockSchema> & Stamps;
 export type Eaten = z.output<typeof eatenSchema> & Stamps;
 export type Task = z.output<typeof taskSchema> & Stamps;
+export type Supplement = z.output<typeof supplementSchema> & Stamps;
+export type Intake = z.output<typeof intakeSchema> & Stamps;
 export type MealTime = z.output<typeof mealTimeSchema> & Stamps;
 export type ReminderSettings = z.output<typeof reminderSettingsSchema>;
 export type ShoppingItem = z.output<typeof shoppingSchema> & Stamps;

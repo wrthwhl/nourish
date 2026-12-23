@@ -268,3 +268,45 @@ CREATE TABLE IF NOT EXISTS reminder_settings (
   evening_at TEXT NOT NULL,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
+
+-- ---------- supplements and medicines ----------
+
+CREATE TABLE IF NOT EXISTS supplements (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL, -- short, as in the notification
+  product TEXT NOT NULL,
+  strength TEXT NOT NULL,
+  medicine INTEGER NOT NULL,
+  prescribed INTEGER NOT NULL,
+  amount REAL NOT NULL CHECK (amount > 0), -- taken at once
+  unit TEXT NOT NULL,
+  timing TEXT NOT NULL, -- time, fat or free
+  time TEXT, -- Swiss time to remind at if not ticked by then, only for timing "time"
+  hint TEXT NOT NULL,
+  remind INTEGER NOT NULL,
+  important INTEGER NOT NULL,
+  note TEXT NOT NULL,
+  link TEXT NOT NULL,
+  from_date TEXT NOT NULL,
+  until_date TEXT, -- last day, when it was stopped
+  count REAL, -- what was there when it was counted. What is left is calculated
+  counted_at TEXT,
+  pack REAL,
+  warn_at REAL NOT NULL, -- say so when only this many doses are left
+  ordered_on TEXT,
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+-- What was really taken. The amount is kept, so an older dose stays in the history.
+CREATE TABLE IF NOT EXISTS intakes (
+  id TEXT PRIMARY KEY, -- supplement id / date
+  supplement_id TEXT NOT NULL REFERENCES supplements(id),
+  date TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('taken', 'skipped')),
+  amount REAL NOT NULL,
+  at TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS intakes_date ON intakes(date);

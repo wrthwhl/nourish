@@ -16,11 +16,12 @@ export const monday = (date: string) => addDays(date, -((new Date(`${date}T12:00
 
 /** Only to find a place for a task with a time among meals without one. */
 const USUAL: [RegExp, string][] = [[/breakfast/i, '08:00'], [/coffee/i, '09:00'], [/smoothie/i, '10:00'], [/brunch|egg salad/i, '11:00'], [/lunch/i, '12:30'], [/snack/i, '16:00'], [/dessert/i, '20:00'], [/dinner/i, '19:00'], [/gym/i, '17:00']];
+export const usualTime = (role: string) => USUAL.find(([r]) => r.test(role))?.[1];
 export type Placed = { position: number; time: string | null; role?: string };
 /** The position for something at this time: after everything earlier. Without a time it goes last. */
 export function placeFor(time: string | null, others: Placed[]): number {
   const all = others.toSorted((a, b) => a.position - b.position);
-  const at = (o: Placed) => o.time ?? USUAL.find(([r]) => r.test(o.role ?? ''))?.[1];
+  const at = (o: Placed) => o.time ?? usualTime(o.role ?? '');
   const before = time ? all.findLastIndex((o) => (at(o) ?? '99') <= time) : all.length - 1;
   const [a, b] = [all[before]?.position, all[before + 1]?.position];
   return a === undefined ? (b === undefined ? 1 : b - 1) : b === undefined ? a + 1 : (a + b) / 2;

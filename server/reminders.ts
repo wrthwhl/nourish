@@ -1,7 +1,7 @@
 // Which phones get reminders, what was sent, and what comes next. push.ts does the sending.
 import * as z from 'zod';
 import { addDays, today } from '../shared/plan.ts';
-import { cookReminder, eveningCheck, eveningId, nextEvening, nextTime, taskReminder, type Reminder, type Sent } from '../shared/reminders.ts';
+import { cookReminder, eveningCheck, eveningId, nextEvening, nextTime, takeReminders, taskReminder, type Reminder, type Sent } from '../shared/reminders.ts';
 import { REMINDER_DEFAULTS, reminderSettingsSchema, type ReminderSettings } from '../shared/schema.ts';
 import type { Plan } from './plan.ts';
 import { isPushService, newKey, send, type Phone, type PushKey } from './push.ts';
@@ -81,10 +81,15 @@ export class Reminders extends Tables {
     // Done on a task also ticks it off, also when it was moved in the meantime.
     const task = id.match(/^task\/([^/]+)\//)?.[1];
     if (task && action === 'done') this.plan.tick(task);
+    const [, date, timing, at] = id.match(/^take\/([^/]+)\/(time|fat)\/(.+)$/) ?? [];
+    // With a meal: also when the plan changed and it is another meal now.
+    if (date && action === 'done') this.plan.takeAll(date, (d) => d.remind && d.timing === timing && (timing === 'fat' || d.at === at));
   }
 
   /** The reminder as it is now, or undefined when the task or meal was moved, ticked or removed. */
   private reminder(id: string): Reminder | undefined {
+    const date = id.match(/^(?:take|pack)\/([^/]+)\//)?.[1];
+    if (date) return this.plan.toTake([date]).flatMap((d) => takeReminders(d.date, d.take)).find((r) => r.id === id);
     const { tasks, cooking } = this.plan.toRemind('0000');
     return [...tasks.map(taskReminder), ...cooking.map(cookReminder)].find((r) => r?.id === id) ?? undefined;
   }
@@ -104,9 +109,11 @@ export class Reminders extends Tables {
     const settings = this.settings();
     const day = today(new Date(now));
     const { tasks, cooking } = this.plan.toRemind(addDays(day, -1));
+    const take = this.phones().length ? this.plan.toTake([day, addDays(day, 1)]) : [];
     const all = [
       ...tasks.filter((t) => settings[t.about]).map((t) => ({ reminder: taskReminder(t), since: Date.parse(t.updated_at) })),
       ...(settings.cook ? cooking.map((m) => ({ reminder: cookReminder(m), since: Date.parse(m.updated_at) })) : []),
+      ...take.flatMap(({ date, take }) => takeReminders(date, take).map((reminder) => ({ reminder, since: Math.max(...take.map((d) => Date.parse(d.created_at))) }))),
     ];
     const sent = new Map(this.all("SELECT id, due_at, sent_at, answer FROM reminders WHERE deleted_at IS NULL").map((r) => [r.id as string, r as Sent]));
     const out: ReturnType<Reminders['coming']> = [];

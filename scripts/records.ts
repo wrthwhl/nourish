@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 export const LIVE = 'https://nourish.example.com';
 export const KEYCHAIN = 'nourish-mac-key';
 type Rec = { id: string; [field: string]: any };
-export type PlanRecords = { days: Rec[]; meals: Rec[]; targets: Rec[]; rules: Rec | null; eaten?: Rec[]; tasks?: Rec[]; times?: Rec[]; stock?: Rec[]; shopping?: Rec[]; deleted: { ingredients: Rec[]; recipes: Rec[] } };
+export type PlanRecords = { days: Rec[]; meals: Rec[]; targets: Rec[]; rules: Rec | null; eaten?: Rec[]; tasks?: Rec[]; times?: Rec[]; supplements?: Rec[]; intakes?: Rec[]; stock?: Rec[]; shopping?: Rec[]; deleted: { ingredients: Rec[]; recipes: Rec[] } };
 /** Drafts and older backups have no plan. */
 export type Records = { ingredients: Rec[]; recipes: Rec[]; plan?: PlanRecords };
 type Fetch = typeof fetch;
@@ -104,6 +104,11 @@ async function addPlan(to: Connection, plan: PlanRecords, added: string[], skipp
   for (const { id } of again.recipes.toReversed()) await to.call('delete_recipe', { id, base_version: (await to.call('get_recipe', { id })).version });
   for (const { id } of again.ingredients) await to.call('delete_ingredient', { id, base_version: ((await to.call('list_ingredients', { search: id })) as Rec[]).find((i) => i.id === id)!.version });
   const meals = changes.splice(0);
+  add('supplement', plan.supplements ?? [], there.supplements ?? []);
+  // Their supplement and day are in the id.
+  add('intake', (plan.intakes ?? []).map(({ supplement_id, date, ...i }) => i as Rec), there.intakes ?? []);
+  for (let i = 0; i < changes.length; i += 25) await to.call('change_supplements', { reason: 'Restored from a copy', changes: changes.slice(i, i + 25) });
+  meals.push(...changes.splice(0));
   add('stock', plan.stock ?? [], there.stock ?? []);
   add('shopping', plan.shopping ?? [], there.shopping ?? []);
   for (let i = 0; i < changes.length; i += 25) await to.call('change_stock', { reason: 'Restored from a copy', changes: changes.slice(i, i + 25) });
@@ -114,7 +119,7 @@ async function addPlan(to: Connection, plan: PlanRecords, added: string[], skipp
 export function differences(a: Records, b: Records): string[] {
   const out: string[] = [];
   const lists = ({ ingredients, recipes, plan }: Records): Record<string, Rec[]> => ({
-    ingredients, recipes, ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals, targets: plan.targets, rules: plan.rules ? [plan.rules] : [], eaten: plan.eaten ?? [], tasks: plan.tasks ?? [], times: plan.times ?? [], stock: plan.stock ?? [], shopping: plan.shopping ?? [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes }),
+    ingredients, recipes, ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals, targets: plan.targets, rules: plan.rules ? [plan.rules] : [], eaten: plan.eaten ?? [], tasks: plan.tasks ?? [], times: plan.times ?? [], supplements: plan.supplements ?? [], intakes: plan.intakes ?? [], stock: plan.stock ?? [], shopping: plan.shopping ?? [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes }),
   });
   const [la, lb] = [lists(a), lists(b)];
   for (const kind of Object.keys(la)) {

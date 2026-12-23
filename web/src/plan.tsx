@@ -10,6 +10,7 @@ import { post, useData, useDraft } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
 import { ConfirmCard } from './confirm.tsx';
 import { MealList, entriesOf } from './meals.tsx';
+import { TakeCard } from './supplements.tsx';
 import { LateTasks } from './task.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
 
@@ -159,6 +160,7 @@ export function DayPage({ date }: { date: string }) {
       {message && <p class="bad" role="alert">{message}</p>}
       <Suggestions changes={changes} reload={path} />
       {date === today() && <LateTasks tasks={week.late} reload={path} />}
+      <TakeCard key={date} day={day} reload={path} />
       {retime && entries[retime.from] && (
         <form class="ask" ref={askRef} onSubmit={async (e) => {
           e.preventDefault();
@@ -170,11 +172,11 @@ export function DayPage({ date }: { date: string }) {
         </form>
       )}
       <MealList entries={entries} reload={path} confirm={date <= today()} busy={busy} move={move}
-        info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}</>}
+        info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}</>}
         add={<><Link to={`/day/${date}/new`}>+ Meal</Link><Link to={`/day/${date}/task`}>+ Task</Link></>} />
       {day.meals.length > 0 && <DayTotal day={day} />}
       <NoteCard field={`day/${date}`} title="Note for the day" value={day.note} save={(note) => set({ note })} />
-      <Link to="/reminders" class="link">Reminders</Link>
+      <div class="row"><Link to="/supplements" class="link">Supplements</Link><Link to="/reminders" class="link">Reminders</Link></div>
     </>
   );
 }

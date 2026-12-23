@@ -19,10 +19,10 @@ export const entriesOf = (day: DayView): Entry[] => [
   ...day.tasks.map((task): Entry => ({ id: task.id, position: task.position, title: task.title, time: task, task })),
 ].sort((a, b) => a.position - b.position);
 
-/** Takes reminders for a ticked task off the phone's screen. */
-async function clearNotifications(id: string) {
+/** Takes reminders for something ticked off the phone's screen. */
+export async function clearNotifications(start: string) {
   const r = await navigator.serviceWorker?.getRegistration();
-  for (const n of (await r?.getNotifications()) ?? []) if (n.tag.startsWith(`task/${id}/`)) n.close();
+  for (const n of (await r?.getNotifications()) ?? []) if (n.tag.startsWith(start)) n.close();
 }
 
 type Props = { entries: Entry[]; reload: string; confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren; add: ComponentChildren };
@@ -31,7 +31,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
   const { eat, skip, change, busy: saving, message, question } = useConfirm([reload], (id) => entries.find((m) => m.id === id)?.title ?? '');
   const busy = saving || moving;
   const setTask = (t: Task, status: Task['status']) => {
-    if (status !== 'open') void clearNotifications(t.id).catch(() => {});
+    if (status !== 'open') void clearNotifications(`task/${t.id}/`).catch(() => {});
     return change({ kind: 'task', id: t.id, base_version: t.version, data: { status } });
   };
   const list = useRef<HTMLUListElement>(null);

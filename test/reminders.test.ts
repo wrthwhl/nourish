@@ -279,3 +279,118 @@ test('a task can point to a recipe, which then cannot be deleted', () => {
   assert.throws(() => parts.plan.change([{ kind: 'task', id: 'x', data: { date: T, title: 'x', recipe_id: 'nope' } }]), /No recipe/);
   assert.throws(() => parts.store.deleteRecipe(recipe.id, parts.store.getRecipe(recipe.id)!.version), /planned for|used/);
 });
+
+// ---------- supplements and medicines ----------
+
+const supp = (id: string, data: object) => ({ kind: 'supplement' as const, id, data: { name: id, amount: 1, unit: 'tablet', from_date: '2026-01-01', ...data } });
+const intake = (id: string, date: string, data: object | null = { status: 'taken' }, base_version: number | null = null) => plan.change([{ kind: 'intake', id: `${id}/${date}`, base_version, data }]);
+const estimate = (fat_g: number) => ({ estimate: { kcal: 500, fat_g } });
+const meal = (id: string, role: string, data: object, date = D) => ({ kind: 'meal' as const, id, data: { date, role, ...data } });
+const take = (date = D) => plan.week(date).days.find((d) => d.date === date)!.take;
+
+test('with a fatty meal: the fattest at home, or one away if nothing at home has enough', () => {
+  start();
+  plan.change([supp('zinc', { timing: 'fat', amount: 2, unit: 'softgel' }), meal('lunch', 'Lunch', { items: [{ key: 'e', ingredient_id: 'egg', amount: 2, unit: 'pc' }] }), meal('away', 'Dinner', estimate(40))]);
+  assert.equal(take()[0]!.dose, '2 softgels');
+  assert.deepEqual(take()[0]!.with, { id: 'lunch', title: 'Lunch', out: false, time: '12:30' }); // 10 g of fat
+  plan.change([{ kind: 'eaten', id: 'lunch', data: { status: 'skipped' } }]);
+  assert.deepEqual(take()[0]!.with, { id: 'away', title: 'Dinner', out: true, time: '19:00' });
+  plan.change([{ kind: 'meal_time', id: 'away', data: { time: '18:00' } }]);
+  assert.equal(take()[0]!.at, '18:00');
+  assert.equal(take(addDays(D, 1))[0]!.with, null);
+});
+
+test('one reminder names what is due together, and only an important one repeats until it is ticked', async () => {
+  ready();
+  plan.change([supp('Pill', { timing: 'time', time: '10:00', important: true, medicine: true }), supp('B12', { timing: 'time', time: '10:00' }), supp('Later', { timing: 'time', time: '11:00' }), supp('Quiet', { timing: 'time', time: '10:00', remind: false }), supp('Free', { timing: 'free' })]);
+  assert.deepEqual(await day('08:00', '23:00'), ['10:00 Pill, B12', '11:00 Later', '12:00 Pill, B12', '14:00 Pill, B12', '16:00 Pill, B12', '18:00 Pill, B12', '20:00 Pill, B12', '22:00 Pill, B12']);
+  const next = addDays(D, 1);
+  await day('08:00', '10:00', next);
+  r.answer({ id: `take/${next}/time/10:00`, action: 'later' }, at('10:05', next));
+  assert.deepEqual(await day('10:06', '12:30', next), ['11:00 Later', '11:05 Pill, B12', '12:00 Pill, B12']);
+});
+
+test('taking it along when eating out', async () => {
+  ready();
+  plan.change([supp('Zinc', { timing: 'fat' }), meal('away', 'Lunch', estimate(22))]);
+  assert.deepEqual(await day('08:00', '23:00'), ['10:30 Take along: Zinc', '12:30 Zinc']);
+});
+
+test('Taken in the notification ticks what it named, and ticked ones are not reminded of', async () => {
+  start();
+  const T = today();
+  plan.change([supp('a', { timing: 'time', time: '10:00' }), supp('b', { timing: 'time', time: '10:00' }), supp('c', { timing: 'time', time: '12:00' }), supp('fat', { timing: 'fat' }), supp('free', {})]);
+  r.addPhone(PHONE);
+  r.saveSettings({ evening: false });
+  intake('a', T, { status: 'skipped' });
+  const id = `take/${T}/time/10:00`;
+  assert.throws(() => r.answer({ id, action: 'done' }), /No such/);
+  // Created now, so times of today that have passed are left out. Send the ones of tomorrow instead.
+  const next = addDays(T, 1);
+  assert.deepEqual(await day('08:00', '13:00', next), ['10:00 a, b', '12:00 c']);
+  plan.takeAll(T, (d) => d.at === '10:00');
+  assert.deepEqual(take(T).map((d) => [d.id, d.intake?.status]), [['a', 'skipped'], ['b', 'taken'], ['c', undefined], ['fat', undefined], ['free', undefined]]);
+  assert.deepEqual(plan.evening(T, true).take, ['c', 'fat']);
+});
+
+test('the button in the notification ticks for real, Packed does not', async () => {
+  ready();
+  const T = today();
+  plan.change([supp('a', { timing: 'time', time: '23:59' }), supp('b', { timing: 'time', time: '23:59' }), supp('f', { timing: 'fat' }), meal('away', 'Dinner', estimate(22), T), { kind: 'meal_time', id: 'away', data: { time: '23:58' } }]);
+  assert.deepEqual(await day('23:58', '23:59', T), ['23:58 f', '23:59 a, b']);
+  assert.deepEqual(sent[0]!.actions.map((x) => x.title), ['All taken', 'Later']);
+  r.answer({ id: `take/${T}/time/23:59`, action: 'done' });
+  assert.deepEqual(take(T).filter((d) => d.intake).map((d) => d.id), ['a', 'b']);
+  r.answer({ id: `take/${T}/fat/23:58`, action: 'done' });
+  assert.equal(take(T).filter((d) => d.intake).length, 3);
+  const next = addDays(T, 1);
+  plan.change([meal('away2', 'Lunch', estimate(22), next)]);
+  assert.deepEqual(await day('10:29', '10:31', next), ['10:30 Take along: f']);
+  r.answer({ id: `pack/${next}/fat/12:30`, action: 'done' });
+  assert.equal(take(next).filter((d) => d.intake).length, 0);
+  assert.deepEqual(await day('10:32', '12:31', next), ['12:30 f']);
+});
+
+test('ticks: one a day, not in the future, with the dose of that time', () => {
+  start();
+  const [T, Y] = [today(), addDays(today(), -1)];
+  plan.change([supp('a', { timing: 'fat', amount: 2, unit: 'softgel', count: 20 })]);
+  intake('a', Y);
+  assert.throws(() => intake('a', addDays(T, 1)), /still to come/);
+  assert.throws(() => intake('nope', T), /No supplement/);
+  assert.throws(() => intake('a', T, { status: 'taken', amount: 0 }));
+  intake('a', T);
+  const s = () => plan.supplements().supplements[0]!;
+  // Yesterday was before the count, so only today comes off.
+  assert.deepEqual(s().supply, { left: 18, doses: 9, low: true });
+  plan.change([{ kind: 'supplement', id: 'a', base_version: 1, data: { amount: 1 } }]);
+  assert.equal(s().supply!.left, 18);
+  assert.equal(take(Y)[0]!.dose, '2 softgels');
+  assert.deepEqual(s().days.slice(0, 3).map((d) => d.status), ['taken', 'taken', null]);
+  intake('a', T, null, 1);
+  assert.equal(s().supply!.left, 20);
+});
+
+test('low supply is said on Sundays, daily when almost gone, and not once ordered', () => {
+  start();
+  const sunday = '2030-06-09';
+  plan.change([supp('zinc', { name: 'Zinc', count: 10 }), supp('Pill', { prescribed: true, count: 2 }), supp('Uncounted', {}), supp('Plenty', { count: 15 })]);
+  assert.deepEqual(plan.evening(sunday, false).low, ['Renew the prescription for Pill, 2 times left', 'Order Zinc, 10 times left']);
+  assert.deepEqual(plan.evening(D, false).low, ['Renew the prescription for Pill, 2 times left']);
+  plan.change([{ kind: 'supplement', id: 'Pill', base_version: 1, data: { ordered_on: D } }]);
+  assert.deepEqual(plan.evening(D, false).low, []);
+  plan.change([{ kind: 'supplement', id: 'Pill', base_version: 2, data: { count: 30 } }]);
+  assert.equal(plan.supplements().supplements.find((s) => s.id === 'Pill')!.ordered_on, null);
+});
+
+test('stopped ones leave the day but keep their history, and Claude can be undone', () => {
+  start();
+  const c = plan.propose([supp('a', { timing: 'time', time: '10:00', until_date: '2030-06-10' })], 'why', true);
+  assert.deepEqual(c.other, ['a: new']);
+  assert.equal(take(D).length, 1);
+  assert.equal(take(addDays(D, 1)).length, 0);
+  assert.throws(() => plan.change([supp('b', { timing: 'time' })]), /set a time/);
+  assert.throws(() => plan.change([supp('b', { link: 'javascript:alert(1)' })]), /link/);
+  plan.resolve(c.id, 'undo');
+  assert.equal(plan.supplements().supplements.length, 0);
+});

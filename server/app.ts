@@ -50,6 +50,7 @@ export function createApp({ store, plan, reminders }: { store: Store; plan: Plan
   app.get('/api/plan/:date', (c) => c.json(plan.week(c.req.param('date'))));
   app.get('/api/meals/:id', (c) => c.json(plan.meal(c.req.param('id'))));
   app.get('/api/tasks/:id', (c) => c.json(plan.task(c.req.param('id'))));
+  app.get('/api/supplements', (c) => c.json(plan.supplements()));
   app.get('/api/planning', (c) => c.json(plan.planning()));
   app.get('/api/kitchen', (c) => c.json(plan.kitchen(c.req.query('until'))));
   app.post('/api/bought', async (c) => {

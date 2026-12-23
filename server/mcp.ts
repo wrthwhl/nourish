@@ -4,7 +4,8 @@ import * as z from 'zod';
 import { formatAmount } from '../shared/amounts.ts';
 import type { MealMacros } from '../shared/plan.ts';
 import { today } from '../shared/plan.ts';
-import { NUTRIENTS, boughtSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange, type Task } from '../shared/schema.ts';
+import { NUTRIENTS, boughtSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange, supplementChange, type Task } from '../shared/schema.ts';
+import { doseText, type Due } from '../shared/supplements.ts';
 import { StoreError, type Store } from './db.ts';
 import type { ChangeView, MealView, Plan } from './plan.ts';
 
@@ -25,6 +26,7 @@ const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recip
 - A planned meal only comes off the stock when it is confirmed. Set it to eaten or skipped (change_plan, kind eaten) only when Marco says so. If amounts differed, correct the meal too. If get_stock lists the meal under counted_on_the_day_of_the_meal, ask whether he ate it before counting; then set counted to true. Mention open meals (open_meals) when he talks about food or shopping, and ask. Never assume.
 - Cooked food in the stock is measured in the dry or raw weight it was made from. If you only know the cooked weight, ask for the dry or raw weight. Never use a fixed factor.
 - Shopping: get_shopping_list says what is missing. Before sending it, ask about open meals and "unsure" items, and look ahead: days after the plan, shop closures, promotions for products Marco uses. If Marco asks for something himself ("add bananas"), that is his decision: put it on the list right away with change_stock (kind shopping), never as a suggestion. If he already has enough, still add it and mention what he has. Only your own ideas go through suggest_shopping, with a reason. Use ingredient_id if Nourish has the food. Nourish's list is not his Migros list: say which one it is on, and offer to put it on Migros too.
+- Supplements and medicines: read get_supplements. Each has its own dose, tick and history. Tick with change_supplements (kind intake) only what Marco says he took; "I took everything" means the daily ones of that day, not those with timing free. Timing "fat" goes with the planned meal that has the most fat, at home if possible; the app works out which (to_take in get_plan). You may suggest a better time or meal and say why, with a source; save it after his OK. Never change the dose of a medicine unless he says that his doctor or pharmacist changed it. The app checks no interactions: do not say it does. For a missed dose, side effects or a combination, give what the leaflet says with its source and point to his doctor or pharmacist. When something is stopped, set until_date, so the history stays. When he counts or gets a new pack, save count (what is there now, in total). low names what to order or renew.
 - Recipes: Nourish holds the recipes. When Marco wants to cook something it does not have, look in this order: 1. his old "Kitchen recipes" page, 2. the recipe worked out in this chat, 3. a new one, saying that it is new and untested. Show it with ingredients, steps and missing values, save it with save_recipe after his OK, and link it to the planned meal (recipe_id, and take out the items that the recipe now covers). A planned dish that he has to cook or reheat should have a recipe; offer it when it is missing. Smoothies, coffees and other food without real steps need none: the app shows their ingredients as a list to tick.
 - Migros: after his OK, put the items on his Migros list with the Migros connector. Never remove or change what he put there himself; the connector sets a quantity, so read the list first and add to what is there. Then record the packs with change_stock (kind shopping). He does not tick items off: they disappear from the Migros list when he buys them. So later compare: what was sent and is gone was probably bought. Ask, then use record_purchase.
 - Eating out or anything without a recipe or label: estimate the macros, save them as estimate, tell Marco the numbers and that they are estimated. Never use an estimate for food whose values are in Nourish, and never put estimates into ingredients.
@@ -61,6 +63,7 @@ const change = (c: ChangeView) => ({
   meals: c.meals.map((m) => ({ id: m.id, date: m.date, before: m.before && amounts(m.before), after: m.after && amounts(m.after) })),
   day_totals: c.days.map((d) => ({ date: d.date, now: rounded(d.before.macros), then: rounded(d.after.macros), checks: d.after.checks })),
 });
+const toTake = (d: Due) => short({ id: d.id, name: d.name, dose: d.dose, with_meal: d.with?.title, away_from_home: d.with?.out || null, remind_at: d.remind ? d.at : null, now_and_then: d.timing === 'free' || null, status: d.intake?.status ?? 'not ticked', intake_version: d.intake?.version });
 function planForClaude(plan: Plan, date: string) {
   const { from, days, open, late, changes } = plan.week(date);
   const { targets, rules, changes: more } = plan.planning();
@@ -68,7 +71,7 @@ function planForClaude(plan: Plan, date: string) {
     today: today(), week_from: from, rules, targets: targets.map(({ created_at, updated_at, ...t }) => t),
     days: days.map((d) => ({
       date: d.date, type: d.type, note: d.note, version: d.version, total: rounded(d.macros), checks: d.checks, gaps: gaps(d.macros),
-      most_sodium_from: d.macros.sodium.map((s) => `${s.name} ${Math.round(s.sodium_mg)} mg`), meals: d.meals.map(forClaude), tasks: d.tasks.map(taskForClaude),
+      most_sodium_from: d.macros.sodium.map((s) => `${s.name} ${Math.round(s.sodium_mg)} mg`), meals: d.meals.map(forClaude), tasks: d.tasks.map(taskForClaude), to_take: d.take.map(toTake),
     })),
     open_meals: open, late_tasks: late.map(taskForClaude),
     changes: [...changes, ...more].map(change),
@@ -87,6 +90,18 @@ function stockForClaude(plan: Plan) {
         id, version, left: left === null ? null : size({ amount: left, unit }), level, rough: rough || null, place, use_by, emergency_pack: reserve || null, note,
         [counted ? 'counted_at' : 'calculated_since']: counted_at, expires_before: too_late_for,
       })),
+    })),
+    changes: changes.map(change),
+  };
+}
+function supplementsForClaude(plan: Plan) {
+  const { today: now, supplements, changes } = plan.supplements();
+  return {
+    today: now,
+    supplements: supplements.map(({ created_at, updated_at, days, supply, count, ...s }) => short({
+      ...s, dose: doseText(s), left: supply && doseText({ amount: supply.left, unit: s.unit }), doses_left: supply?.doses, low: supply?.low || null,
+      // Free ones are never missed.
+      last_4_weeks: { taken: days.filter((d) => d.status === 'taken').map((d) => d.date), skipped: days.filter((d) => d.status === 'skipped').map((d) => d.date), ...(s.timing !== 'free' && { not_ticked: days.filter((d) => !d.status && d.date < now).map((d) => d.date) }) },
     })),
     changes: changes.map(change),
   };
@@ -170,6 +185,15 @@ export function mcpHandler(store: Store, plan: Plan) {
     server.registerTool('get_stock', {
       description: 'What Marco has at home: amounts left, use-by dates, what planned meals still need, and past meals not confirmed yet. Read this first for any question about food at home.', annotations: read,
     }, async () => run(() => stockForClaude(plan)));
+
+    server.registerTool('get_supplements', {
+      description: 'Supplements and medicines Marco takes: dose, when, what is left, and what he ticked in the last 4 weeks.', annotations: read,
+    }, async () => run(() => supplementsForClaude(plan)));
+
+    server.registerTool('change_supplements', {
+      description: 'Add or change a supplement or medicine (kind supplement), or tick what Marco says he took (kind intake). Only what he said or agreed to in this chat. A medicine dose only when his doctor or pharmacist changed it. Marco can undo it.',
+      inputSchema: z.object({ reason: changeInput.shape.reason, changes: z.array(supplementChange).min(1).describe('saved together or not at all') }), annotations: write,
+    }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, true))));
 
     server.registerTool('get_shopping_list', {
       description: 'What to buy for the planned meals, minus the stock, plus staples running low and extras. "unsure" names food that could not be counted: ask Marco about it.',

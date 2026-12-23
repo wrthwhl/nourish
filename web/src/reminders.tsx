@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { RemindersView } from '../../server/reminders.ts';
 import { load, useData } from './data.ts';
+import { Link } from './nav.tsx';
 import { Back, useChange } from './plan.tsx';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Europe/Zurich' });
@@ -83,6 +84,7 @@ export function RemindersPage() {
             <button class="toggle" role="switch" aria-checked={data.settings[kind]} aria-label={name} disabled={busy} onClick={() => run('reminders/settings', { [kind]: !data.settings[kind] })}>{data.settings[kind] ? 'On' : 'Off'}</button>
           </div>
         ))}
+        <p class="quiet">Supplements and medicines have their own switch. <Link to="/supplements">Open the list</Link></p>
         {data.settings.evening && (
           <label class="field">Evening check at<input type="time" value={data.settings.evening_at} onChange={(e) => e.currentTarget.value && run('reminders/settings', { evening_at: e.currentTarget.value })} /></label>
         )}

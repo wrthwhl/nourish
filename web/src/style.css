@@ -210,6 +210,20 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .items .add-row button { padding: 0; }
 .meals a.cook-now { flex: none; min-height: 40px; padding: 0 14px; margin-left: 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--teal); }
 
+/* Supplements and medicines */
+.take { margin-bottom: 12px; }
+.take summary { min-height: 44px; display: flex; align-items: center; gap: 6px; }
+.take summary::before { content: '▸'; color: var(--mute); }
+.take details[open] > summary::before { content: '▾'; }
+.take summary::-webkit-details-marker { display: none; }
+.take details .quiet { font-weight: 400; }
+.take li { display: flex; align-items: center; }
+.history { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.history a { display: grid; place-items: center; min-height: 48px; border-radius: 10px; font-size: 0.8rem; line-height: 1.2; text-decoration: none; background: var(--bg); color: var(--mute); font-variant-numeric: tabular-nums; }
+.history a span { font-weight: 700; font-size: 1rem; min-height: 1.2em; }
+.history .taken { background: var(--teal); color: var(--on-teal); }
+.history .open span { color: var(--bad); }
+
 /* Stock and shopping */
 .confirm { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .confirm .name { line-height: 1.25; }

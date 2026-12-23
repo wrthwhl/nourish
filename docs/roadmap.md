@@ -11,7 +11,7 @@ Last updated: Dec 23 2026. Marco decides when each stage starts.
 | 2 | Weekly plan | Done |
 | 3 | Simple stock list, shopping list sent to Migros | Live, stock is filled |
 | 3b | What happens when during the day, with gentle reminders | In progress |
-| 3c | Supplements and medicines | Plan, not approved yet |
+| 3c | Supplements and medicines | Built, not published yet |
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log and summaries, then offline use | Later |
@@ -105,15 +105,20 @@ Open
 - [ ] Timed parts of the day notes become tasks
 - [ ] Plan-food skill gets the rules for tasks and times
 
-## 3c. Supplements and medicines (plan, not approved yet)
-- [ ] "With a fatty meal": the app picks the planned meal with the most fat that day
-- [ ] Each one has its own tick in the day view and its own history. "All taken" is only a shortcut
-- [ ] Reminders name them. Medicines can be important, so they repeat
-- [ ] Morning ones: remind at 10:00 only if not ticked by then (decided Dec 23, can be changed in the app)
-- [ ] Meals away from home: prefer a meal at home, or remind to take it along
-- [ ] Some are only taken now and then (after exertion, in a smoothie): can be ticked, never remind or count as missed
-- [ ] Supply: count what is left, say in time what to reorder or renew
-- [ ] Claude can suggest what goes with which meal and tick when Marco says so. A medicine dose only changes when Marco says it was prescribed
+## 3c. Supplements and medicines
+Done
+- [x] List with product, dose, when, notes and link, for the app and for Claude
+- [x] "With a fatty meal": the planned meal with the most fat. A meal at home comes first if it has at least 10 g (our own rule of thumb), otherwise the app also reminds 2 hours before to take them along
+- [x] Each one has its own tick in the day view and its own history of 4 weeks. "All taken" is only a shortcut
+- [x] Some are only taken now and then: can be ticked, never remind or count as missed
+- [x] Reminders name what is not ticked yet. Morning ones at 10:00. Important ones repeat every 2 hours until ticked, last at 22:00
+- [x] Supply: a count, minus what was ticked. The evening check says what to order or renew on Sundays, and daily from 3 doses on
+- [x] Tests on the computer and in Cloudflare's engine, backup and restore
+
+Open
+- [ ] Publish
+- [ ] Save the list from Dec 23 after Marco's OK. It is health data, so it goes into the app, not into this repository
+- [ ] Try the reminders on the phone for a day
 
 ## 4. Prep, boxes and Fridge screen
 - [ ] Start a prep session at any time: one ordered task list across recipes, with combined amounts, timers and ticks

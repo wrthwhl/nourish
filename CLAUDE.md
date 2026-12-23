@@ -21,6 +21,7 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What
 - Every plan change goes through `Plan.change` (Marco) or `Plan.propose` (Claude, kept with the state before, so it can be undone).
 - `shared/stock.ts`: what is left, needed and to buy. Only counts and purchases are stored. A meal comes off the stock only when Marco confirms it as eaten, never by itself. A new count replaces the calculated amount.
 - Tasks and meal times are plan records like meals (kinds `task`, `meal_time`). `shared/reminders.ts` works out from them what to remind of and when; reminders are never stored, only what was sent or answered.
+- Supplements and medicines are plan records too (kinds `supplement`, `intake`). `shared/supplements.ts` works out which meal they go with and what is left; only counts and ticks are stored. What Marco takes is health data: never put it into this repository.
 - `server/reminders.ts`: which phones get reminders and what is due, `server/push.ts`: encrypts and sends. On Cloudflare one alarm wakes the app (`server/worker.ts`). `web/public/sw.js` shows them.
 - `web/src/`: phone screens (Preact).
 
