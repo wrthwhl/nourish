@@ -55,7 +55,7 @@ export type SupplementsView = { today: string; supplements: SupplementView[]; ch
 const TABLE = { meal: 'meals', day: 'plan_days', target: 'day_targets', rules: 'planning_rules', eaten: 'meals_eaten', task: 'tasks', meal_time: 'meal_times', supplement: 'supplements', intake: 'intakes', stock: 'stock', shopping: 'shopping', batch: 'batches' } as const;
 const SCHEMA = { meal: mealSchema, day: daySchema, target: targetSchema, rules: rulesSchema, eaten: eatenSchema, task: taskSchema, meal_time: mealTimeSchema, supplement: supplementSchema, intake: intakeSchema, stock: stockSchema, shopping: shoppingSchema, batch: batchSchema };
 /** SQLite has no true and false, only 1 and 0. */
-const YES_NO = ['rough', 'reserve', 'wanted', 'exact', 'important', 'medicine', 'prescribed', 'remind'];
+const YES_NO = ['rough', 'best_before', 'reserve', 'wanted', 'exact', 'important', 'medicine', 'prescribed', 'remind'];
 /** How far back the history of a supplement is shown. */
 const HISTORY_DAYS = 28;
 /** Meals that are still open are pointed out for this long. */
@@ -224,7 +224,7 @@ export class Plan extends Tables {
       WHERE m.deleted_at IS NULL AND e.id IS NULL AND m.date BETWEEN ? AND ? ORDER BY m.date, m.position`, addDays(date, -REMIND_DAYS), date).map((r) => r.title as string);
     const soon = addDays(date, 2);
     const use_up = !food ? [] : this.calculate(this.lookup(), []).foods.flatMap((f) => {
-      const lot = f.lots.filter((l) => l.use_by && l.use_by <= soon && !l.reserve && l.left !== 0 && (!f.needed.length || l.too_late_for.length)).sort((a, b) => a.use_by!.localeCompare(b.use_by!))[0];
+      const lot = f.lots.filter((l) => l.use_by && l.use_by <= soon && !l.reserve && l.left !== 0 && (!f.needed.length || l.too_late_for.length) && !(l.best_before && l.use_by < date)).sort((a, b) => a.use_by!.localeCompare(b.use_by!))[0];
       return lot ? [{ name: f.name, use_by: lot.use_by! }] : [];
     });
     const next = addDays(date, 1);
@@ -771,8 +771,8 @@ export class Plan extends Tables {
 
   private write(kind: Kind, data: Row, version: number) {
     if (kind !== 'meal') {
-      // Older undo steps know no batches and no foods.
-      const { batch_id, foods, ...row }: Row = { ...parse(SCHEMA[kind], kind === 'stock' ? { batch_id: null, ...data } : kind === 'eaten' ? { foods: null, ...data } : data), version };
+      // Older undo steps know no batches, no kinds of dates and no foods.
+      const { batch_id, best_before, foods, ...row }: Row = { ...parse(SCHEMA[kind], kind === 'stock' ? { batch_id: null, best_before: false, ...data } : kind === 'eaten' ? { foods: null, ...data } : data), version };
       for (const k of YES_NO) if (k in row) row[k] = row[k] ? 1 : 0;
       // The first version of this table needs a value here. There is no migration step yet.
       if (kind === 'eaten') row.counted = 0;
@@ -780,6 +780,8 @@ export class Plan extends Tables {
       if (kind === 'stock') {
         if (batch_id) this.put('boxes', { id: row.id, batch_id });
         else this.markDeleted('boxes', row.id);
+        if (best_before) this.put('best_before', { id: row.id });
+        else this.markDeleted('best_before', row.id);
       }
       if (kind === 'eaten') {
         if (foods) this.put('food_log', { id: row.id, foods: JSON.stringify(foods) });
@@ -973,10 +975,10 @@ function flat<T>(row: Row): T {
   if (typeof out.foods === 'string') out.foods = JSON.parse(out.foods);
   return out as T;
 }
-/** Boxes know their batch. */
-const STOCK = 'SELECT s.*, b.batch_id FROM stock s LEFT JOIN boxes b ON b.id = s.id AND b.deleted_at IS NULL WHERE s.deleted_at IS NULL';
+/** Boxes know their batch, packs which kind of date they have. */
+const STOCK = 'SELECT s.*, b.batch_id, d.id IS NOT NULL AS best_before FROM stock s LEFT JOIN boxes b ON b.id = s.id AND b.deleted_at IS NULL LEFT JOIN best_before d ON d.id = s.id AND d.deleted_at IS NULL WHERE s.deleted_at IS NULL';
 const from = (kind: Kind) =>
-  kind === 'stock' ? 'SELECT t.*, b.batch_id FROM stock t LEFT JOIN boxes b ON b.id = t.id AND b.deleted_at IS NULL'
+  kind === 'stock' ? 'SELECT t.*, b.batch_id, d.id IS NOT NULL AS best_before FROM stock t LEFT JOIN boxes b ON b.id = t.id AND b.deleted_at IS NULL LEFT JOIN best_before d ON d.id = t.id AND d.deleted_at IS NULL'
   : kind === 'eaten' ? 'SELECT t.*, f.foods FROM meals_eaten t LEFT JOIN food_log f ON f.id = t.id AND f.deleted_at IS NULL' : `SELECT t.* FROM ${TABLE[kind]} t`;
 const MEAL_LIST = {
   meal_changes: (which: string) => `SELECT * FROM meal_changes WHERE meal_id ${which} AND deleted_at IS NULL ORDER BY key`,

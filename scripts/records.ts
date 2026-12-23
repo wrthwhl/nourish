@@ -123,7 +123,7 @@ const noFoods = (eaten: Rec[] = []) => eaten.map(({ counted, ...e }): Rec => ({ 
 export function differences(a: Records, b: Records): string[] {
   const out: string[] = [];
   const lists = ({ ingredients, recipes, plan }: Records): Record<string, Rec[]> => ({
-    ingredients, recipes, ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals.map((m) => ({ also_cook: [], ...m })), targets: plan.targets, rules: plan.rules ? [plan.rules] : [], eaten: noFoods(plan.eaten), tasks: plan.tasks ?? [], times: plan.times ?? [], supplements: plan.supplements ?? [], intakes: plan.intakes ?? [], batches: plan.batches ?? [], stock: (plan.stock ?? []).map((s) => ({ batch_id: null, ...s })), shopping: plan.shopping ?? [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes }),
+    ingredients, recipes, ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals.map((m) => ({ also_cook: [], ...m })), targets: plan.targets, rules: plan.rules ? [plan.rules] : [], eaten: noFoods(plan.eaten), tasks: plan.tasks ?? [], times: plan.times ?? [], supplements: plan.supplements ?? [], intakes: plan.intakes ?? [], batches: plan.batches ?? [], stock: (plan.stock ?? []).map((s) => ({ batch_id: null, best_before: false, ...s })), shopping: plan.shopping ?? [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes }),
   });
   const [la, lb] = [lists(a), lists(b)];
   for (const kind of Object.keys(la)) {

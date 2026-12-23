@@ -72,6 +72,21 @@ export function StockPage() {
   );
 }
 
+const dateText = (l: LotView) => `${l.best_before ? 'best before' : 'use by'} ${shortDate(l.use_by!)}${l.best_before && l.use_by! < today() ? ', check it before use' : ''}`;
+
+/** The date on a pack, and which kind it is. */
+export function PackDate({ date, best, disabled, onChange }: { date: string; best: boolean; disabled?: boolean; onChange: (date: string, best: boolean) => void }) {
+  return (
+    <>
+      <div class="field">
+        <select aria-label="Kind of date" value={best ? 'best' : 'use'} disabled={disabled} onChange={(e) => onChange(date, e.currentTarget.value === 'best')}><option value="use">Use by</option><option value="best">Best before</option></select>
+        <input type="date" aria-label={best ? 'Best before' : 'Use by'} value={date} disabled={disabled} onChange={(e) => onChange(e.currentTarget.value, best)} />
+      </div>
+      {best && <p class="quiet">Still counts after this date. Look, smell and taste first.</p>}
+    </>
+  );
+}
+
 /** When a box needs attention: it expires, or nobody plans to eat it in time. */
 function warning(l: LotView, now: string): { text: string; bad: boolean } {
   if (l.use_by && l.use_by < now) return { text: `was to be used by ${shortDate(l.use_by)}`, bad: true };
@@ -104,14 +119,16 @@ function BoxRow({ food: f, lot, today: now }: { food: Food; lot: LotView; today:
 function FoodRow({ food: f }: { food: Food }) {
   const packs = f.lots.filter((l) => !l.reserve);
   const spare = f.lots.filter((l) => l.reserve);
-  const dates = packs.map((l) => l.use_by).filter((d): d is string => !!d).sort();
+  const first = packs.filter((l) => l.use_by).sort((a, b) => a.use_by!.localeCompare(b.use_by!));
+  // A use-by date in the past matters more than any other date.
+  const next = first.find((l) => !l.best_before && l.use_by! < today()) ?? first[0];
   const level = packs.find((l) => l.level)?.level;
-  const expired = dates[0] && dates[0] < today();
+  const expired = next && !next.best_before && next.use_by! < today();
   return (
     <li>
       <Link to={`/food/${f.key}`}>
         <span class="name">{f.name}
-          {dates[0] && <small class={expired ? 'bad' : 'quiet'}>{expired ? 'was to be used by' : 'use by'} {shortDate(dates[0])}</small>}
+          {next && <small class={expired ? 'bad' : 'quiet'}>{expired ? `was to be used by ${shortDate(next.use_by!)}` : dateText(next)}</small>}
           {packs.some((l) => l.too_late_for.length) && !expired && <small class="bad">planned after that date</small>}
           {spare.length > 0 && <small class="quiet">{spare.length} emergency {spare.length === 1 ? 'pack' : 'packs'}</small>}
           {(f.short || f.unclear.length > 0) && <small class="bad">please count again</small>}
@@ -186,7 +203,8 @@ function Pack({ lot, component }: { lot: LotView; component: Food['component'] }
       {lot.component_id && lot.needed_by.map((n) => <p key={n.meal_id}><Link to={`/meal/${n.meal_id}`}>{n.title}</Link>, {shortDate(n.date)}: <b>{g(n.g)}{batch ? '' : ' before cooking'}</b></p>)}
       {lot.component_id && lot.left !== 0 && warn.text && <p class={warn.bad ? 'bad' : 'quiet'}>{warn.text.replace(/^./, (x) => x.toUpperCase())}</p>}
       {lot.too_late_for.length > 0 && <p class="bad">Not used for {lot.too_late_for.map(mealText).join('; ')}: that is after the use-by date.</p>}
-      <label class="field">Use by<input type="date" value={lot.use_by ?? ''} disabled={busy} onChange={(e) => set({ use_by: e.currentTarget.value || null })} /></label>
+      {lot.component_id ? <label class="field">Use by<input type="date" value={lot.use_by ?? ''} disabled={busy} onChange={(e) => set({ use_by: e.currentTarget.value || null })} /></label>
+        : <PackDate date={lot.use_by ?? ''} best={lot.best_before} disabled={busy} onChange={(d, best_before) => set({ use_by: d || null, best_before })} />}
       {lot.component_id ? component?.freezer && <p><button disabled={busy} onClick={() => set(lot.place === 'freezer' ? { place: 'fridge' } : { place: 'freezer', use_by: null })}>{lot.place === 'freezer' ? 'Move to the fridge' : 'Freeze'}</button></p>
         : <label class="field">Place<select value={lot.place} disabled={busy} onChange={(e) => set({ place: e.currentTarget.value })}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select></label>}
       {!lot.level && !batch && <label class="field">Emergency pack, not for the plan<input type="checkbox" checked={lot.reserve} disabled={busy} onChange={(e) => set({ reserve: e.currentTarget.checked })} /></label>}
@@ -229,13 +247,14 @@ function NewPack({ food, close, levels = false }: { food: Known; close: () => vo
   const [rough, setRough] = useState(false);
   const [place, setPlace] = useState<Place>(last?.place ?? 'fridge');
   const [useBy, setUseBy] = useState('');
+  const [best, setBest] = useState(!!last?.best_before);
   const [wrong, setWrong] = useState('');
   return (
     <form class="card" onSubmit={async (e) => {
       e.preventDefault();
       const n = parseNumber(text);
       if (by !== 'level' && n == null) return setWrong('Give an amount.');
-      const data = { ingredient_id: food.ingredient_id, component_id: food.component_id, place, use_by: useBy || null, ...(by === 'level' ? { level: 'have' as const } : { amount: n!, unit: by, rough }) };
+      const data = { ingredient_id: food.ingredient_id, component_id: food.component_id, place, use_by: useBy || null, best_before: best && !!useBy, ...(by === 'level' ? { level: 'have' as const } : { amount: n!, unit: by, rough }) };
       if (await change({ kind: 'stock', id: newId(), data })) close();
     }}>
       <h2>{food.lots.length ? 'Another pack' : food.name}</h2>
@@ -250,7 +269,8 @@ function NewPack({ food, close, levels = false }: { food: Known; close: () => vo
         </div>
       )}
       <label class="field">Place<select value={place} onChange={(e) => setPlace(e.currentTarget.value as Place)}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select></label>
-      {by !== 'level' && <label class="field">Use by<input type="date" value={useBy} onChange={(e) => setUseBy(e.currentTarget.value)} /></label>}
+      {by !== 'level' && (food.component_id ? <label class="field">Use by<input type="date" value={useBy} onChange={(e) => setUseBy(e.currentTarget.value)} /></label>
+        : <PackDate date={useBy} best={best} onChange={(d, b) => { setUseBy(d); setBest(b); }} />)}
       <button class="primary" disabled={busy}>Save</button> <button type="button" class="link" onClick={close}>Cancel</button>
     </form>
   );

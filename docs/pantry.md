@@ -20,8 +20,8 @@ Simplified on Dec 23, as Marco decided: 18 rules became 15. Two were added the s
 ## Which pack or box a meal uses
 | Rule | Example | Used |
 |---|---|---|
-| 8. The earliest use-by date first | Kefir until Dec 24 before kefir until Dec 31 | yes |
-| 9. Nothing is planned after its use-by date | Squash until Dec 26 is not used for Dec 27 | yes |
+| 8. The earliest date first | Milk until Monday before milk until Friday | yes |
+| 9. Nothing is planned after its use-by date ("zu verbrauchen bis", and all cooked food). A best-before date ("mindestens haltbar bis") is no limit: the food still counts, and the pantry says to check it before use. Without a mark a date is a use-by date | Squash until Friday is not used on Saturday. Yoghurt best before Wednesday is still used on Saturday, so no new yoghurt is on the list | yes |
 | 10. Emergency packs are never planned | Two packs of chicken in the freezer | Marco's wish |
 | 11. Oil and spices only have "have it", "low" or "empty" | Olive oil: empty, so it is on the shopping list | yes |
 

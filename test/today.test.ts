@@ -76,7 +76,7 @@ test('a box that holds nearly enough is enough: nothing extra is cooked or bough
   const dry = () => plan.kitchen().foods.find((f) => f.ingredient_id === 'lentils')!;
   assert.deepEqual(dry().needed, []);
   assert.deepEqual(plan.meal('m').recipe.cooked!.added_l, { basis_g: 50, cooked_g: 110 });
-  plan.change([{ kind: 'eaten', id: 'm', data: { status: 'eaten' } }]);
+  plan.change([{ kind: 'eaten', id: 'm', data: { status: 'eaten', at: new Date().toISOString() } }]); // late in the evening the app would take the usual time
   assert.equal(dry().left!.amount, 300);
   plan.change([{ kind: 'meal', id: 'n', data: { date: addDays(T, 1), role: 'Dinner', items: [lentils(55)] } }]);
   assert.deepEqual(dry().needed, [{ unit: 'g', amount: 55 }], 'an empty box is not enough');

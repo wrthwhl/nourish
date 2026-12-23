@@ -256,18 +256,20 @@ const stockFields = z.object({
   level: z.enum(LEVELS).nullable().describe('instead of an amount, for oil, spices and the like'),
   rough: z.boolean().describe('true when the amount is not exact'),
   place: z.enum(PLACES),
-  use_by: date.nullable(),
+  use_by: date.nullable().describe('the date on the pack'),
+  best_before: z.boolean().describe('true when use_by is a best-before date ("mindestens haltbar bis"): the food still counts after it. false for a use-by date ("zu verbrauchen bis") and for cooked food: not planned after it'),
   reserve: z.boolean().describe('emergency pack: the plan never uses it up'),
   note: z.string(),
   counted_at: moment.describe('set by the app when the amount is saved'),
 });
-export const STOCK_DEFAULTS = { ingredient_id: null, component_id: null, batch_id: null, amount: null, unit: 'g', level: null, rough: false, use_by: null, reserve: false, note: '' };
+export const STOCK_DEFAULTS = { ingredient_id: null, component_id: null, batch_id: null, amount: null, unit: 'g', level: null, rough: false, use_by: null, best_before: false, reserve: false, note: '' };
 export const stockSchema = stockFields.superRefine((s, ctx) => {
   const fail = (message: string) => ctx.addIssue({ code: 'custom', message, path: [] });
   if (!s.ingredient_id === !s.component_id) fail('set either ingredient_id or component_id');
   if ((s.amount === null) === (s.level === null)) fail('give either an amount or a level');
   if (s.component_id && (s.unit !== 'g' || s.level)) fail('cooked food needs an amount in g');
   if (s.batch_id && !s.component_id) fail('only cooked food comes from a batch');
+  if (s.best_before && s.component_id) fail('cooked food has a use-by date, not a best-before date');
 });
 
 /** Cooked food that was weighed. What went in is the weight of the component's main item. */
@@ -332,6 +334,7 @@ export const boughtSchema = z.object({
   unit: z.enum(['g', 'pc']).default('g'),
   place: z.enum(PLACES).optional().describe('leave out to use the place of the last pack'),
   use_by: date.nullable().default(null),
+  best_before: z.boolean().default(false).describe('true when use_by is a best-before date, false for a use-by date'),
   rough: z.boolean().default(false),
 }).refine((b) => b.ingredient_id || b.shopping_id, 'set ingredient_id or shopping_id');
 

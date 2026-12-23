@@ -178,6 +178,9 @@ Live since Dec 23 (version f826b52e):
 - [x] A box with a few grams left on paper: the app asks, no rule decides
 - [x] Claude's connector knows both, and plans them together
 
+Built, not live yet:
+- [x] The pantry knows best-before and use-by dates apart. Before, food past a best-before date was bought again
+
 ## 6. Full food log and summaries, then offline use
 - [ ] Log anything else that was eaten, with grams
 - [ ] Move bars, sweets, ready meals and drinks over from the food-values file

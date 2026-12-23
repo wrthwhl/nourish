@@ -308,7 +308,8 @@ export function kitchen(input: KitchenInput): Kitchen {
     const pass = newPass();
     const mine = { lots: byFood, left: new Map(left) };
     for (const m of planned) {
-      const before = (l: Lot) => !l.use_by || l.use_by >= m.date;
+      // After a best-before date food is usually still good. After a use-by date it is not.
+      const before = (l: Lot) => !l.use_by || l.best_before || l.use_by >= m.date;
       take(m, look, mine, pass, batches, before);
       for (const l of dated) if (!before(l) && !l.reserve && left.get(l.id)! > EPS && pass.wanted.has(`${keyOf(l)}/${m.id}`)) pass.late.set(l.id, (pass.late.get(l.id) ?? new Set()).add(`${mealTitle(m, look)}/${m.date}`));
     }
@@ -459,7 +460,7 @@ export function kitchen(input: KitchenInput): Kitchen {
   return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), cooked, boxes, rest, along, to_cook, shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
 }
 
-export type Bought = { ingredient_id?: string | null; shopping_id?: string | null; amount?: number | null; unit?: 'g' | 'pc'; place?: Place; use_by?: string | null; rough?: boolean };
+export type Bought = { ingredient_id?: string | null; shopping_id?: string | null; amount?: number | null; unit?: 'g' | 'pc'; place?: Place; use_by?: string | null; best_before?: boolean; rough?: boolean };
 
 /** Turns a purchase into changes: new packs in the stock, and off the shopping list. */
 export function purchase(k: Kitchen, rows: ShoppingItem[], items: Bought[]): PlanChangeInput[] {
@@ -476,7 +477,7 @@ export function purchase(k: Kitchen, rows: ShoppingItem[], items: Bought[]): Pla
     else {
       // From now on with an amount instead of a level.
       if (known) out.push({ kind: 'stock', id: known.id, base_version: known.version, data: null });
-      out.push({ kind: 'stock', data: { ingredient_id: b.ingredient_id, amount: b.amount, unit: b.unit ?? 'g', place, use_by: b.use_by ?? null, rough: b.rough ?? false } });
+      out.push({ kind: 'stock', data: { ingredient_id: b.ingredient_id, amount: b.amount, unit: b.unit ?? 'g', place, use_by: b.use_by ?? null, best_before: !!b.use_by && !!b.best_before, rough: b.rough ?? false } });
     }
   }
   return [...out, ...[...off.values()].map((r) => ({ kind: 'shopping' as const, id: r.id, base_version: r.version, data: null }))];

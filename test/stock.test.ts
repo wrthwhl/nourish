@@ -271,3 +271,23 @@ test('old counts move forward without changing what is left', () => {
   plan.change([{ kind: 'eaten', id: 'edge', base_version: 1, data: { status: 'skipped' } }]);
   assert.equal(left(), 14);
 });
+
+test('food past a best-before date still counts, past a use-by date it does not', () => {
+  const milk = (id: string, best_before: boolean) => eggs(id, 4, ago(1), { use_by: T, best_before });
+  plan.change([milk('a', true), meal('m', addDays(T, 2), 3)]);
+  const buy = () => plan.kitchen().shopping.lines.find((l) => l.ingredient_id === 'egg')?.buy?.amount;
+  assert.equal(buy(), undefined);
+  assert.deepEqual(food('egg').lots[0]!.too_late_for, []);
+  // The kind is kept when the pack is counted again, and it can be corrected.
+  plan.change([{ kind: 'stock', id: 'a', base_version: 1, data: { amount: 4 } }]);
+  assert.equal(food('egg').lots[0]!.best_before, true);
+  plan.change([{ kind: 'stock', id: 'a', base_version: 2, data: { best_before: false } }]);
+  assert.equal(buy(), 3);
+  assert.equal(food('egg').lots[0]!.too_late_for.length, 1);
+});
+
+test('cooked food has no best-before date, and a purchase keeps the kind of date', () => {
+  assert.throws(() => plan.change([{ kind: 'stock', id: 'box', data: { component_id: 'cooked-lentils', amount: 50, place: 'fridge', use_by: T, best_before: true } }]), /use-by date/);
+  plan.proposeBought([{ ingredient_id: 'egg', amount: 10, unit: 'pc', use_by: addDays(T, 20), best_before: true }]);
+  assert.equal(food('egg').lots.at(-1)!.best_before, true);
+});

@@ -205,6 +205,12 @@ CREATE TABLE IF NOT EXISTS boxes (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- Food whose date in the stock is a best-before date. Without a row it is a use-by date.
+CREATE TABLE IF NOT EXISTS best_before (
+  id TEXT PRIMARY KEY REFERENCES stock(id),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 -- Meals Marco has confirmed. A meal without a row is still open.
 CREATE TABLE IF NOT EXISTS meals_eaten (
   id TEXT PRIMARY KEY REFERENCES meals(id),
