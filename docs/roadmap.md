@@ -137,10 +137,10 @@ Part B, live since Dec 23:
 - [x] It suggests what planned meals need within the fridge days and no box covers
 - [x] Weighing at the end makes the boxes, and the prep task is done
 - [x] Fewer database queries: a week page needs 44 instead of 341
-- [x] Computing time, second step (connector calls still took 7 to 46 ms on Cloudflare after that, limit 10 ms, none refused): recipes and Claude's changes are kept in memory until something is saved, the connector describes its tools once, and only a save works out the next reminder. Not published yet
-- [ ] Measure on Cloudflare after publishing, also the app's own pages. Compare before and after a change with `node test/cloudflare/speed.ts`
-- [x] One-line header: bowl, title and arrows. Not published yet
-- [ ] Wordmark with the bowl as the u on the opening screen (Marco decides)
+- [x] Computing time, second step (connector calls still took 7 to 46 ms on Cloudflare after that, limit 10 ms, none refused): recipes and Claude's changes are kept in memory until something is saved, the connector describes its tools once, and only a save works out the next reminder. Live since Dec 23
+- [ ] Measure on Cloudflare after publishing, also the app's own pages. `wrangler tail` showed only the front worker on Dec 23, not the database object: use the CPU time in the Cloudflare dashboard. Compare before and after a change with `node test/cloudflare/speed.ts`
+- [x] One-line header: bowl, title and arrows. Live since Dec 23
+- [ ] Wordmark with the bowl as the u on the opening screen (later, Marco left it for now on Dec 23)
 - [ ] Values for lime, herbs and spices, and the missing fibre and sodium (Marco sees them first)
 - [ ] One box per ingredient by default, mixed only if quality does not suffer, amounts kept economical
 
