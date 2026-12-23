@@ -6,6 +6,12 @@ import { Back, useChange } from './plan.tsx';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Europe/Zurich' });
 const can = 'serviceWorker' in navigator && 'PushManager' in window;
+const KINDS = [
+  ['prep', 'Prep', 'tasks with a time'],
+  ['cook', 'Start cooking', 'meals with a time'],
+  ['shop', 'Shopping and use up', 'shop tasks, food that runs out'],
+  ['evening', 'Evening check', 'at most once a day, only if there is something'],
+] as const;
 const BLOCKED = 'Notifications for Nourish are blocked. Allow them in the phone settings, under Apps, Nourish, Notifications.';
 
 export function RemindersPage() {
@@ -19,7 +25,7 @@ export function RemindersPage() {
     void navigator.serviceWorker.getRegistration().then((r) => r?.pushManager.getSubscription()).then((s) => setHere(s?.endpoint ?? null), () => setHere(null));
   }, []);
   // While waiting for the test or an answer to it.
-  const waiting = !!data?.test && !(data.test.answer === 'done');
+  const waiting = !!data?.test && data.test.answer !== 'done' && (!!data.test.due_at || Date.now() - Date.parse(data.test.sent_at ?? '') < 180_000);
   useEffect(() => {
     if (!waiting) return;
     const t = setInterval(() => document.visibilityState === 'visible' && void load('reminders').catch(() => {}), 3000);
@@ -68,6 +74,19 @@ export function RemindersPage() {
             <button class="primary" disabled={busy || here === undefined} onClick={turnOn}>Turn on</button>
           </>
         )}
+      </section>
+      <section class="card">
+        <h2>Remind me of</h2>
+        {KINDS.map(([kind, name, what]) => (
+          <div class="switch" key={kind}>
+            <div>{name}<small class="quiet">{what}</small></div>
+            <button class="toggle" role="switch" aria-checked={data.settings[kind]} aria-label={name} disabled={busy} onClick={() => run('reminders/settings', { [kind]: !data.settings[kind] })}>{data.settings[kind] ? 'On' : 'Off'}</button>
+          </div>
+        ))}
+        {data.settings.evening && (
+          <label class="field">Evening check at<input type="time" value={data.settings.evening_at} onChange={(e) => e.currentTarget.value && run('reminders/settings', { evening_at: e.currentTarget.value })} /></label>
+        )}
+        <p class="quiet">When to stay quiet is up to your phone, for example with Do Not Disturb.</p>
       </section>
       {on && (
         <section class="card">

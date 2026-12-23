@@ -1,6 +1,10 @@
 // Which phones get reminders, what was sent, and what comes next. push.ts does the sending.
 import * as z from 'zod';
-import { isPushService, newKey, send, type Message, type Phone, type PushKey } from './push.ts';
+import { addDays, today } from '../shared/plan.ts';
+import { cookReminder, eveningCheck, eveningId, nextEvening, nextTime, taskReminder, type Reminder, type Sent } from '../shared/reminders.ts';
+import { REMINDER_DEFAULTS, reminderSettingsSchema, type ReminderSettings } from '../shared/schema.ts';
+import type { Plan } from './plan.ts';
+import { isPushService, newKey, send, type Phone, type PushKey } from './push.ts';
 import { StoreError, Tables, parse, type Sql } from './tables.ts';
 
 const phoneSchema = z.object({
@@ -11,20 +15,26 @@ const phoneSchema = z.object({
 const answerSchema = z.object({ id: z.string(), action: z.enum(['done', 'later']) });
 
 export type Reply = 'done' | 'later' | null;
-export type RemindersView = { key: string; phones: string[]; test: { due_at: string | null; sent_at: string | null; answer: Reply; answered_at: string | null } | null };
+export type RemindersView = { key: string; phones: string[]; settings: ReminderSettings; test: { due_at: string | null; sent_at: string | null; answer: Reply; answered_at: string | null } | null };
 type Sender = typeof send;
 
 const TEST = 'test';
 const TEST_IN = 15_000;
-const TEST_LATER = 60_000;
-const TEST_TTL = 600;
+const TEST_REMINDER: Reminder = {
+  id: TEST, times: [], useful: 600_000, later: 60_000, title: 'Test reminder', body: 'It works. Try the buttons.', url: '/reminders',
+  actions: [{ action: 'done', title: 'Done' }, { action: 'later', title: 'Later' }],
+};
+/** What was sent is forgotten after this time. */
+const KEEP = 30 * 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 export class Reminders extends Tables {
+  private plan: Plan;
   private site: string;
   private sender: Sender;
-  constructor(sql: Sql, site: string, sender: Sender = send) {
+  constructor(sql: Sql, plan: Plan, site: string, sender: Sender = send) {
     super(sql);
+    this.plan = plan;
     this.site = site;
     this.sender = sender;
   }
@@ -44,7 +54,7 @@ export class Reminders extends Tables {
 
   async view(): Promise<RemindersView> {
     const test = this.one('SELECT due_at, sent_at, answer, answered_at FROM reminders WHERE id = ?', TEST);
-    return { key: (await this.key()).public, phones: this.phones().map((p) => p.endpoint), test: (test as RemindersView['test']) ?? null };
+    return { key: (await this.key()).public, phones: this.phones().map((p) => p.endpoint), settings: this.settings(), test: (test as RemindersView['test']) ?? null };
   }
 
   addPhone(input: unknown) {
@@ -66,40 +76,90 @@ export class Reminders extends Tables {
     const { id, action } = parse(answerSchema, input);
     const old = this.one('SELECT * FROM reminders WHERE id = ?', id);
     if (!old) throw new StoreError(404, 'No such reminder');
-    this.put('reminders', { id, answer: action, answered_at: iso(now), due_at: action === 'later' ? iso(now + TEST_LATER) : null });
+    const r = id === TEST ? TEST_REMINDER : this.reminder(id);
+    this.put('reminders', { id, answer: action, answered_at: iso(now), due_at: action === 'later' && r ? iso(now + r.later) : null });
+    // Done on a task also ticks it off, also when it was moved in the meantime.
+    const task = id.match(/^task\/([^/]+)\//)?.[1];
+    if (task && action === 'done') this.plan.tick(task);
+  }
+
+  /** The reminder as it is now, or undefined when the task or meal was moved, ticked or removed. */
+  private reminder(id: string): Reminder | undefined {
+    const { tasks, cooking } = this.plan.toRemind('0000');
+    return [...tasks.map(taskReminder), ...cooking.map(cookReminder)].find((r) => r?.id === id) ?? undefined;
+  }
+
+  settings(): ReminderSettings {
+    const row = this.one("SELECT prep, cook, shop, evening, evening_at FROM reminder_settings WHERE id = 'settings'");
+    return row ? { prep: !!row.prep, cook: !!row.cook, shop: !!row.shop, evening: !!row.evening, evening_at: row.evening_at } : { ...REMINDER_DEFAULTS };
+  }
+  saveSettings(input: unknown) {
+    const s = parse(reminderSettingsSchema.partial().strict(), input);
+    const next = { ...this.settings(), ...s };
+    this.put('reminder_settings', { id: 'settings', ...Object.fromEntries(Object.entries(next).map(([k, v]) => [k, typeof v === 'boolean' ? +v : v])) });
+  }
+
+  /** Every reminder that is still to come, with the moment to send it. The evening check has no text yet. */
+  private coming(now: number): { at: number; id: string; reminder: Reminder | null; until: number }[] {
+    const settings = this.settings();
+    const day = today(new Date(now));
+    const { tasks, cooking } = this.plan.toRemind(addDays(day, -1));
+    const all = [
+      ...tasks.filter((t) => settings[t.about]).map((t) => ({ reminder: taskReminder(t), since: Date.parse(t.updated_at) })),
+      ...(settings.cook ? cooking.map((m) => ({ reminder: cookReminder(m), since: Date.parse(m.updated_at) })) : []),
+    ];
+    const sent = new Map(this.all("SELECT id, due_at, sent_at, answer FROM reminders WHERE deleted_at IS NULL").map((r) => [r.id as string, r as Sent]));
+    const out: ReturnType<Reminders['coming']> = [];
+    const test = sent.get(TEST);
+    if (test?.due_at) out.push({ at: Date.parse(test.due_at), id: TEST, reminder: TEST_REMINDER, until: now + TEST_REMINDER.useful });
+    // Without a phone there is nobody to remind.
+    if (!this.phones().length) return out;
+    for (const { reminder: r, since } of all) {
+      if (!r) continue;
+      const at = nextTime(r, sent.get(r.id), now, since);
+      // The phone gets each one only until the next, or until it is no longer useful.
+      if (at !== null) out.push({ at, id: r.id, reminder: r, until: Math.min(at + r.useful, r.times.find((t) => t > at) ?? Infinity) });
+    }
+    if (settings.evening) {
+      const at = nextEvening(settings, sent.has(eveningId(day)) ? day : null, now);
+      out.push({ at, id: eveningId(today(new Date(at))), reminder: null, until: at + 2 * 3600_000 });
+    }
+    return out;
   }
 
   /** When the app has to wake up next. */
-  next(): number | null {
-    const at = this.one('SELECT min(due_at) AS at FROM reminders WHERE due_at IS NOT NULL')?.at;
-    return at ? Date.parse(at) : null;
+  next(now = Date.now()): number | null {
+    const times = this.coming(now).map((c) => c.at);
+    return times.length ? Math.min(...times) : null;
   }
 
   /** Sends what is due. Each reminder is marked before it is sent, so waking up twice does not send it twice. */
   async run(now = Date.now()): Promise<void> {
-    const due = this.all('SELECT id, due_at, sent FROM reminders WHERE due_at <= ?', iso(now));
+    const due = this.coming(now).filter((c) => c.at <= now);
     if (!due.length) return;
-    for (const r of due) this.put('reminders', { id: r.id, due_at: null, sent: r.sent + 1, sent_at: iso(now) });
+    const before = new Map(due.map((d) => [d.id, this.one('SELECT * FROM reminders WHERE id = ?', d.id)]));
+    for (const { id } of due) this.put('reminders', { id, due_at: null, sent: (before.get(id)?.sent ?? 0) + 1, sent_at: iso(now) });
     const key = await this.key();
-    const failed: typeof due = [];
-    for (const r of due) {
+    let failed = false;
+    for (const { id, at, reminder, until } of due) {
+      const r = reminder ?? eveningCheck(this.plan.evening(today(new Date(at)), this.settings().shop));
+      if (!r) continue;
+      const { title, body, url, actions } = r;
       const results = await Promise.all(this.phones().map(async (p) => {
-        const result = await this.sender(p, key, this.site, message(r.id), TEST_TTL);
+        const result = await this.sender(p, key, this.site, { id, title, body, url, actions }, Math.max(60, Math.round((until - now) / 1000)));
         if (result === 'gone') this.removePhone(p.endpoint);
         return result;
       }));
-      if (results.includes('failed') && !results.includes('sent')) failed.push(r);
-    }
-    if (!failed.length) return;
-    for (const r of failed) {
+      if (!results.includes('failed') || results.includes('sent')) continue;
+      failed = true;
       // Answered or asked for again while sending: then that counts.
-      if (this.one('SELECT due_at FROM reminders WHERE id = ?', r.id)?.due_at === null) this.put('reminders', { id: r.id, due_at: r.due_at, sent: r.sent, sent_at: null });
+      const old = before.get(id);
+      const row = this.one('SELECT due_at, sent_at FROM reminders WHERE id = ?', id);
+      if (row?.due_at !== null || row.sent_at !== iso(now)) continue;
+      if (old) this.put('reminders', { id, due_at: old.due_at, sent: old.sent, sent_at: old.sent_at });
+      else this.sql.all('DELETE FROM reminders WHERE id = ?', id);
     }
-    throw new Error('Reminders not sent');
+    this.sql.all('DELETE FROM reminders WHERE due_at IS NULL AND sent_at < ?', iso(now - KEEP));
+    if (failed) throw new Error('Reminders not sent');
   }
 }
-
-const message = (id: string): Message => ({
-  id, title: 'Test reminder', body: 'It works. Try the buttons.', url: '/reminders',
-  actions: [{ action: 'done', title: 'Done' }, { action: 'later', title: 'Later' }],
-});

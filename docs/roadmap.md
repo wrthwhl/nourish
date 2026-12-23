@@ -82,14 +82,22 @@ Open
 
 ## 3b. Times and gentle reminders
 Plan approved Dec 23. No quiet hours: the phone's own modes decide.
-- [ ] Test on the phone first: turn on reminders, "Send a test", the buttons Done and Later (live since Dec 23, not tried on the phone yet). If it is not reliable, stop and talk about alternatives
-- [ ] Tasks with a time in the day view, in one list with the meals: tick, drag, "not needed"
-- [ ] Meals can have a time and "start cooking X minutes before"
-- [ ] Reminders: normal once, important ones repeat (exact time: after 10 and 30 minutes, rough time: after 2 hours)
-- [ ] Evening check at 20:00: open meals, food to use up, tomorrow's early tasks
-- [ ] Settings: this phone, the four kinds, the evening time
-- [ ] Claude can read and suggest tasks and times. Backup includes them
+- [x] Test on the phone first: turn on reminders, "Send a test", the buttons Done and Later. Worked on Marco's phone on Dec 23, also locked and with Do Not Disturb
+
+Built and tested on the Mac, not published yet
+- [x] Tasks with a time in the day view, in one list with the meals: tick, drag, "not needed". Dragged past a time that no longer fits, it asks for the new one
+- [x] Open tasks of past days are shown once at the top of today
+- [x] Meals can have a time and "start cooking X minutes before"
+- [x] Reminders: normal once, important ones repeat (exact time: after 10 and 30 minutes, rough time: after 2 hours)
+- [x] Evening check at 20:00: open meals, food to use up, tomorrow's early tasks
+- [x] Settings: this phone, the four kinds, the evening time
+- [x] Claude can read and suggest tasks and times. Backup includes them (not the reminder settings)
+
+Open
+- [ ] Publish, then measure the computing time of the evening check
+- [ ] Try on the phone: a day with one task of each kind, one of them ignored
 - [ ] Timed parts of the day notes become tasks
+- [ ] Plan-food skill gets the rules for tasks and times
 
 ## 4. Prep, boxes and Fridge screen
 - [ ] Start a prep session at any time: one ordered task list across recipes, with combined amounts, timers and ticks

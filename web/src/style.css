@@ -183,6 +183,17 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .swipe.far.left .behind { background: var(--mute); color: var(--bg); }
 .under { justify-content: space-between; padding-left: 14px; min-height: 44px; }
 
+/* Reminder settings */
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.switch small { display: block; }
+.switch .toggle { margin: 0; flex: none; }
+
+/* Tasks among the meals */
+.meals .time { display: block; font-weight: 700; color: var(--teal); }
+.meals .eaten .time, .meals .skipped .time { color: var(--mute); }
+.meals .task .mark span { border-radius: 9px; }
+.add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+
 /* Stock and shopping */
 .confirm { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .confirm .name { line-height: 1.25; }

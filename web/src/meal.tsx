@@ -10,6 +10,7 @@ import { load, parseNumber, useData, useDraft, useLocal } from './data.ts';
 import { MacroCard, NUTRIENT } from './macros.tsx';
 import { Link, go, goUp, weekPath } from './nav.tsx';
 import { MealConfirm } from './confirm.tsx';
+import { MealTimeCard } from './task.tsx';
 import { Back, NoteCard, amountText, longDate, useChange } from './plan.tsx';
 import type { Progress } from './recipe.tsx';
 
@@ -74,6 +75,7 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
         : <button class="wide-button" onClick={() => setAdding(true)}>+ Add an ingredient</button>}
       {(meal.estimate || (!meal.recipe_id && !meal.items.length)) && <Estimate meal={meal} save={(estimate) => set({ estimate })} />}
       <MacroCard perServing={meal.macros} title={meal.estimate ? 'This meal (contains an estimate)' : 'This meal'} />
+      <MealTimeCard meal={meal} reload={[`meals/${meal.id}`, week]} />
       <NoteCard field={`meal/${meal.id}`} title="Note" value={meal.note} save={(note) => set({ note })} />
       <section class="card">
         <h2>Place in the plan</h2>

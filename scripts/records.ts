@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 export const LIVE = 'https://nourish.example.com';
 export const KEYCHAIN = 'nourish-mac-key';
 type Rec = { id: string; [field: string]: any };
-export type PlanRecords = { days: Rec[]; meals: Rec[]; targets: Rec[]; rules: Rec | null; eaten?: Rec[]; stock?: Rec[]; shopping?: Rec[]; deleted: { ingredients: Rec[]; recipes: Rec[] } };
+export type PlanRecords = { days: Rec[]; meals: Rec[]; targets: Rec[]; rules: Rec | null; eaten?: Rec[]; tasks?: Rec[]; times?: Rec[]; stock?: Rec[]; shopping?: Rec[]; deleted: { ingredients: Rec[]; recipes: Rec[] } };
 /** Drafts and older backups have no plan. */
 export type Records = { ingredients: Rec[]; recipes: Rec[]; plan?: PlanRecords };
 type Fetch = typeof fetch;
@@ -92,6 +92,8 @@ async function addPlan(to: Connection, plan: PlanRecords, added: string[], skipp
   add('day', plan.days, there.days);
   add('meal', plan.meals, there.meals);
   add('eaten', plan.eaten ?? [], there.eaten ?? []);
+  add('meal_time', plan.times ?? [], there.times ?? []);
+  add('task', plan.tasks ?? [], there.tasks ?? []);
   // Recipes that were deleted, but that past meals still use: add them, then delete them again.
   const has = async (list: string) => new Set(((await to.call(list)) as Rec[]).map((r) => r.id));
   const [ingredients, recipes] = [await has('list_ingredients'), await has('list_recipes')];
@@ -112,7 +114,7 @@ async function addPlan(to: Connection, plan: PlanRecords, added: string[], skipp
 export function differences(a: Records, b: Records): string[] {
   const out: string[] = [];
   const lists = ({ ingredients, recipes, plan }: Records): Record<string, Rec[]> => ({
-    ingredients, recipes, ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals, targets: plan.targets, rules: plan.rules ? [plan.rules] : [], eaten: plan.eaten ?? [], stock: plan.stock ?? [], shopping: plan.shopping ?? [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes }),
+    ingredients, recipes, ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals, targets: plan.targets, rules: plan.rules ? [plan.rules] : [], eaten: plan.eaten ?? [], tasks: plan.tasks ?? [], times: plan.times ?? [], stock: plan.stock ?? [], shopping: plan.shopping ?? [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes }),
   });
   const [la, lb] = [lists(a), lists(b)];
   for (const kind of Object.keys(la)) {

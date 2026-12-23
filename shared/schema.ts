@@ -161,6 +161,38 @@ export const mealSchema = mealFields.superRefine((m, ctx) => {
   if (m.items.some((it) => !it.ingredient_id === !it.component_id)) fail('set either ingredient_id or component_id', ['items']);
 });
 
+// ---------- tasks and times ----------
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'use a time like "15:00"');
+const exact = z.boolean().describe('true when the time matters to the minute, false for "around 9:00"');
+const important = z.boolean().describe('true repeats the reminder: exact after 10 and 30 minutes, otherwise once after 2 hours. Only when forgetting it does real harm');
+
+const taskFields = z.object({
+  id: z.string().regex(/^[\w-]+$/),
+  date,
+  position: z.number().describe('order in the day, shared with the meals. Leave out: it is placed by its time'),
+  title: z.string().trim().min(1).describe('short, what to do, e.g. "Take the soup out of the freezer"'),
+  note: z.string(),
+  about: z.enum(['prep', 'shop']),
+  time: time.nullable().describe('when to do it and be reminded, Swiss time. For a shop, early enough before it closes. null means no reminder'),
+  exact, important,
+  status: z.enum(['open', 'done', 'dropped']).describe('dropped means not needed'),
+});
+export const taskSchema = taskFields;
+export const TASK_DEFAULTS = { note: '', about: 'prep', time: null, exact: false, important: false, status: 'open' };
+
+const mealTimeFields = z.object({
+  id: z.string().describe('id of the meal'),
+  time: time.describe('when to eat, Swiss time'),
+  exact, important,
+  start_min: z.number().int().min(0).max(1440).nullable().describe('remind him to start cooking this many minutes before. null for eating out or when there is nothing to cook'),
+});
+export const mealTimeSchema = mealTimeFields;
+export const MEAL_TIME_DEFAULTS = { exact: false, important: false, start_min: null };
+
+export const reminderSettingsSchema = z.object({ prep: z.boolean(), cook: z.boolean(), shop: z.boolean(), evening: z.boolean(), evening_at: time });
+export const REMINDER_DEFAULTS = { prep: true, cook: true, shop: true, evening: true, evening_at: '20:00' };
+
 // ---------- stock and shopping ----------
 
 export const PLACES = ['fridge', 'freezer', 'cupboard'] as const;
@@ -233,6 +265,8 @@ const planKinds = [
   z.object({ kind: z.literal('target'), id: z.string().describe('day_type/from_date, e.g. "gym/2026-12-28"'), base_version: base, data: targetFields.omit({ id: true, day_type: true, from_date: true }).partial().nullable() }),
   z.object({ kind: z.literal('rules'), id: z.literal(RULES_ID).default(RULES_ID), base_version: base, data: z.object({ text: z.string() }) }),
   z.object({ kind: z.literal('eaten'), id: z.string().describe('id of the meal'), base_version: base, data: eatenFields.omit({ id: true }).partial().nullable().describe('null makes the meal open again') }),
+  z.object({ kind: z.literal('task'), id: z.string().optional().describe('leave out for a new task'), base_version: base, data: taskFields.omit({ id: true }).partial().nullable() }),
+  z.object({ kind: z.literal('meal_time'), id: z.string().describe('id of the meal'), base_version: base, data: mealTimeFields.omit({ id: true }).partial().nullable().describe('null: the meal has no time') }),
 ] as const;
 export const mealPlanChange = z.discriminatedUnion('kind', planKinds);
 export const kitchenChange = z.discriminatedUnion('kind', [stockChange, shoppingChange]);
@@ -255,6 +289,9 @@ export type Target = z.output<typeof targetSchema> & Stamps;
 export type Rules = z.output<typeof rulesSchema> & Stamps;
 export type Lot = z.output<typeof stockSchema> & Stamps;
 export type Eaten = z.output<typeof eatenSchema> & Stamps;
+export type Task = z.output<typeof taskSchema> & Stamps;
+export type MealTime = z.output<typeof mealTimeSchema> & Stamps;
+export type ReminderSettings = z.output<typeof reminderSettingsSchema>;
 export type ShoppingItem = z.output<typeof shoppingSchema> & Stamps;
 export type PlanChange = z.output<typeof planChangeSchema>;
 export type PlanChangeInput = z.input<typeof planChangeSchema>;

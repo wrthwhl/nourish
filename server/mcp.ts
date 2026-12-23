@@ -4,7 +4,7 @@ import * as z from 'zod';
 import { formatAmount } from '../shared/amounts.ts';
 import type { MealMacros } from '../shared/plan.ts';
 import { today } from '../shared/plan.ts';
-import { NUTRIENTS, boughtSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange } from '../shared/schema.ts';
+import { NUTRIENTS, boughtSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange, type Task } from '../shared/schema.ts';
 import { StoreError, type Store } from './db.ts';
 import type { ChangeView, MealView, Plan } from './plan.ts';
 
@@ -18,6 +18,8 @@ const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recip
 - Acid (yuzu, lime) goes in per serving, never into a batch. Greens, spinach, avocado and quark dollops go in at reheat or serving. Sear mushrooms dry, first.
 - Weekly plan: read get_plan first. It holds the targets for gym and rest days and Marco's planning rules. Follow them, and use only these targets, not remembered ones.
 - Marco decides about the plan. What you come up with yourself goes in as a suggestion (suggest_plan_change). Use change_plan only for what Marco asked for directly ("put dinner with friends on Thursday") or agreed to in this chat.
+- Tasks: what to do on a day besides meals (thaw, bake, prep, go to the shop) is a task (change_plan or suggest_plan_change, kind task), not part of the day note. A task with a time reminds Marco on his phone. Use a time only when it helps, "exact" only when minutes matter, "important" only when forgetting it does real harm. When you plan, look for what needs a task: thawing, long cooking, use-by dates, shop closures. The app knows no opening hours: for a shop, set a time early enough before it closes. Set status done only when Marco says it is done. Mention late_tasks and ask.
+- Meals have a time only when it matters (kind meal_time). start_min is when to start cooking before it: estimate it from the steps, say that it is your estimate, and let him correct it. Leave it out when he eats out.
 - Stock: read get_stock first. What Marco states about his stock ("3 eggs left", "the oats are finished") is saved right away with change_stock, as a new count. If it does not fit what Nourish expects, or it is unclear what he means, ask first. If he says it is only a test, save nothing.
 - A fact never changes the plan by itself. Check it against what planned meals still need. If it causes a problem, say so and suggest a change or buying more.
 - A planned meal only comes off the stock when it is confirmed. Set it to eaten or skipped (change_plan, kind eaten) only when Marco says so. If amounts differed, correct the meal too. If get_stock lists the meal under counted_on_the_day_of_the_meal, ask whether he ate it before counting; then set counted to true. Mention open meals (open_meals) when he talks about food or shopping, and ask. Never assume.
@@ -47,26 +49,27 @@ const gaps = (m: MealMacros) => m.gaps.map((g) => `${g.name}: ${g.reason}${g.nut
 const amounts = (m: MealView) => m.recipe.items.map((it) => (it.amount === 0 ? `left out: ${m.recipe.names[it.key]}` : `${formatAmount(it.amount, it.unit)} ${m.recipe.names[it.key]}${it.state === 'as_sold' ? '' : ` (${it.state})`}`));
 /** Leaves out what is empty, so a week stays short. */
 const short = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== '' && !(Array.isArray(v) && !v.length)));
-const forClaude = ({ id, version, date, role, recipe_id, servings, changes, items, estimate, note, recipe, macros, eaten }: MealView) => short({
+const forClaude = ({ id, version, date, role, recipe_id, servings, changes, items, estimate, note, recipe, macros, eaten, time }: MealView) => short({
   id, version, role, title: recipe.title, recipe_id, servings, changes, items: items.map(short), estimate: estimate && short(estimate), note,
-  status: eaten?.status ?? (date < today() ? 'open' : 'planned'), eaten_version: eaten?.version,
+  status: eaten?.status ?? (date < today() ? 'open' : 'planned'), eaten_version: eaten?.version, time: time && short({ time: time.time, exact: time.exact, important: time.important || null, start_min: time.start_min, version: time.version }),
   amounts: recipe_id ? amounts({ recipe } as MealView) : [], macros: rounded(macros),
 });
+const taskForClaude = ({ created_at, updated_at, important, ...t }: Task) => short({ ...t, important: important || null });
 const change = (c: ChangeView) => ({
   id: c.id, status: c.status, reason: c.reason, dates: c.dates, still_fits: c.current, other: c.other,
   meals: c.meals.map((m) => ({ id: m.id, date: m.date, before: m.before && amounts(m.before), after: m.after && amounts(m.after) })),
   day_totals: c.days.map((d) => ({ date: d.date, now: rounded(d.before.macros), then: rounded(d.after.macros), checks: d.after.checks })),
 });
 function planForClaude(plan: Plan, date: string) {
-  const { from, days, open, changes } = plan.week(date);
+  const { from, days, open, late, changes } = plan.week(date);
   const { targets, rules, changes: more } = plan.planning();
   return {
     today: today(), week_from: from, rules, targets: targets.map(({ created_at, updated_at, ...t }) => t),
     days: days.map((d) => ({
       date: d.date, type: d.type, note: d.note, version: d.version, total: rounded(d.macros), checks: d.checks, gaps: gaps(d.macros),
-      most_sodium_from: d.macros.sodium.map((s) => `${s.name} ${Math.round(s.sodium_mg)} mg`), meals: d.meals.map(forClaude),
+      most_sodium_from: d.macros.sodium.map((s) => `${s.name} ${Math.round(s.sodium_mg)} mg`), meals: d.meals.map(forClaude), tasks: d.tasks.map(taskForClaude),
     })),
-    open_meals: open,
+    open_meals: open, late_tasks: late.map(taskForClaude),
     changes: [...changes, ...more].map(change),
   };
 }
@@ -140,7 +143,7 @@ export function mcpHandler(store: Store, plan: Plan) {
     }, async ({ id, base_version }) => run(() => (store.deleteIngredient(id, base_version), { deleted: id })));
 
     server.registerTool('get_plan', {
-      description: 'Read the week that contains a date: meals with amounts and macros, day totals against the targets, planning rules, open suggestions and your earlier changes. Meals and days carry the version needed for a change.',
+      description: 'Read the week that contains a date: meals with amounts and macros, tasks and times, day totals against the targets, planning rules, open suggestions and your earlier changes. Meals and days carry the version needed for a change.',
       inputSchema: z.object({ date: z.iso.date().optional().describe('any day of the week; default today') }), annotations: read,
     }, async ({ date }) => run(() => planForClaude(plan, date ?? today())));
 
@@ -149,7 +152,7 @@ export function mcpHandler(store: Store, plan: Plan) {
       changes: z.array(mealPlanChange).min(1).describe('saved together or not at all'),
     });
     server.registerTool('suggest_plan_change', {
-      description: 'Suggest changes to meals, days (gym or rest, note), targets or planning rules (not for confirming meals). Nothing changes until Marco accepts. Returns the effect on the day totals.',
+      description: 'Suggest changes to meals, their times, tasks, days (gym or rest, note), targets or planning rules (not for confirming meals). Nothing changes until Marco accepts. Returns the effect on the day totals.',
       inputSchema: changeInput, annotations: write,
     }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, false))));
 

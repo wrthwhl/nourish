@@ -23,7 +23,7 @@ export const weekPath = (date?: string) => `plan/${monday(date ?? today())}`;
 /** Gives the next page a moment to load first, so the title has somewhere to glide to. */
 async function open(path: string, move: Move) {
   const [, section, id] = path.split('/');
-  const wanted = section === 'r' ? `recipes/${id}` : section === 'ingredients' ? 'ingredients' : section === 'meal' ? `meals/${id}`
+  const wanted = section === 'r' ? `recipes/${id}` : section === 'ingredients' ? 'ingredients' : section === 'meal' ? `meals/${id}` : section === 'task' ? `tasks/${id}`
     : section === 'reminders' ? 'reminders' : section === 'targets' ? 'planning' : ['stock', 'food', 'shopping'].includes(section!) ? 'kitchen' : section === 'plan' || section === 'day' ? weekPath(id) : 'recipes';
   await Promise.race([load(wanted).catch(() => {}), new Promise((ok) => setTimeout(ok, 300))]);
   if (location.pathname !== path) return;

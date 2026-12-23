@@ -9,6 +9,7 @@ import { MealPage } from './meal.tsx';
 import { FoodPage, NewFood, StockPage } from './stock.tsx';
 import { ShoppingPage } from './shopping.tsx';
 import { RemindersPage } from './reminders.tsx';
+import { TaskForm, TaskPage } from './task.tsx';
 import { TargetsPage } from './targets.tsx';
 import { RecipeList } from './recipes.tsx';
 import { RecipePage } from './recipe.tsx';
@@ -19,7 +20,7 @@ function App() {
   const path = usePath();
   const [, section, id] = path.split('/');
   const cooking = (section === 'r' || section === 'meal') && path.endsWith('/cook');
-  const inPlan = ['plan', 'day', 'meal', 'targets', 'reminders'].includes(section!);
+  const inPlan = ['plan', 'day', 'meal', 'task', 'targets', 'reminders'].includes(section!);
   const inStock = ['stock', 'food', 'shopping'].includes(section!);
   const inIngredients = section === 'ingredients';
   return (
@@ -30,6 +31,8 @@ function App() {
           : inIngredients ? <IngredientList />
           : section === 'plan' ? <PlanPage key={id} date={id} />
           : section === 'day' && id && path.endsWith('/new') ? <NewMeal key={id} date={id} />
+          : section === 'day' && id && path.endsWith('/task') ? <TaskForm key={path} date={id} />
+          : section === 'task' && id ? <TaskPage key={id} id={id} />
           : section === 'day' && id ? <DayPage key={id} date={id} />
           : section === 'meal' && id ? <MealPage key={id} id={id} cooking={cooking} />
           : section === 'stock' && id === 'new' ? <NewFood />

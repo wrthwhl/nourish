@@ -1,0 +1,66 @@
+// Works out which reminders are due, from tasks and meal times. Never stored: moving or ticking something changes them at once.
+import { addDays, today } from './plan.ts';
+import type { ReminderSettings, Task } from './schema.ts';
+
+export type Action = { action: 'done' | 'later'; title: string };
+/** `times` is when to send, `useful` how long each one still makes sense. All in ms. */
+export type Reminder = { id: string; times: number[]; useful: number; later: number; title: string; body: string; url: string; actions: Action[] };
+/** A meal whose cooking has a start. */
+export type Cooking = { id: string; date: string; title: string; time: string; exact: boolean; important: boolean; start_min: number };
+/** `due_at` is only set after "Later". */
+export type Sent = { due_at: string | null; sent_at: string | null; answer: string | null };
+
+const MIN = 60_000;
+const BUTTONS: Action[] = [{ action: 'done', title: 'Done' }, { action: 'later', title: 'Later' }];
+
+const clock = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich', dateStyle: 'short', timeStyle: 'medium' });
+/** The moment of a Swiss date and time, in summer and in winter. */
+export function swissTime(date: string, time: string): number {
+  const wanted = Date.parse(`${date}T${time}:00Z`);
+  const ahead = (at: number) => Date.parse(`${clock.format(at).replace(' ', 'T')}Z`) - at;
+  return wanted - ahead(wanted - ahead(wanted));
+}
+export const timeText = (t: { time: string | null; exact: boolean }) => (t.time ? `${t.exact ? '' : 'around '}${t.time.replace(/^0/, '')}` : '');
+
+/** Normal: once. Important: again after 10 and 30 minutes, or once after 2 hours if the time is only rough. */
+function rhythm(first: number, { exact, important }: { exact: boolean; important: boolean }) {
+  const again = !important ? [] : exact ? [10, 30] : [120];
+  return { times: [first, ...again.map((m) => first + m * MIN)], useful: (exact ? 60 : 240) * MIN, later: (exact ? 10 : 60) * MIN };
+}
+
+export function taskReminder(t: Task): Reminder | null {
+  if (!t.time || t.status !== 'open') return null;
+  return { id: `task/${t.id}/${t.date}T${t.time}`, ...rhythm(swissTime(t.date, t.time), t), title: t.title, body: [timeText(t), t.note].filter(Boolean).join('. '), url: `/day/${t.date}`, actions: BUTTONS };
+}
+
+export function cookReminder(m: Cooking): Reminder {
+  return { id: `cook/${m.id}/${m.date}T${m.time}-${m.start_min}`, ...rhythm(swissTime(m.date, m.time) - m.start_min * MIN, m), title: `Start cooking: ${m.title}`, body: `For ${timeText(m)}`, url: `/meal/${m.id}`, actions: BUTTONS };
+}
+
+/** When to send this one next, or null. A time that has passed by too long, or before `since`, is left out. */
+export function nextTime(r: Reminder, sent: Sent | undefined, now: number, since = 0): number | null {
+  if (sent?.due_at) return Date.parse(sent.due_at);
+  if (sent?.answer) return null;
+  const last = Math.max(sent?.sent_at ? Date.parse(sent.sent_at) : 0, since);
+  return r.times.find((t) => t > last && t + r.useful > now) ?? null;
+}
+
+/** The evening check: its id has the date, so there is one a day. */
+export const eveningId = (date: string) => `evening/${date}`;
+export function nextEvening(settings: ReminderSettings, last: string | null, now: number): number {
+  const day = today(new Date(now));
+  const at = swissTime(day, settings.evening_at);
+  // Too late today counts as missed: it comes tomorrow.
+  return last === day || at + 60 * MIN < now ? swissTime(addDays(day, 1), settings.evening_at) : at;
+}
+
+export type EveningInput = { date: string; meals: string[]; use_up: { name: string; use_by: string }[]; tasks: Task[] };
+/** null when there is nothing to say. */
+export function eveningCheck({ date, meals, use_up, tasks }: EveningInput): Reminder | null {
+  const lines = [
+    meals.length > 0 && `${meals.length === 1 ? `${meals[0]} is` : `${meals.length} meals are`} not confirmed.`,
+    use_up.length > 0 && `Use up: ${use_up.map((f) => `${f.name} (${f.use_by === date ? 'today' : f.use_by < date ? 'overdue' : f.use_by === addDays(date, 1) ? 'tomorrow' : 'in 2 days'})`).join(', ')}.`,
+    tasks.length > 0 && `Tomorrow: ${tasks.map((t) => `${timeText(t)} ${t.title}`).join(', ')}.`,
+  ].filter(Boolean);
+  return lines.length ? { id: eveningId(date), times: [], useful: 60 * MIN, later: 0, title: 'Evening check', body: lines.join('\n'), url: `/day/${date}`, actions: [] } : null;
+}

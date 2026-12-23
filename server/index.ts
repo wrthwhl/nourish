@@ -12,8 +12,9 @@ const bind = process.env.BIND ?? '127.0.0.1';
 const hosts = ['localhost', '127.0.0.1', ...(process.env.HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean)];
 
 const sql = new FileSql(file);
-const reminders = new Reminders(sql, 'https://nourish.example.com');
-const app = createApp({ ...open(sql), reminders }, hosts);
+const parts = open(sql);
+const reminders = new Reminders(sql, parts.plan, 'https://nourish.example.com');
+const app = createApp({ ...parts, reminders }, hosts);
 setInterval(() => void reminders.run().catch((e) => console.error(e.message)), 5000).unref();
 app.use('/assets/*', async (c, next) => {
   await next();

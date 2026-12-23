@@ -1,21 +1,40 @@
-// The meals of one day: tap the circle or swipe to confirm, drag the handle to change the order.
+// The meals and tasks of one day: tap the circle or swipe to confirm, drag the handle to change the order.
 import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
-import type { MealView } from '../../server/plan.ts';
+import type { DayView, MealView } from '../../server/plan.ts';
+import { timeText } from '../../shared/reminders.ts';
+import type { Task } from '../../shared/schema.ts';
 import { useConfirm } from './confirm.tsx';
 import { Link } from './nav.tsx';
 
 const FAR = 90; // px to swipe before it counts
 
-type Props = { meals: MealView[]; reload: string; confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren };
+/** One row of the day: a meal or a task. */
+export type Entry = { id: string; position: number; title: string; time: { time: string | null; exact: boolean } | null } & ({ meal: MealView; task?: undefined } | { task: Task; meal?: undefined });
+export const entriesOf = (day: DayView): Entry[] => [
+  ...day.meals.map((meal): Entry => ({ id: meal.id, position: meal.position, title: meal.recipe.title, time: meal.time, meal })),
+  ...day.tasks.map((task): Entry => ({ id: task.id, position: task.position, title: task.title, time: task, task })),
+].sort((a, b) => a.position - b.position);
 
-export function MealList({ meals, reload, confirm, busy: moving, move, info }: Props) {
-  const { eat, skip, change, busy: saving, message, question } = useConfirm([reload], (id) => meals.find((m) => m.id === id)?.recipe.title ?? '');
+/** Takes reminders for a ticked task off the phone's screen. */
+async function clearNotifications(id: string) {
+  const r = await navigator.serviceWorker?.getRegistration();
+  for (const n of (await r?.getNotifications()) ?? []) if (n.tag.startsWith(`task/${id}/`)) n.close();
+}
+
+type Props = { entries: Entry[]; reload: string; confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren };
+
+export function MealList({ entries, reload, confirm, busy: moving, move, info }: Props) {
+  const { eat, skip, change, busy: saving, message, question } = useConfirm([reload], (id) => entries.find((m) => m.id === id)?.title ?? '');
   const busy = saving || moving;
+  const setTask = (t: Task, status: Task['status']) => {
+    if (status !== 'open') void clearNotifications(t.id).catch(() => {});
+    return change({ kind: 'task', id: t.id, base_version: t.version, data: { status } });
+  };
   const list = useRef<HTMLUListElement>(null);
   const [drag, setDrag] = useState<{ from: number; to: number; dy: number; height: number }>();
   const start = useRef<{ y: number; middles: number[] } | undefined>(undefined);
-  const open = meals.filter((m) => !m.eaten);
+  const open = entries.flatMap((e) => (e.meal && !e.meal.eaten ? [e.meal] : []));
 
   const grab = (e: PointerEvent, from: number) => {
     if (busy || e.button) return;
@@ -53,33 +72,44 @@ export function MealList({ meals, reload, confirm, busy: moving, move, info }: P
       {message && <p class="bad" role="alert">{message}</p>}
       {question}
       <ul class="rows meals" ref={list}>
-        {meals.map((m, i) => (
-          <li key={m.id} class={`${m.eaten?.status ?? ''} ${drag?.from === i ? 'dragged' : drag ? 'giving-way' : ''}`} style={{ transform: shift(i) }}>
-            <Swipe on={confirm && !m.eaten && !busy} right={() => eat([m.id])} left={() => skip(m.id)}>
-              {confirm && (
-                <button class="mark" disabled={busy} aria-label={m.eaten ? `${m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'}: ${m.recipe.title}. Tap to undo` : `Eaten: ${m.recipe.title}`}
-                  onClick={() => (m.eaten ? change({ kind: 'eaten', id: m.id, base_version: m.eaten.version, data: null }) : eat([m.id]))}><span>{m.eaten?.status === 'eaten' ? '✓' : m.eaten ? '–' : ''}</span></button>
-              )}
-              <Link to={`/meal/${m.id}`} draggable={false}>
-                <span class="name"><span class="title">{m.recipe.title}</span>{m.role !== m.recipe.title && <small> {m.role}</small>}<small class="sum">{info(m)}</small></span>
-              </Link>
-              {meals.length > 1 && (
-                <button class="handle" aria-label={`Move ${m.recipe.title}. Drag, or use the arrow keys`} onPointerDown={(e) => grab(e, i)} onPointerMove={pull} onPointerUp={drop} onPointerCancel={cancel}
-                  onKeyDown={(e) => {
-                    const to = i + (e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0);
-                    if (to === i) return;
-                    e.preventDefault();
-                    if (!busy && to >= 0 && to < meals.length) void move(i, to);
-                  }}><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
-              )}
-            </Swipe>
-          </li>
-        ))}
+        {entries.map((e, i) => {
+          const { meal: m, task: t } = e;
+          const state = t ? { open: '', done: 'eaten', dropped: 'skipped' }[t.status] : m!.eaten?.status ?? '';
+          const words = t ? ['Done', 'Not needed'] as const : ['Eaten', 'Skipped'] as const;
+          const yes = () => (t ? setTask(t, 'done') : eat([e.id]));
+          const undo = () => (t ? setTask(t, 'open') : change({ kind: 'eaten', id: e.id, base_version: m!.eaten!.version, data: null }));
+          return (
+            <li key={e.id} class={`${state} ${t ? 'task' : ''} ${drag?.from === i ? 'dragged' : drag ? 'giving-way' : ''}`} style={{ transform: shift(i) }}>
+              <Swipe on={(!!t || confirm) && !state && !busy} words={words} right={yes} left={() => (t ? setTask(t, 'dropped') : skip(e.id))}>
+                {(t || confirm) && (
+                  <button class="mark" disabled={busy} aria-label={state ? `${words[state === 'eaten' ? 0 : 1]}: ${e.title}. Tap to undo` : `${words[0]}: ${e.title}`}
+                    onClick={state ? undo : yes}><span>{state === 'eaten' ? '✓' : state ? '–' : ''}</span></button>
+                )}
+                <Link to={t ? `/task/${e.id}` : `/meal/${e.id}`} draggable={false}>
+                  <span class="name">
+                    {e.time?.time && <small class="time">{timeText(e.time)}</small>}
+                    <span class="title">{e.title}</span>{m && m.role !== e.title && <small> {m.role}</small>}
+                    <small class="sum">{t ? <>{state && <b>{words[state === 'eaten' ? 0 : 1]}{(t.note || t.important) && ' · '}</b>}{t.important && `Important${t.note ? ' · ' : ''}`}{t.note}</> : info(m!)}</small>
+                  </span>
+                </Link>
+                {entries.length > 1 && (
+                  <button class="handle" aria-label={`Move ${e.title}. Drag, or use the arrow keys`} onPointerDown={(ev) => grab(ev, i)} onPointerMove={pull} onPointerUp={drop} onPointerCancel={cancel}
+                    onKeyDown={(ev) => {
+                      const to = i + (ev.key === 'ArrowUp' ? -1 : ev.key === 'ArrowDown' ? 1 : 0);
+                      if (to === i) return;
+                      ev.preventDefault();
+                      if (!busy && to >= 0 && to < entries.length) void move(i, to);
+                    }}><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
+                )}
+              </Swipe>
+            </li>
+          );
+        })}
       </ul>
-      {confirm && open.length > 0 && (
+      {((confirm && open.length > 0) || entries.some((e) => e.task?.status === 'open')) && (
         <div class="row under">
-          <small class="quiet">Swipe right: eaten. Left: skipped.</small>
-          {open.length > 1 && <button class="link" disabled={busy} onClick={() => eat(open.map((m) => m.id))}>All eaten</button>}
+          <small class="quiet">{confirm && open.length > 0 ? 'Swipe right: eaten. Left: skipped.' : 'Swipe right: done. Left: not needed.'}</small>
+          {confirm && open.length > 1 && <button class="link" disabled={busy} onClick={() => eat(open.map((m) => m.id))}>All eaten</button>}
         </div>
       )}
     </>
@@ -87,7 +117,7 @@ export function MealList({ meals, reload, confirm, busy: moving, move, info }: P
 }
 
 /** Slides a row sideways. Up and down still scrolls the page. */
-function Swipe({ on, right, left, children }: { on: boolean; right: () => unknown; left: () => unknown; children: ComponentChildren }) {
+function Swipe({ on, words, right, left, children }: { on: boolean; words: readonly [string, string]; right: () => unknown; left: () => unknown; children: ComponentChildren }) {
   const from = useRef<{ x: number; y: number; sideways: boolean } | undefined>(undefined);
   const swiped = useRef(false);
   const [dx, setDx] = useState(0);
@@ -99,7 +129,7 @@ function Swipe({ on, right, left, children }: { on: boolean; right: () => unknow
   };
   return (
     <div class={`swipe ${dx > 0 ? 'right' : dx < 0 ? 'left' : ''} ${Math.abs(dx) >= FAR ? 'far' : ''}`}>
-      {dx !== 0 && <span class="behind" aria-hidden="true">{dx > 0 ? 'Eaten' : 'Skipped'}</span>}
+      {dx !== 0 && <span class="behind" aria-hidden="true">{dx > 0 ? words[0] : words[1]}</span>}
       <div class="front" style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: dx ? 'none' : undefined }}
         onPointerDown={(e) => {
           swiped.current = false;

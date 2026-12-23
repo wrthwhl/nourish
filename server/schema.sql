@@ -229,3 +229,41 @@ CREATE TABLE IF NOT EXISTS reminders (
   answered_at TEXT,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
+
+-- Things to do on a day besides meals, such as prep or shopping. Shares the order of the day with the meals.
+CREATE TABLE IF NOT EXISTS tasks (
+  id TEXT PRIMARY KEY,
+  date TEXT NOT NULL,
+  position REAL NOT NULL, -- 2.5 is between the meals 2 and 3
+  title TEXT NOT NULL,
+  note TEXT NOT NULL,
+  about TEXT NOT NULL CHECK (about IN ('prep', 'shop')),
+  time TEXT, -- Swiss time, "15:00". Without one there is no reminder
+  exact INTEGER NOT NULL,
+  important INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open', 'done', 'dropped')),
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS tasks_date ON tasks(date);
+
+-- Only for meals whose time matters.
+CREATE TABLE IF NOT EXISTS meal_times (
+  id TEXT PRIMARY KEY REFERENCES meals(id),
+  time TEXT NOT NULL,
+  exact INTEGER NOT NULL,
+  important INTEGER NOT NULL,
+  start_min INTEGER, -- start cooking this many minutes before. Empty: no reminder, such as eating out
+  version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS reminder_settings (
+  id TEXT PRIMARY KEY CHECK (id = 'settings'),
+  prep INTEGER NOT NULL,
+  cook INTEGER NOT NULL,
+  shop INTEGER NOT NULL,
+  evening INTEGER NOT NULL,
+  evening_at TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;

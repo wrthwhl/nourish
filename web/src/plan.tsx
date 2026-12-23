@@ -4,11 +4,13 @@ import type { RecipeSummary } from '../../server/db.ts';
 import type { ChangeView, DayView, MealView, PlanningView, WeekView } from '../../server/plan.ts';
 import { formatAmount } from '../../shared/amounts.ts';
 import { TARGETS, addDays, today, type MealMacros } from '../../shared/plan.ts';
+import { timeText } from '../../shared/reminders.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { post, useData, useDraft } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
 import { ConfirmCard } from './confirm.tsx';
-import { MealList } from './meals.tsx';
+import { MealList, entriesOf } from './meals.tsx';
+import { LateTasks } from './task.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
 
 const format = (o: Intl.DateTimeFormatOptions) => {
@@ -76,6 +78,7 @@ export function PlanPage({ date }: { date?: string }) {
               <span class="when">{weekday(d.date)} {number(d.date)}<small>{d.type ?? '–'}</small></span>
               <span class="what">
                 <Meals day={d} />
+                {d.tasks.some((t) => t.status === 'open') && <span class="sum">{d.tasks.filter((t) => t.status === 'open').map((t) => (t.time ? `${timeText(t)} ${t.title}` : t.title)).join(' · ')}</span>}
                 {d.meals.length > 0 && <span class="sum">{shown(d.macros, 'kcal')} kcal<State day={d} n="kcal" /> · {shown(d.macros, 'protein_g')} g protein<State day={d} n="protein_g" /></span>}
               </span>
             </Link>
@@ -110,13 +113,37 @@ export function DayPage({ date }: { date: string }) {
   const path = weekPath(date);
   const { data: week, error } = useData<WeekView>(path);
   const { message, busy, change } = useChange(path);
+  const [retime, setRetime] = useState<{ from: number; to: number; time: string; hint: string }>();
+  const askRef = useRef<HTMLFormElement>(null);
+  useEffect(() => askRef.current?.scrollIntoView({ block: 'center' }), [retime?.from, retime?.to]);
   const day = week?.days.find((d) => d.date === date);
   if (!week || !day) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const changes = week.changes.filter((c) => c.dates.includes(date));
   const byClaude = new Set(changes.filter((c) => c.status === 'accepted').flatMap((c) => c.meals.map((m) => m.id)));
-  const move = (from: number, to: number) => {
-    const order = day.meals.toSpliced(from, 1).toSpliced(to, 0, day.meals[from]!);
-    return change(...order.flatMap((m, i) => (m.position === i + 1 ? [] : [{ kind: 'meal' as const, id: m.id, base_version: m.version, data: { position: i + 1 } }])));
+  const entries = entriesOf(day);
+  const reorder = (from: number, to: number, time?: string) => {
+    const order = entries.toSpliced(from, 1).toSpliced(to, 0, entries[from]!);
+    return change(...order.flatMap((e, i): PlanChangeInput[] => {
+      const position = i + 1;
+      const timed = e === entries[from] ? time : undefined;
+      if (e.task) return e.position === position && !timed ? [] : [{ kind: 'task', id: e.id, base_version: e.task.version, data: { position, ...(timed && { time: timed }) } }];
+      return [
+        ...(e.position === position ? [] : [{ kind: 'meal' as const, id: e.id, base_version: e.meal.version, data: { position } }]),
+        ...(timed ? [{ kind: 'meal_time' as const, id: e.id, base_version: e.meal.time!.version, data: { time: timed } }] : []),
+      ];
+    }));
+  };
+  /** Dragged past a time it no longer fits: ask for the new time first. */
+  const move = async (from: number, to: number) => {
+    const e = entries[from]!;
+    const others = entries.toSpliced(from, 1);
+    const after = others.slice(0, to).findLast((o) => o.time?.time);
+    const before = others.slice(to).find((o) => o.time?.time);
+    if (e.time?.time && ((after && after.time!.time! > e.time.time) || (before && before.time!.time! < e.time.time))) {
+      setRetime({ from, to, time: '', hint: [after && `after ${after.time!.time}`, before && `before ${before.time!.time}`].filter(Boolean).join(' and ') });
+      return false;
+    }
+    return reorder(from, to);
   };
   const set = (data: object) => change({ kind: 'day', id: date, base_version: day.version, data });
   return (
@@ -131,11 +158,22 @@ export function DayPage({ date }: { date: string }) {
       <DayType key={date} type={day.type} busy={busy} set={(type) => set({ type })} />
       {message && <p class="bad" role="alert">{message}</p>}
       <Suggestions changes={changes} reload={path} />
-      {day.meals.length > 0 && (
-        <MealList meals={day.meals} reload={path} confirm={date <= today()} busy={busy} move={move}
+      {date === today() && <LateTasks tasks={week.late} reload={path} />}
+      {retime && entries[retime.from] && (
+        <form class="ask" ref={askRef} onSubmit={async (e) => {
+          e.preventDefault();
+          if (retime.time && (await reorder(retime.from, retime.to, retime.time))) setRetime(undefined);
+        }}>
+          <p><b>{entries[retime.from]!.title}</b> is at {entries[retime.from]!.time!.time}. What is the new time, {retime.hint}?</p>
+          <div class="row"><input type="time" required aria-label="New time" value={retime.time} onInput={(e) => setRetime({ ...retime, time: e.currentTarget.value })} />
+            <button class="primary" disabled={busy}>Move</button><button type="button" class="link" onClick={() => setRetime(undefined)}>Leave it</button></div>
+        </form>
+      )}
+      {entries.length > 0 && (
+        <MealList entries={entries} reload={path} confirm={date <= today()} busy={busy} move={move}
           info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}</>} />
       )}
-      <p style={{ marginTop: '12px' }}><AddLink date={date} /></p>
+      <div class="add"><AddLink date={date} /><Link to={`/day/${date}/task`} class="wide-button center">+ Add a task</Link></div>
       {day.meals.length > 0 && <DayTotal day={day} />}
       <NoteCard field={`day/${date}`} title="Note for the day" value={day.note} save={(note) => set({ note })} />
       <Link to="/reminders" class="link">Reminders</Link>

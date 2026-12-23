@@ -49,6 +49,7 @@ export function createApp({ store, plan, reminders }: { store: Store; plan: Plan
 
   app.get('/api/plan/:date', (c) => c.json(plan.week(c.req.param('date'))));
   app.get('/api/meals/:id', (c) => c.json(plan.meal(c.req.param('id'))));
+  app.get('/api/tasks/:id', (c) => c.json(plan.task(c.req.param('id'))));
   app.get('/api/planning', (c) => c.json(plan.planning()));
   app.get('/api/kitchen', (c) => c.json(plan.kitchen(c.req.query('until'))));
   app.post('/api/bought', async (c) => {
@@ -65,12 +66,13 @@ export function createApp({ store, plan, reminders }: { store: Store; plan: Plan
   });
   if (reminders) {
     app.get('/api/reminders', async (c) => c.json(await reminders.view()));
-    app.post('/api/reminders/:what{phone|remove|test|answer}', async (c) => {
+    app.post('/api/reminders/:what{phone|remove|test|answer|settings}', async (c) => {
       const data = await body(c);
       const what = c.req.param('what');
       if (what === 'phone') reminders.addPhone(data);
       else if (what === 'remove') reminders.removePhone(String(data.endpoint));
       else if (what === 'test') reminders.test();
+      else if (what === 'settings') reminders.saveSettings(data);
       else reminders.answer(data);
       return c.json({ ok: true });
     });

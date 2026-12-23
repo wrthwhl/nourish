@@ -34,21 +34,30 @@ export class Nourish extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     const sql = new CloudSql(ctx.storage);
-    this.reminders = new Reminders(sql, `https://${env.HOST}`);
-    this.app = createApp({ ...open(sql), reminders: this.reminders }, [env.HOST]);
+    const parts = open(sql);
+    this.reminders = new Reminders(sql, parts.plan, `https://${env.HOST}`);
+    this.app = createApp({ ...parts, reminders: this.reminders }, [env.HOST]);
   }
   async fetch(req: Request) {
     const res = await this.app.fetch(req);
     if (req.method !== 'GET') await this.wake();
     return res;
   }
-  /** Cloudflare calls this at the time set in wake, and again a little later if it fails. */
+  /** Cloudflare calls this at the time set in wake. After a failure it tries again every minute, as long as the reminder is still useful. */
   async alarm() {
-    await this.reminders.run();
-    await this.wake();
+    let earliest = 0;
+    try {
+      await this.reminders.run();
+    } catch (e) {
+      console.error((e as Error).message);
+      earliest = Date.now() + 60_000;
+    }
+    await this.wake(earliest);
   }
-  private async wake() {
-    const [at, set] = [this.reminders.next(), await this.ctx.storage.getAlarm()];
+  private async wake(earliest = 0) {
+    const next = this.reminders.next();
+    const at = next === null ? null : Math.max(next, earliest);
+    const set = await this.ctx.storage.getAlarm();
     if (at === null) {
       if (set !== null) await this.ctx.storage.deleteAlarm();
     } else if (at !== set) await this.ctx.storage.setAlarm(at);
