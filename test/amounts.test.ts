@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatAmount, scale, splitText, toGrams, unscale } from '../shared/amounts.ts';
+import { formatAmount, scale, doubled, splitText, toGrams, unscale } from '../shared/amounts.ts';
 
 test('scales from the servings a recipe is written for', () => {
   assert.equal(scale(20, 12, 24), 40);
@@ -30,4 +30,13 @@ test('converts to grams only when the weight is known', () => {
 
 test('splits step text into text and item references', () => {
   assert.deepEqual(splitText('Sear {c}, keep {c#}.'), ['Sear ', { key: 'c', amountOnly: false }, ', keep ', { key: 'c', amountOnly: true }, '.']);
+});
+
+test('finds a unit or a name that would be shown twice', () => {
+  const names = { o: 'Oranges, Blondorangen (Bio)', q: 'Magerquark (Bio)', c: 'Dark chocolate (Vivani)', e: 'Egg (Bio)', l: 'Cooked lentils' };
+  const count = (t: string) => doubled(t, names).length;
+  assert.equal(count('juice from {o#} g of orange'), 1);
+  assert.equal(count('Blend {q} quark with {e} egg, then {c} melted chocolate.'), 3);
+  assert.equal(count('Blend {q#} quark with {e#} egg, then {c#} melted chocolate.'), 0);
+  assert.equal(count('Reheat {l} in the pan. Add {q} and {e}, grate {c} over it. {e} goes in last.'), 0);
 });

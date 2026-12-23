@@ -4,6 +4,7 @@ import type { IngredientView, RecipeSummary, RecipeView } from '../../server/db.
 import type { KitchenView, MealView } from '../../server/plan.ts';
 import { formatAmount } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
+import { isEnough } from '../../shared/prep.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
 import { Cook, Gather } from './cook.tsx';
 import { load, parseNumber, useData, useDraft, useLocal } from './data.ts';
@@ -103,7 +104,7 @@ function Row({ meal, item, save }: { meal: MealView; item: Item; save: (key: str
   const out = item.amount === 0;
   // Typed as it is on the scale: cooked grams, if all of it comes from a weighed box.
   const part = meal.recipe.cooked?.[item.key];
-  const factor = part && item.state !== 'cooked' && item.amount - part.basis_g <= 1 ? part.cooked_g / part.basis_g : 1;
+  const factor = part && item.state !== 'cooked' && isEnough(item.amount - part.basis_g, item.amount) ? part.cooked_g / part.basis_g : 1;
   const done = async (amount: number | null) => (await save(item.key, amount)) && setDraft(undefined);
   return (
     <div class={`item ${out ? 'out' : ''}`}>

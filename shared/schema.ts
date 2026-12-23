@@ -43,7 +43,7 @@ export const INGREDIENT_DEFAULTS = {
 };
 
 export const itemSchema = z.object({
-  key: z.string().regex(/^\w+$/).describe('short name used as {key} in step text; {key#} shows only the amount'),
+  key: z.string().regex(/^\w+$/).describe('short name to use in step text. {key} is shown as amount, unit and name ("100 g Orange"), {key#} as amount and unit ("100 g")'),
   group: text.describe('heading, e.g. "Pan" or "Finish"'),
   ingredient_id: z.string().nullable().default(null),
   component_id: z.string().nullable().default(null).describe('id of a recipe that is a component'),
@@ -55,7 +55,7 @@ export const itemSchema = z.object({
 
 export const stepSchema = z.object({
   title: text,
-  text: z.string().min(1).describe('use {key} for amounts so they scale'),
+  text: z.string().min(1).describe('use {key} or {key#} for amounts so they scale. Both already contain the unit, and {key} also the name: write "Blend {quark#} quark" or "Blend {quark}", never "{quark} quark" or "{quark#} g"'),
   phase: z.enum(PHASES),
   timer_s: z.number().int().positive().nullable().default(null),
   components: z.array(z.string()).default([]),

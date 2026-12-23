@@ -63,3 +63,20 @@ export function splitText(text: string): TextPart[] {
   if (at < text.length) parts.push(text.slice(at));
   return parts;
 }
+
+const UNIT = /^\s*(g|kg|ml|l|pc|pcs|tsp|tbsp|gram|grams|pinch|pieces?)\b/i;
+/** Places in step text where the reader would see a unit or a name twice, such as "100 g g" or "175 g Magerquark quark". */
+export function doubled(text: string, names: Record<string, string>): string[] {
+  const parts = splitText(text);
+  return parts.flatMap((p, i) => {
+    const after = parts[i + 1];
+    if (typeof p === 'string' || typeof after !== 'string') return [];
+    const ref = `{${p.key}${p.amountOnly ? '#' : ''}}`;
+    if (UNIT.test(after)) return [`"${ref}${after.match(UNIT)![0]}" already contains the unit`];
+    const name = (names[p.key] ?? '').toLowerCase();
+    // The next two words, up to the end of the phrase.
+    const next = after.match(/^[^.,;:()]*/)![0].toLowerCase().split(/\s+/).filter(Boolean).slice(0, 2);
+    const word = !p.amountOnly && next.find((w) => (w.length > 3 ? name.includes(w) : w.length === 3 && name.split(/[^\p{L}]+/u).includes(w)));
+    return word ? [`"${ref} ${next.slice(0, next.indexOf(word) + 1).join(' ')}" already contains the name "${names[p.key]}"; use {${p.key}#}`] : [];
+  });
+}

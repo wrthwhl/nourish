@@ -6,6 +6,7 @@ import { formatAmount } from '../shared/amounts.ts';
 import type { PrepRecipe, ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
 import { countedSince, kitchen, leftNow, purchase, type Bought, type Amount, type Kitchen, type KitchenInput, type LeftNow, type OpenMeal, type Portion } from '../shared/stock.ts';
+import type { Source } from '../shared/today.ts';
 import { dueOn, lowText, supplyOf, takenOn, type Due, type MealFat, type Supply } from '../shared/supplements.ts';
 import { Store, type RecipeView } from './db.ts';
 import { StoreError, Tables, Watched, clean, parse, type Row, type Sql } from './tables.ts';
@@ -18,7 +19,7 @@ type Applied = { kind: Kind; id: string; before: Row | null; version: number };
 const dayText = (date: string) => new Date(`${date}T12:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
 
 /** `can_cook`: there are steps, also where the week leaves them out. */
-export type MealView = Meal & { can_cook: boolean; eaten: Eaten | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion> }; from_recipe: Record<string, number> };
+export type MealView = Meal & { can_cook: boolean; eaten: Eaten | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion> }; /** Only with a single meal that is still to be eaten. */ sources?: Record<string, Source>; from_recipe: Record<string, number> };
 export type DayView = { date: string; type: Day['type']; note: string; version: number | null; target: Target | null; meals: MealView[]; tasks: Task[]; take: Due[]; macros: MealMacros; checks: Check[] };
 export type ChangeView = {
   id: string; status: 'open' | 'accepted' | 'declined' | 'undone'; reason: string; created_at: string;
@@ -315,14 +316,22 @@ export class Plan extends Tables {
     if (!meal) throw new StoreError(404, `No meal "${id}"`);
     const look = this.lookup();
     const view = this.mealView(meal, look, true);
-    if (!look.batches!().length || !view.recipe.items.some((i) => i.component_id)) return view;
-    const cooked = { ...this.calculate(look, []).cooked[id] };
+    if (!view.recipe.items.length) return view;
+    const { cooked: portions, boxes, foods } = this.calculate(look, []);
+    const cooked = { ...portions[id] };
     // Eaten before the box was counted again: the count no longer says from which box.
     if (view.eaten) for (const i of view.recipe.items) {
       const b = i.component_id && i.amount && i.unit === 'g' && !cooked[i.key] ? batchFor(look, i.component_id, meal.date) : undefined;
       if (b) cooked[i.key] = i.state === 'cooked' ? { cooked_g: i.amount, basis_g: (i.amount * b.basis_g) / b.cooked_g } : { basis_g: i.amount, cooked_g: (i.amount * b.cooked_g) / b.basis_g };
     }
-    return { ...view, recipe: { ...view.recipe, cooked } };
+    const sources = Object.fromEntries(view.recipe.items.map((i): [string, Source] => {
+      const c = i.component_id ? look.recipe(i.component_id) : undefined;
+      const s = c?.steps.reduce((n, x) => n + (x.timer_s ?? 0), 0);
+      const lots = foods.find((f) => f.ingredient_id && f.ingredient_id === i.ingredient_id)?.lots.filter((l) => l.left !== 0 && l.level !== 'empty') ?? [];
+      const from = i.component_id ? boxes[id]?.[i.key] : lots.find((l) => l.place !== 'freezer') ?? lots[0];
+      return [i.key, { place: from?.place ?? null, use_by: from?.use_by ?? null, reheat: c?.component?.reheat ?? '', cook_min: s ? Math.ceil(s / 60) : null }];
+    }));
+    return { ...view, ...(!view.eaten && { sources }), recipe: { ...view.recipe, cooked } };
   }
 
   targets(): Target[] {

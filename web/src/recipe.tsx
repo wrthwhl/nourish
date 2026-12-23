@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
 import type { MealView } from '../../server/plan.ts';
 import { formatAmount, scale, splitText, unscale } from '../../shared/amounts.ts';
+import { isEnough } from '../../shared/prep.ts';
 import type { Component, Item, Phase } from '../../shared/schema.ts';
 import { Cook } from './cook.tsx';
 import { ApiError, load, parseNumber, save, useData, useDraft, useLocal } from './data.ts';
@@ -118,19 +119,35 @@ const cookedPart = (recipe: Cookable, item: Item) => {
   const part = recipe.cooked?.[item.key];
   if (!part || item.state === 'cooked') return null;
   const rest = item.amount - part.basis_g;
-  return { ...part, rest: rest > 1 ? rest : 0 };
+  return { ...part, rest: isEnough(rest, item.amount) ? 0 : rest };
+};
+/** The box holds a little less than planned. */
+export const allThatIsLeft = (recipe: Cookable, item: Item) => {
+  const part = recipe.cooked?.[item.key];
+  if (!part) return '';
+  const planned = item.state === 'cooked' ? item.amount : (item.amount * part.cooked_g) / part.basis_g;
+  return planned - part.cooked_g > 1 && isEnough(planned - part.cooked_g, planned) ? `all that is left, ${formatAmount(planned, 'g')} planned` : '';
 };
 /** What a cooked amount was made from. */
 export const madeFrom = (recipe: Cookable, item: Item, basis?: string) => {
   const part = recipe.cooked?.[item.key];
-  return part ? `${formatAmount(part.basis_g, 'g')} ${item.state === 'cooked' ? basis ?? 'before cooking' : STATE[item.state]}` : null;
+  return part ? [`${formatAmount(part.basis_g, 'g')} ${item.state === 'cooked' ? basis ?? 'before cooking' : STATE[item.state]}`, allThatIsLeft(recipe, item)].filter(Boolean).join(' · ') : null;
 };
 
 /** What to put on the scale: cooked grams from a box. A component is otherwise in dry or raw weight while you hold it cooked, so its amount always says which. */
 export const itemAmount = (recipe: Cookable, item: Item, servings: number) => {
   const part = cookedPart(recipe, item);
-  if (part) return `${formatAmount(part.cooked_g, 'g')} cooked${part.rest ? ` + ${formatAmount(part.rest, 'g')} ${STATE[item.state]}` : ''}`;
+  if (part) return `${formatAmount(part.cooked_g, 'g')} cooked${part.rest ? ` + ${formatAmount(part.rest, 'g')} ${STATE[item.state]} to cook` : ''}`;
   return formatAmount(scale(item.amount, recipe.base_servings, servings), item.unit) + (item.component_id && STATE[item.state] ? ` (${STATE[item.state]})` : '');
+};
+
+/** "Salmon fillets" instead of the whole product name, where only the food matters. */
+export const shortName = (recipe: Cookable, item: Item) => recipe.names[item.key]!.replace(/\s*\(.*\)/, '').split(',')[0]!;
+/** "119 g cooked lentils", not "119 g cooked Cooked lentils". */
+export const namedAmount = (recipe: Cookable, item: Item, servings: number) => {
+  const name = shortName(recipe, item);
+  const amount = itemAmount(recipe, item, servings).replace(' (cooked)', '');
+  return / cooked$/.test(amount) && /^cooked /i.test(name) ? `${amount} ${name.slice(7)}` : `${amount} ${name}`;
 };
 
 function Items({ recipe, servings, progress, update }: { recipe: RecipeView; servings: number; progress: Progress; update: (p: Partial<Progress>) => void }) {

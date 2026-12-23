@@ -13,6 +13,7 @@ import { ConfirmCard } from './confirm.tsx';
 import { MealList, entriesOf } from './meals.tsx';
 import { TakeCard } from './supplements.tsx';
 import { LateTasks } from './task.tsx';
+import { NextMeal } from './today.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
 
 const format = (o: Intl.DateTimeFormatOptions) => {
@@ -154,6 +155,7 @@ export function DayPage({ date }: { date: string }) {
       {message && <p class="bad" role="alert">{message}</p>}
       <Suggestions changes={changes} reload={path} />
       {date === today() && <LateTasks tasks={week.late} reload={path} />}
+      {date === today() && <NextMeal day={day} reload={path} />}
       <TakeCard key={date} day={day} reload={path} />
       {retime && entries[retime.from] && (
         <form class="ask" ref={askRef} onSubmit={async (e) => {

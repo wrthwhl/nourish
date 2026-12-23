@@ -8,7 +8,7 @@ import { useConfirm } from './confirm.tsx';
 import { Link } from './nav.tsx';
 
 /** No steps, but enough ingredients to want the list open. Not for a coffee with milk. */
-const makes = (m: MealView) => m.recipe.items.filter((i) => i.amount > 0).length > 2;
+export const makes = (m: MealView) => m.recipe.items.filter((i) => i.amount > 0).length > 2;
 
 const FAR = 90; // px to swipe before it counts
 

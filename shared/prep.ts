@@ -22,11 +22,12 @@ export type ToCook = {
   meals: Lacking['meal'][];
 };
 
-/** A meal that gets nearly all of its share from a box is no reason to cook. */
+/** A meal that gets nearly all of its share from a box is no reason to cook: nobody cooks 5 g of lentils. */
 const ENOUGH = 0.1;
+export const isEnough = (missing: number, of: number) => missing <= of * ENOUGH;
 /** Cooked today, it keeps for its fridge days. Meals after that need a later batch. `batches`: newest first. */
 export function toCook(lacking: Lacking[], look: Lookup, batches: Batch[], now: string): ToCook[] {
-  return [...Map.groupBy(lacking.filter((l) => l.g > l.of * ENOUGH), (l) => l.component_id)].flatMap(([component_id, all]): ToCook[] => {
+  return [...Map.groupBy(lacking.filter((l) => !isEnough(l.g, l.of)), (l) => l.component_id)].flatMap(([component_id, all]): ToCook[] => {
     const recipe = look.recipe(component_id);
     const c = recipe?.component;
     if (!c) return [];

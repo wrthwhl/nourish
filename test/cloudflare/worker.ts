@@ -7,6 +7,7 @@ import '../store.test.ts';
 import '../amounts.test.ts';
 import '../plan.test.ts';
 import '../prep.test.ts';
+import '../today.test.ts';
 import '../stock.test.ts';
 import '../reminders.test.ts';
 

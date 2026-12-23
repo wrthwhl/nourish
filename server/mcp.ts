@@ -1,7 +1,7 @@
 // The Claude connector: the same functions as the API, described for Claude.
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import * as z from 'zod';
-import { formatAmount } from '../shared/amounts.ts';
+import { doubled, formatAmount } from '../shared/amounts.ts';
 import type { MealMacros } from '../shared/plan.ts';
 import { today } from '../shared/plan.ts';
 import { NUTRIENTS, boughtSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange, supplementChange, weighedSchema, type Task } from '../shared/schema.ts';
@@ -15,7 +15,7 @@ const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recip
 - Read a record before changing it and pass its version as base_version. If a save is refused as outdated, read again and keep the newer change.
 - Never invent nutrition values. Leave unknown ones null and say so. Give the source.
 - Macros are calculated. Do not write them into notes. Mention anything listed under gaps.
-- Put {key} in step text instead of typed amounts, so amounts scale.
+- Put {key} or {key#} in step text instead of typed amounts, so amounts scale. {key} is shown with unit and name ("100 g Orange"), {key#} with the unit ("100 g"). So never write a unit after either, or the food's name after {key}: "Blend {quark#} quark", not "Blend {quark} quark".
 - Link shared batch food (cooked lentils, seared chicken) as a component instead of repeating its steps.
 - Acid (yuzu, lime) goes in per serving, never into a batch. Greens, spinach, avocado and quark dollops go in at reheat or serving. Sear mushrooms dry, first.
 - Weekly plan: read get_plan first. It holds the targets for gym and rest days and Marco's planning rules. Follow them, and use only these targets, not remembered ones.
@@ -147,7 +147,11 @@ export function mcpHandler(store: Store, plan: Plan) {
   tool('save_recipe', {
     description: 'Create or change a recipe. Send only the fields that change; items and steps are replaced as whole lists. Ingredients and components must exist first.',
     inputSchema: z.object({ base_version: baseVersion, recipe: recipeChange }), annotations: write,
-  }, async ({ base_version, recipe }) => run(() => store.saveRecipe(recipe, base_version)));
+  }, async ({ base_version, recipe }) => run(() => {
+    const saved = store.saveRecipe(recipe, base_version);
+    const twice = recipe.steps ? saved.steps.flatMap((s, i) => doubled(s.text, saved.names).map((d) => `step ${i + 1}: ${d}`)) : [];
+    return twice.length ? { ...saved, correct_now: ['Saved, but these steps show a unit or a name twice. Correct them and save again:', ...twice] } : saved;
+  }));
 
   tool('delete_recipe', {
     description: 'Remove a recipe. Only after Marco said yes. Refused while other recipes use it.',

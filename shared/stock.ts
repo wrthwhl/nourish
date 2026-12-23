@@ -2,7 +2,7 @@
 import { formatAmount, toGrams } from './amounts.ts';
 import type { Lookup } from './macros.ts';
 import { mealRecipe, today } from './plan.ts';
-import { toCook, type Lacking, type ToCook } from './prep.ts';
+import { isEnough, toCook, type Lacking, type ToCook } from './prep.ts';
 import type { Batch, Eaten, Ingredient, Item, Lot, Meal, Place, PlanChangeInput, ShoppingItem, Unit } from './schema.ts';
 
 export type Amount = { amount: number; unit: Unit };
@@ -59,6 +59,8 @@ export type Kitchen = {
   open: OpenMeal[];
   /** What each meal takes out of weighed boxes, by meal and item key: the dry or raw weight, and the same cooked. */
   cooked: Record<string, Record<string, Portion>>;
+  /** Where the box for a meal is, by meal and item key. */
+  boxes: Record<string, Record<string, { place: Place; use_by: string | null }>>;
   /** Cooked food that planned meals need and no box covers. */
   to_cook: ToCook[];
   shopping: { lines: Line[]; unsure: Unsure[] };
@@ -154,7 +156,7 @@ function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, batches: Batches
         const rest = drawCooked(key, item.amount, from);
         const basis = from.reduce((n, f) => n + f.g, 0);
         if (basis > EPS) note(pass.needs, key, basis, 'g');
-        if (rest && !counted(key)) {
+        if (!isEnough(rest, item.amount) && !counted(key)) {
           lacks(rest, true);
           unclear(key, comp.title, { amount: rest, unit: 'g' }, `${comp.component!.basis} weight unknown`);
         }
@@ -164,7 +166,7 @@ function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, batches: Batches
       const rest = draw(key, item.amount, 'g', undefined, from);
       if (item.amount - rest > EPS) note(pass.needs, key, item.amount - rest, 'g');
       // What is not there cooked is cooked from its ingredients.
-      if (rest && !counted(key)) {
+      if (!isEnough(rest, item.amount) && !counted(key)) {
         lacks(rest, false);
         for (const i of comp.items) use({ ...i, amount: (i.amount * rest) / main.amount }, [...path, comp.id]);
       }
@@ -316,13 +318,16 @@ export function kitchen(input: KitchenInput): Kitchen {
     return b ? (g * b.cooked_g) / b.basis_g : null;
   };
   const cooked: Kitchen['cooked'] = {};
+  const boxes: Kitchen['boxes'] = {};
   const usedBy = new Map<string, LotView['needed_by']>();
   for (const pass of [past, unconfirmed, next]) for (const [k, from] of pass.boxes) {
     for (const { lot, g, meal } of from) {
       const c = inCooked(lot, g);
+      const item = k.slice(meal.id.length + 1);
+      (boxes[meal.id] ??= {})[item] ??= { place: lot.place, use_by: lot.use_by };
       if (pass === next) usedBy.set(lot.id, [...(usedBy.get(lot.id) ?? []), { meal_id: meal.id, title: mealTitle(meal, look), date: meal.date, g: c ?? g }]);
       if (c === null) continue;
-      const p = ((cooked[meal.id] ??= {})[k.slice(meal.id.length + 1)] ??= { basis_g: 0, cooked_g: 0 });
+      const p = ((cooked[meal.id] ??= {})[item] ??= { basis_g: 0, cooked_g: 0 });
       p.basis_g += g;
       p.cooked_g += c;
     }
@@ -337,13 +342,13 @@ export function kitchen(input: KitchenInput): Kitchen {
       ...l, left: l.amount === null ? null : pool.left.get(l.id)!, counted: l.amount === null || pool.left.get(l.id) === l.amount, too_late_for: [...(next.late.get(l.id) ?? [])],
       cooked_left: inCooked(l, pool.left.get(l.id)!), batch: (l.batch_id && batches.get(l.batch_id)) || null, needed_by: usedBy.get(l.id) ?? [], spare: l.amount === null || l.reserve ? null : next.left.get(l.id)!,
     }));
-    const boxes = views.filter((l) => l.left && !l.reserve);
+    const there = views.filter((l) => l.left && !l.reserve);
     const left = total(key, pool.left);
     return {
       key, ingredient_id: mine[0]!.ingredient_id, component_id: mine[0]!.component_id, component: component(mine[0]!.component_id), name: name(key),
       // An empty pack only matters when there is no other.
       lots: views.some((l) => l.left !== 0) ? views.filter((l) => l.left !== 0) : views.slice(-1),
-      cooked_left: boxes.length && boxes.every((l) => l.cooked_left !== null) ? boxes.reduce((n, l) => n + l.cooked_left!, 0) : null,
+      cooked_left: there.length && there.every((l) => l.cooked_left !== null) ? there.reduce((n, l) => n + l.cooked_left!, 0) : null,
       left, if_eaten: differs(left, total(key, maybe.left)), needed: sum(next.needs.get(key) ?? [], key),
       short: past.missing.has(key), unclear: [...past.unclear].filter(([k]) => k.startsWith(`${key}/`)).map(([, u]) => `${mealTitle(u.meal, look)}: ${formatAmount(u.amount, u.unit)}, ${u.reason}`),
     };
@@ -391,7 +396,7 @@ export function kitchen(input: KitchenInput): Kitchen {
   const grouped = Map.groupBy(next.unclear.values(), (u) => `${u.name}/${u.reason}`);
   for (const list of grouped.values()) unsure.push({ name: list[0]!.name, need: text(sum(list, '')), reason: list[0]!.reason, why: why(list) });
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-  return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), cooked, to_cook: toCook(next.lacking, look, input.batches, now), shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
+  return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), cooked, boxes, to_cook: toCook(next.lacking, look, input.batches, now), shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
 }
 
 export type Bought = { ingredient_id?: string | null; shopping_id?: string | null; amount?: number | null; unit?: 'g' | 'pc'; place?: Place; use_by?: string | null; rough?: boolean };

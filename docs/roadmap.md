@@ -139,7 +139,7 @@ Part B, live since Dec 23:
 - [x] Fewer database queries: a week page needs 44 instead of 341
 - [x] Computing time, second step (connector calls still took 7 to 46 ms on Cloudflare after that, limit 10 ms, none refused): recipes and Claude's changes are kept in memory until something is saved, the connector describes its tools once, and only a save works out the next reminder. Live since Dec 23
 - [x] Measured on Cloudflare on Dec 23 after publishing (`wrangler tail`, entry "Nourish", 24 matched connector requests): recipes and supplements about 3 ms, stock 7 to 25, shopping list 12 to 23, a week 15 to 32, highest seen 66, none refused. The app's own pages need the login and were not measured, they use the same calculations
-- [ ] Find out whether the 10 ms limit of the free plan counts for the database object at all. Cloudflare's limits page names 30 seconds for it, but also says Worker limits apply
+- [x] The 10 ms limit of the free plan does not stop the database object: a throwaway test app calculated about 600 ms there 71 times on Dec 23 and was never refused, while the front worker was cut off. Our front worker needs 0 to 1 ms. Keep requests short anyway
 - [x] One-line header: bowl, title and arrows. Live since Dec 23
 - [x] Menu with icons, the bowl in the middle opens today, "Stock" is now called "Pantry" in the app. Live since Dec 23
 - [x] Opening screen: wordmark with the bowl as the u, "Loading…" after two seconds, "Try again" if the app does not arrive. The app opens on today, and the bowl has two leaves everywhere
@@ -149,8 +149,24 @@ Part B, live since Dec 23:
 Later: boxes with mixed dishes in portions, such as chili
 
 ## 5. Today view with basic food log
-- [ ] Each part of the meal with its action: take out, reheat, cook now or add at serving, longest job first
-- [ ] Ticking a part adds it to the food log, with grams
+Part A, built on Dec 23, not published yet:
+- [x] Today opens the next meal: cook, reheat, take out or add at serving, longest job first. Ticks only mean "ready" and stay on the phone
+- [x] A box that holds up to 10% less than planned is enough: nobody cooks 5 g of lentils
+- [x] Claude is told exactly how amounts in step text are shown, and right after saving if a unit or name appears twice ("100 g g of orange")
+
+Part B:
+- [ ] "Eaten" keeps the foods and grams of that moment, so later recipe changes leave past days alone
+- [ ] "Change amounts" after eating, without changing the plan
+- [ ] Totals show what is eaten so far and the whole day
+- [ ] Claude can log differences
+
+## Review: how the pantry is calculated
+Marco asked for this on Dec 23: it may be too complex and fragile. Go through it together before stage 6, and simplify where possible.
+- [ ] Write down in plain words which rules exist, with one example each: which box a meal uses, what happens when it falls short, a count on the same day as a meal, open meals, cooked and dry weight
+- [ ] A box that falls short: today up to 10% missing is ignored, and above that the rest is taken from the dry or raw food, as if it were cooked fresh. Is that ever what Marco does, or should the app just say "not enough"?
+- [ ] The macros still count the planned amount, also when the box holds less. Part B can fix this by keeping what was really eaten
+- [ ] Replay the real history from a backup and compare it with what Marco counted
+- [ ] Decide which rules can go
 
 ## 6. Full food log and summaries, then offline use
 - [ ] Log anything else that was eaten, with grams
