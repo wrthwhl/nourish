@@ -12,6 +12,10 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.45 'Man
 main { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px 190px; }
 h1 { font: 700 1.6rem/1.15 var(--title); margin: 4px 0 14px; text-wrap: balance; }
 h1.page { font-size: 1.9rem; margin-top: 12px; }
+/* The leaves stand in for the dot on the i. */
+.brand { display: flex; align-items: center; gap: 7px; margin: 0 0 6px; font: 700 1.15rem/25px var(--title); }
+.brand i { position: relative; font-style: normal; }
+.brand svg { position: absolute; left: -0.06em; top: -0.2em; width: 0.62em; fill: #4caf50; }
 h2 { font: 700 1.05rem/1.2 var(--title); margin: 0 0 8px; }
 main > h2 { margin: 24px 0 8px; }
 p { margin: 0 0 8px; }

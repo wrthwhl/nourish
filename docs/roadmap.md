@@ -119,6 +119,10 @@ Done
 Open
 - [ ] Try the reminders on the phone for a day
 
+## Design
+- [x] Marco's own icon for the home screen, browser tab and notifications, small logo on the main pages. Artwork in `graphics/`, his originals in `graphics/original/`
+- [ ] Reminder page: explain the error when a browser blocks push messages, and do not say "This phone" on a computer
+
 ## 4. Prep, boxes and Fridge screen
 - [ ] Start a prep session at any time: one ordered task list across recipes, with combined amounts, timers and ticks
 - [ ] Weigh the cooked food. The app works out the factor for that batch and creates the boxes
