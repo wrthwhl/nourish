@@ -140,8 +140,9 @@ Part B, live since Dec 23:
 - [x] Computing time, second step (connector calls still took 7 to 46 ms on Cloudflare after that, limit 10 ms, none refused): recipes and Claude's changes are kept in memory until something is saved, the connector describes its tools once, and only a save works out the next reminder. Live since Dec 23
 - [ ] Measure on Cloudflare after publishing, also the app's own pages. `wrangler tail` showed only the front worker on Dec 23, not the database object: use the CPU time in the Cloudflare dashboard. Compare before and after a change with `node test/cloudflare/speed.ts`
 - [x] One-line header: bowl, title and arrows. Live since Dec 23
+- [x] Menu with icons, the bowl in the middle opens today, "Stock" is now called "Pantry" in the app. Not published yet
 - [ ] Wordmark with the bowl as the u on the opening screen (later, Marco left it for now on Dec 23)
-- [ ] Values for lime, herbs and spices, and the missing fibre and sodium (Marco sees them first)
+- [x] Values for lime, herbs and spices, and fibre and sodium of the basics, with sources. Still open: lemongrass, lime leaves, weight of a bay leaf, fibre or sodium of a few products
 - [ ] One box per ingredient by default, mixed only if quality does not suffer, amounts kept economical
 
 Later: boxes with mixed dishes in portions, such as chili
@@ -158,6 +159,6 @@ Later: boxes with mixed dishes in portions, such as chili
 - [ ] Use the app offline
 
 ## Maybe later
-- An "Ask Claude" box in the app (needs a paid API key)
+- An "Ask Claude" box in the app (needs a paid API key). Simpler first step: a button that opens Claude chat with the question filled in
 - More page transitions
 - A way to change existing database tables. Needed before the first stage that changes one

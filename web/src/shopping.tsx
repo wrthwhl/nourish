@@ -51,7 +51,7 @@ export function ShoppingPage() {
             </li>
           ))}
         </ul>
-      ) : <p class="message">{data.foods.length ? 'Nothing to buy.' : 'Enter your stock first, then the list shows what is missing.'}</p>}
+      ) : <p class="message">{data.foods.length ? 'Nothing to buy.' : 'Enter what is in your pantry first, then the list shows what is missing.'}</p>}
       <div style={{ marginTop: '12px' }}>
         {adding ? <section class="card"><Pick placeholder="What do you need?" pick={(i) => extra({ ingredient_id: i.id })} other={(name) => extra({ name })} /><button class="link" onClick={() => setAdding(false)}>Cancel</button></section>
           : <p class="add-row"><button onClick={() => setAdding(true)}>+ Item</button></p>}
@@ -117,7 +117,7 @@ function BoughtForm({ lines, kitchen, path, close }: { lines: Line[]; kitchen: K
           </section>
         );
       })}
-      <button class="primary" disabled={busy} style={{ width: '100%', minHeight: '54px' }}>Put into the stock</button>
+      <button class="primary" disabled={busy} style={{ width: '100%', minHeight: '54px' }}>Put into the pantry</button>
     </form>
   );
 }

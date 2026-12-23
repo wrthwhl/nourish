@@ -11,15 +11,13 @@
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.45 'Manrope Variable', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
 main { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px 190px; }
 h1 { font: 700 1.6rem/1.15 var(--title); margin: 4px 0 14px; text-wrap: balance; }
-/* The top line: bowl, title, arrows. */
+/* The top line: title and arrows. */
 .top { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 12px; }
 .top h1 { flex: 1; min-width: 0; margin: 0; }
 .top h1 small { display: block; font: 400 0.9rem/1.3 'Manrope Variable', sans-serif; color: var(--mute); }
-.bowl { flex: none; }
 .turn { display: flex; flex: none; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .turn button { width: 48px; min-height: 48px; font-size: 1.4rem; }
 .turn button + button { border-left: 1px solid var(--line); }
-.top .two { flex: 1; margin: 0; }
 h2 { font: 700 1.05rem/1.2 var(--title); margin: 0 0 8px; }
 main > h2 { margin: 24px 0 8px; }
 p { margin: 0 0 8px; }
@@ -116,12 +114,17 @@ small { font-size: 0.85rem; }
 .awake { color: var(--mute); font-size: 0.9rem; margin-top: 20px; }
 .awake .link { padding: 0; font-weight: 400; text-align: left; }
 
-.dock { position: fixed; inset: auto 0 0; background: var(--bg); border-top: 1px solid var(--line); padding: 8px max(16px, calc(50vw - 304px)) calc(8px + env(safe-area-inset-bottom)); view-transition-name: dock; }
+.dock { position: fixed; inset: auto 0 0; background: var(--bg); border-top: 1px solid var(--line); padding: 8px max(8px, calc(50vw - 304px)) calc(6px + env(safe-area-inset-bottom)); view-transition-name: dock; }
 .login { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 10px; font-weight: 700; }
-.dock nav { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; }
-.dock nav a { padding: 0 12px; }
-.dock nav a { min-height: 52px; display: grid; place-items: center; font-weight: 700; color: var(--mute); text-decoration: none; border-radius: 12px; }
-.dock nav [aria-current] { color: var(--ink); background: var(--card); }
+.dock nav { display: grid; grid-template-columns: repeat(5, 1fr); }
+.dock nav a { min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 3px; font: 700 0.75rem/1.3 'Manrope Variable', sans-serif; color: var(--mute); text-decoration: none; border-radius: 12px; }
+.dock nav svg { width: 56px; height: 32px; padding: 4px 0; border-radius: 16px; }
+.dock nav [aria-current] { color: var(--teal); }
+.dock nav [aria-current] svg { background: color-mix(in srgb, var(--teal) 18%, transparent); }
+.dock .today img { margin-top: -30px; padding: 9px; border-radius: 50%; background: var(--card); border: 1px solid var(--line); object-fit: contain; }
+/* Room for the bowl below timers and the login message. */
+.timers ~ nav, .login ~ nav { margin-top: 28px; }
+.dock .today[aria-current] img { border: 2px solid var(--teal); }
 .timers { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .timers button { background: var(--teal); color: var(--on-teal); border-radius: 12px; padding: 0 14px; font-variant-numeric: tabular-nums; }
 .timers .done { background: var(--bad); color: var(--bg); }

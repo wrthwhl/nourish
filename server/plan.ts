@@ -774,7 +774,7 @@ export class Plan extends Tables {
         const name = (what.ingredient_id && look.ingredient(what.ingredient_id)?.name) || (what.component_id && look.recipe(what.component_id)?.title) || what.name || c.id!;
         const size = (r?: Partial<Lot> | null) => (r?.amount != null ? this.lotText(r, look) : { have: 'have it', low: 'running low', empty: 'empty' }[r?.level ?? 'have']);
         if (c.kind === 'shopping') view.other.push(c.data === null ? `${name}: off the shopping list` : what.packs && c.data.packs ? `${name}: ${what.packs} on the Migros list` : `Buy ${what.amount ? `${size(what)} ` : ''}${name}${what.note ? ` (${what.note})` : ''}`);
-        else view.other.push(c.data === null ? `${name}: removed from the stock` : `${name}: ${old && c.kind === 'stock' && (c.data.amount !== undefined || c.data.level !== undefined) ? `${size(old as Lot)} → ` : ''}${size(what as Lot)}`);
+        else view.other.push(c.data === null ? `${name}: removed from the pantry` : `${name}: ${old && c.kind === 'stock' && (c.data.amount !== undefined || c.data.level !== undefined) ? `${size(old as Lot)} → ` : ''}${size(what as Lot)}`);
       }
     });
     view.dates.sort();

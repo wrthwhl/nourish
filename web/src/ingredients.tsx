@@ -1,4 +1,4 @@
-import { Title } from './brand.tsx';
+import { Title } from './top.tsx';
 import { useState } from 'preact/hooks';
 import type { IngredientView } from '../../server/db.ts';
 import { NUTRIENTS, type Nutrient } from '../../shared/schema.ts';

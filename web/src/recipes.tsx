@@ -1,4 +1,4 @@
-import { Title } from './brand.tsx';
+import { Title } from './top.tsx';
 import { useState } from 'preact/hooks';
 import type { RecipeSummary } from '../../server/db.ts';
 import { useData } from './data.ts';

@@ -133,7 +133,7 @@ export function PrepCook() {
   const missing = (key: string, food: string) => {
     const l = still.get(key);
     if (!l || session.got.includes(key)) return '';
-    if (!(food in data.home)) return 'not in your stock';
+    if (!(food in data.home)) return 'not in your pantry';
     if (data.empty.includes(food)) return 'empty';
     const home = data.home[food];
     if (home && home.amount < 0.5) return 'none left';
@@ -204,7 +204,7 @@ export function PrepCook() {
       {open.filter((c) => !steps.some((s) => s.recipe.id === c.recipe.id && s.recipe.steps[s.index]!.phase === 'store')).map((c) => (
         <section key={c.recipe.id}><p><b>{c.recipe.title}</b></p><WeighCard recipe={c.recipe} servings={servingsFor(c.recipe, c.g)} open draft={session.id} onSaved={(id) => update({ weighed: { ...session.weighed, [c.recipe.id]: id } })} /></section>
       ))}
-      {asking && <div class="ask" role="alert"><p><b>Not weighed yet: {open.map((c) => c.recipe.title).join(', ')}.</b> Your stock does not know about it. Tap Finish again to end anyway.</p></div>}
+      {asking && <div class="ask" role="alert"><p><b>Not weighed yet: {open.map((c) => c.recipe.title).join(', ')}.</b> Your pantry does not know about it. Tap Finish again to end anyway.</p></div>}
       {(message || failed) && <p class="bad" role="alert">{message || failed}</p>}
       <Awake {...awake} />
       <CookButtons><button class={`whole ${open.length ? '' : 'primary'}`} disabled={busy} onClick={finish}>{open.length ? 'Finish' : 'Finish ✓'}</button></CookButtons>

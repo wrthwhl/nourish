@@ -1,5 +1,5 @@
 // The week and the day: what is planned, how it adds up, and what Claude suggests.
-import { Title, Turn } from './brand.tsx';
+import { Title, Turn } from './top.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeSummary } from '../../server/db.ts';
 import type { ChangeView, DayView, MealView, PlanningView, WeekView } from '../../server/plan.ts';
@@ -66,7 +66,7 @@ export function PlanPage({ date }: { date?: string }) {
   const waiting = planning?.changes.filter((c) => c.status === 'open').length ?? 0;
   return (
     <>
-      <Turn bowl what="Week" before={`/plan/${addDays(week.from, -7)}`} after={`/plan/${addDays(week.from, 7)}`} title={thisWeek ? 'This week' : dates} small={thisWeek ? dates : undefined} />
+      <Turn what="Week" before={`/plan/${addDays(week.from, -7)}`} after={`/plan/${addDays(week.from, 7)}`} title={thisWeek ? 'This week' : dates} small={thisWeek ? dates : undefined} />
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       <ConfirmCard meals={week.open} reload={[weekPath(week.from)]} folded />
       <Suggestions changes={week.changes} reload={weekPath(week.from)} />

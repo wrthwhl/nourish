@@ -3,7 +3,8 @@ import '@fontsource-variable/manrope';
 import { render } from 'preact';
 import { logInAgain, useLoginExpired } from './data.ts';
 import { IngredientList, IngredientPage } from './ingredients.tsx';
-import { Link, usePath } from './nav.tsx';
+import { Menu } from './menu.tsx';
+import { usePath } from './nav.tsx';
 import { DayPage, NewMeal, PlanPage } from './plan.tsx';
 import { MealPage } from './meal.tsx';
 import { FoodPage, NewFood, StockPage } from './stock.tsx';
@@ -23,8 +24,6 @@ function App() {
   const path = usePath();
   const [, section, id] = path.split('/');
   const cooking = ['r', 'meal', 'prep'].includes(section!) && path.endsWith('/cook');
-  const inPlan = ['plan', 'day', 'meal', 'task', 'targets', 'reminders', 'supplements', 'supplement'].includes(section!);
-  const inStock = ['stock', 'food', 'shopping', 'prep'].includes(section!);
   const inIngredients = section === 'ingredients';
   return (
     <>
@@ -56,14 +55,7 @@ function App() {
           <div class="login" role="alert">Your login has expired. <button class="primary" onClick={logInAgain}>Log in again</button></div>
         )}
         <Timers />
-        {!cooking && (
-          <nav>
-            <Link to="/plan" aria-current={inPlan ? 'page' : undefined}>Plan</Link>
-            <Link to="/stock" aria-current={inStock ? 'page' : undefined}>Stock</Link>
-            <Link to="/" aria-current={inIngredients || inPlan || inStock ? undefined : 'page'}>Recipes</Link>
-            <Link to="/ingredients" aria-current={inIngredients ? 'page' : undefined}>Ingredients</Link>
-          </nav>
-        )}
+        {!cooking && <Menu path={path} />}
         <div id="dock-slot" />
       </div>
     </>

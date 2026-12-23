@@ -37,7 +37,7 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
 - Today: "what's for lunch, or what do I need to do at lunch". Each part shows its action: take out, reheat, cook now, add at serving, longest job first (e.g. frozen greens before reheating chicken). A reminder and reference, not a full cook mode.
 - Prep: tick tasks, timers, weigh cooked, then boxes appear.
 - Cook: step by step with big buttons, keep-screen-on, voice, scaling amounts, phase chip, "finish only" filter (everything except batch and store).
-- Fridge: boxes with use-by, freezer count. **Decided:** it is the top of the Stock page, not a page of its own.
+- Fridge: boxes with use-by, freezer count. **Decided:** it is the top of the Pantry page (called Stock until Dec 23), not a page of its own.
 - Plan: week view, macros against targets.
 - Later: shopping list, food log screens.
 

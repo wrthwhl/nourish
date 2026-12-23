@@ -375,7 +375,7 @@ export function kitchen(input: KitchenInput): Kitchen {
     }
     const known = byFood.has(key);
     const missing = next.missing.get(key) ?? [];
-    if (!known && missing.length) unsure.push({ name: name(key), need: text(sum(missing, key)), reason: 'not in your stock', why: why(missing) });
+    if (!known && missing.length) unsure.push({ name: name(key), need: text(sum(missing, key)), reason: 'not in your pantry', why: why(missing) });
     const uses = [...(known ? missing : []), ...extra.map((s) => ({ amount: s.amount!, unit: s.unit }))];
     const other = [...(known ? ifEaten.missing.get(key) ?? [] : []), ...extra.map((s) => ({ amount: s.amount!, unit: s.unit }))];
     const [buy, ...odd] = sum(uses, key);

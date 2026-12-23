@@ -1,5 +1,4 @@
 // What is at home: by place, with what expires first on top.
-import { Bowl } from './brand.tsx';
 import { useState } from 'preact/hooks';
 import type { IngredientView } from '../../server/db.ts';
 import type { KitchenView } from '../../server/plan.ts';
@@ -24,10 +23,10 @@ export const mealText = (w: string) => w.replace(/\/(\d{4}-\d\d-\d\d)$/, (_, d) 
 export const swissDay = (at: string) => shortDate(today(new Date(at)));
 
 export const Tabs = ({ shopping }: { shopping: boolean }) => (
-  <div class="top"><Bowl /><div class="two">
+  <div class="two">
     <Link to="/stock" aria-current={shopping ? undefined : 'page'}>At home</Link>
     <Link to="/shopping" aria-current={shopping ? 'page' : undefined}>Shopping list</Link>
-  </div></div>
+  </div>
 );
 
 export function StockPage() {
@@ -51,10 +50,10 @@ export function StockPage() {
       <Tabs shopping={false} />
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       <ConfirmCard meals={data.open} reload={[]} folded />
-      <input class="search" type="search" placeholder="Search your stock" aria-label="Search your stock" value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
+      <input class="search" type="search" placeholder="Search your pantry" aria-label="Search your pantry" value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
       <PrepLink />
       {foods.some((f) => f.if_eaten) && <p class="quiet">* if you ate the meals not confirmed yet</p>}
-      {!foods.length && !boxes.length && <p class="message">{q ? 'Not in your stock.' : 'Nothing entered yet. Add food here, or tell Claude what you have.'}</p>}
+      {!foods.length && !boxes.length && <p class="message">{q ? 'Not in your pantry.' : 'Nothing entered yet. Add food here, or tell Claude what you have.'}</p>}
       {boxes.length > 0 && (
         <section>
           <h2 style={{ marginTop: '20px' }}>Cooked{frozen > 0 && <small class="quiet"> · {frozen} {frozen === 1 ? 'box' : 'boxes'} in the freezer</small>}</h2>
@@ -133,7 +132,7 @@ export function FoodPage({ id }: { id: string }) {
   const { data, error } = useData<KitchenView>('kitchen');
   const [adding, setAdding] = useState(false);
   const food = data?.foods.find((f) => f.key === id);
-  if (!food) return <><Back to="/stock" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? (data ? 'Not in your stock.' : 'Loading…')}</p></>;
+  if (!food) return <><Back to="/stock" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? (data ? 'Not in your pantry.' : 'Loading…')}</p></>;
   return (
     <>
       <Back to="/stock" />
