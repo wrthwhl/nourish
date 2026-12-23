@@ -4,6 +4,7 @@ import type { DayView, MealView } from '../../server/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
 import { nextMeal, partsOf, type Part } from '../../shared/today.ts';
 import { useConfirm } from './confirm.tsx';
+import { inAll } from './along.tsx';
 import { load, useData, useLocal } from './data.ts';
 import { makes } from './meals.tsx';
 import { Link } from './nav.tsx';
@@ -56,7 +57,9 @@ function Parts({ id, version }: { id: string; version: string }) {
         const from = meal.sources?.[first!.key];
         const word = p.what === 'finish' && plain ? 'Add' : WORD[p.what];
         const frozen = p.items.filter((i) => meal.sources?.[i.key]?.place === 'freezer').map((i) => shortName(meal.recipe, i));
+        const along = meal.along?.filter((a) => a.set && (a.key ? p.items.some((i) => i.key === a.key) : p.what === 'cook')) ?? [];
         const notes = [
+          ...along.map((a) => inAll(meal.recipe, a, meal.servings)),
           p.what === 'take_out' || p.what === 'reheat' ? p.items.map((i) => allThatIsLeft(meal.recipe, i)).filter(Boolean).join(', ') : '',
           p.component_id && 'no box there',
           (p.what === 'take_out' || p.what === 'reheat') && from?.use_by && `use by ${shortDate(from.use_by)}`,

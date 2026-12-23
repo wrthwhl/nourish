@@ -1,51 +1,45 @@
 // One planned meal: its own amounts, which never change the recipe.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import type { IngredientView, RecipeSummary, RecipeView } from '../../server/db.ts';
 import type { KitchenView, MealView } from '../../server/plan.ts';
 import { formatAmount } from '../../shared/amounts.ts';
-import { isAdded } from '../../shared/plan.ts';
-import { isEnough } from '../../shared/prep.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
+import { AlongCard } from './along.tsx';
+import { BoxRest, MealAmount, plainKey, useMealEdit } from './amount.tsx';
 import { Cook, Gather } from './cook.tsx';
 import { load, parseNumber, useData, useDraft, useLocal } from './data.ts';
 import { MacroCard, NUTRIENT } from './macros.tsx';
 import { Link, go, goUp, weekPath } from './nav.tsx';
 import { MealConfirm } from './confirm.tsx';
 import { MealTimeCard } from './task.tsx';
-import { Back, NoteCard, amountText, longDate, useChange } from './plan.tsx';
-import { itemAmount, madeFrom, type Progress } from './recipe.tsx';
-
-const plainKey = (key: string) => key.replace(/^added_/, '');
+import { Back, NoteCard, longDate, useChange } from './plan.tsx';
+import { madeFrom, type Progress } from './recipe.tsx';
 
 export function MealPage({ id, cooking }: { id: string; cooking: boolean }) {
   const { data: meal, error } = useData<MealView>(`meals/${id}`);
   const [progress, setProgress] = useLocal<Progress>(`meal.${id}`, { servings: 0, step: 0, finishOnly: false, used: {} });
   if (!meal) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const View = meal.can_cook ? Cook : Gather;
-  if (cooking && (meal.can_cook || meal.recipe.items.length)) return <View recipe={meal.recipe} home={`/meal/${id}`} servings={meal.servings} progress={progress} update={(p) => setProgress({ ...progress, ...p })} />;
+  if (cooking && (meal.can_cook || meal.recipe.items.length)) return <CookMeal View={View} meal={meal} progress={progress} update={(p) => setProgress({ ...progress, ...p })} />;
   return <Meal meal={meal} error={error} />;
+}
+
+/** Amounts changed while cooking count for this meal. */
+function CookMeal({ View, meal, progress, update }: { View: typeof Cook; meal: MealView; progress: Progress; update: (p: Partial<Progress>) => void }) {
+  const { message, busy, setAmount } = useMealEdit(meal);
+  return <View recipe={meal.recipe} home={`/meal/${meal.id}`} servings={meal.servings} progress={progress} update={update} message={message} along={meal.along?.filter((a) => a.set)}
+    amount={(i) => <MealAmount meal={meal} item={i} save={setAmount} />} below={(i) => <BoxRest meal={meal} item={i} busy={busy} save={setAmount} />} />;
 }
 
 function Meal({ meal, error }: { meal: MealView; error?: string }) {
   const week = weekPath(meal.date);
-  const { message, busy, change } = useChange(`meals/${meal.id}`, week);
+  const { message, busy, set, setFoods, setAmount, eaten } = useMealEdit(meal);
   const removing = useChange(week);
   const [adding, setAdding] = useState(false);
   const [sure, setSure] = useState(false);
   const { recipe } = meal;
-  const set = (d: Partial<MealData>) => change({ kind: 'meal', id: meal.id, base_version: meal.version, data: d });
-  // Once eaten, amounts are what was eaten. The plan stays as it was.
-  const eaten = meal.eaten?.status === 'eaten' ? meal.eaten : null;
-  const setFoods = (items: Omit<Item, 'group' | 'note'>[]) => change({ kind: 'eaten', id: meal.id, base_version: eaten!.version, data: { foods: items.map(({ key, ingredient_id, component_id, amount, unit, state }) => ({ key, ingredient_id, component_id, amount, unit, state })) } });
   const lost = meal.changes.filter((c) => !recipe.items.some((i) => i.key === c.key));
 
-  /** null goes back to the amount in the recipe. */
-  const setAmount = (key: string, amount: number | null) => {
-    if (eaten) return setFoods(recipe.items.flatMap((i) => (i.key !== key ? [i] : isAdded(key) && !amount ? [] : [{ ...i, amount: amount ?? meal.from_recipe[key]! }])));
-    if (isAdded(key)) return set({ items: meal.items.flatMap((i) => (i.key !== plainKey(key) ? [i] : amount ? [{ ...i, amount }] : [])) });
-    const others = meal.changes.filter((c) => c.key !== key);
-    return set({ changes: amount === null ? others : [...others, { key, amount }] });
-  };
   const remove = async () => {
     if (await removing.run('plan', { changes: [{ kind: 'meal', id: meal.id, base_version: meal.version, data: null }] })) goUp(`/day/${meal.date}`);
   };
@@ -69,6 +63,7 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
       )}
       {!meal.recipe_id && !eaten && recipe.items.length > 0 && <p><button class="primary" onClick={() => go(`/meal/${meal.id}/cook`)}>Make ▸</button></p>}
       <MealConfirm meal={meal} reload={[`meals/${meal.id}`, week]} />
+      <AlongCard meal={meal} busy={busy} set={(also_cook) => set({ also_cook })} />
       {!eaten && lost.length > 0 && (
         <p class="bad" role="alert">You changed the amount of {lost.map((c) => `"${c.key}"`).join(', ')}, but the recipe no longer has it.{' '}
           <button class="link" onClick={() => set({ changes: meal.changes.filter((c) => !lost.includes(c)) })}>Forget it</button></p>
@@ -77,7 +72,7 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
       {groups.map((g) => (
         <section class="card items" key={g}>
           {g && <h2>{g}</h2>}
-          {recipe.items.filter((i) => i.group === g).map((i) => <Row key={i.key} meal={meal} item={i} save={setAmount} />)}
+          {recipe.items.filter((i) => i.group === g).map((i) => <Row key={i.key} meal={meal} item={i} busy={busy} save={setAmount} />)}
           {g === groups.at(-1) && add}
         </section>
       ))}
@@ -99,18 +94,10 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
   );
 }
 
-function Row({ meal, item, save }: { meal: MealView; item: Item; save: (key: string, amount: number | null) => Promise<boolean> }) {
-  const [draft, setDraft] = useDraft<string | undefined>(`meal/${meal.id}/${item.key}`, undefined);
-  const input = useRef<HTMLInputElement>(null);
-  const editing = draft !== undefined;
-  useEffect(() => input.current?.select(), [editing]);
+function Row({ meal, item, busy, save }: { meal: MealView; item: Item; busy: boolean; save: (key: string, amount: number | null) => Promise<boolean> }) {
   const name = meal.recipe.names[item.key];
   const original = meal.from_recipe[item.key];
   const out = item.amount === 0;
-  // Typed as it is on the scale: cooked grams, if all of it comes from a weighed box.
-  const part = meal.recipe.cooked?.[item.key];
-  const factor = part && item.state !== 'cooked' && isEnough(item.amount - part.basis_g, item.amount) ? part.cooked_g / part.basis_g : 1;
-  const done = async (amount: number | null) => (await save(item.key, amount)) && setDraft(undefined);
   return (
     <div class={`item ${out ? 'out' : ''}`}>
       <div class="name">
@@ -118,22 +105,9 @@ function Row({ meal, item, save }: { meal: MealView; item: Item; save: (key: str
         {!out && madeFrom(meal.recipe, item) && <small class="note">{madeFrom(meal.recipe, item)}</small>}
         {item.note && <small class="note">{item.note}</small>}
         {original !== undefined && <small class="note">Recipe: {formatAmount(original, item.unit)}</small>}
+        <BoxRest meal={meal} item={item} busy={busy} save={save} />
       </div>
-      {draft === undefined ? (
-        <button class="amount" aria-label={`Change amount of ${name}`} onClick={() => setDraft(String(+(out ? original ?? 0 : item.amount * factor).toFixed(factor === 1 ? 2 : 0)))}>{out ? 'left out' : part ? itemAmount(meal.recipe, item, meal.servings) : amountText(meal, item.key)}</button>
-      ) : (
-        <form class="amount-form" onSubmit={(e) => {
-          e.preventDefault();
-          const n = parseNumber(draft);
-          if (n !== null && n !== undefined) void done(n === +(item.amount * factor).toFixed(0) ? item.amount : +(n / factor).toFixed(2));
-        }}>
-          <input class="number" inputMode="decimal" ref={input} aria-label={`Amount in ${item.unit}${factor === 1 ? '' : ' cooked'}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {item.unit}{factor === 1 ? '' : ' cooked'}
-          <button class="primary">Save</button>
-          {!out && <button type="button" class="link" onClick={() => done(0)}>{isAdded(item.key) ? 'Remove' : 'Leave out'}</button>}
-          {original !== undefined && <button type="button" class="link" onClick={() => done(null)}>As in recipe</button>}
-          <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
-        </form>
-      )}
+      <MealAmount meal={meal} item={item} save={save} />
     </div>
   );
 }

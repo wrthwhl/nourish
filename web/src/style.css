@@ -120,7 +120,7 @@ small { font-size: 0.85rem; }
 .big b { background: color-mix(in srgb, var(--acc) 32%, transparent); border-radius: 5px; padding: 0 4px; }
 .timer { border: 2px solid var(--teal); color: var(--teal); border-radius: 14px; font-weight: 700; padding: 0 18px; min-height: 56px; margin-bottom: 16px; }
 .needed { display: flex; flex-wrap: wrap; gap: 8px; }
-.needed button { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; min-height: 48px; text-align: left; }
+.needed > button, .use-row .use, .use-row > .amount { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; min-height: 48px; text-align: left; }
 .needed [aria-pressed='true'] { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
 .awake { color: var(--mute); font-size: 0.9rem; margin-top: 20px; }
 .awake .link { padding: 0; font-weight: 400; text-align: left; }
@@ -315,3 +315,19 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .step-tick[aria-checked='true'] b { color: var(--mute); text-decoration: line-through; }
 .steps.prep .done { padding: 8px 14px; }
 .steps.prep .card .card { padding: 0; border: 0; margin-bottom: 0; }
+
+/* Amounts to change while cooking */
+.use-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.use-row .use { flex: 1; }
+.use-row .amount { min-height: 48px; }
+.gather .with-amount { display: flex; flex-wrap: wrap; align-items: center; padding-right: 14px; }
+.gather .with-amount .tick-off { flex: 1; width: auto; }
+.gather .with-amount .amount { width: auto; min-height: 44px; padding: 0 12px; display: inline-flex; flex: none; font-size: 1.05rem; }
+.gather .with-amount .amount-form { padding: 0 0 10px 14px; }
+.gather .with-amount .amount-form button { width: auto; min-height: 44px; font-size: 1rem; }
+.gather .with-amount > .rest { flex-basis: 100%; padding: 0 0 8px 56px; }
+.rest { color: var(--mute); }
+.rest .link { width: auto; min-height: 44px; padding: 0 4px; font-size: inherit; }
+.scale { font-weight: 700; }
+.along { margin-top: 12px; }
+.put-away { margin-top: 20px; }

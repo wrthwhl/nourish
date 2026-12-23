@@ -13,7 +13,8 @@ import { Back, newId, shortDate, useChange } from './plan.tsx';
 
 const g = (n: number) => formatAmount(n, 'g');
 
-type Extra = { draft?: string; onSaved?: (id: string) => void };
+/** `rest`: only the part of a meal's food that is put away, not a batch of its own. */
+type Extra = { draft?: string; rest?: boolean; onSaved?: (id: string) => void };
 /** On the recipe it opens with a tap, in the last step of cooking it is already open. A prep session keeps what was saved itself (`onSaved`). */
 export function WeighCard({ recipe, servings, open = false, ...extra }: { recipe: PrepRecipe; servings: number; open?: boolean } & Extra) {
   const [shown, setShown] = useState(open);
@@ -22,7 +23,7 @@ export function WeighCard({ recipe, servings, open = false, ...extra }: { recipe
   return <Weigh recipe={recipe} basis={+scale(main.amount, recipe.base_servings, servings).toFixed(0)} {...extra} />;
 }
 
-function Weigh({ recipe, basis, draft = '', onSaved }: { recipe: PrepRecipe; basis: number | null } & Extra) {
+function Weigh({ recipe, basis, draft = '', rest = false, onSaved }: { recipe: PrepRecipe; basis: number | null } & Extra) {
   const c = recipe.component!;
   const field = `weigh/${recipe.id}${draft}`;
   const { message, busy, run } = useChange('kitchen');
@@ -48,10 +49,10 @@ function Weigh({ recipe, basis, draft = '', onSaved }: { recipe: PrepRecipe; bas
       const boxes = (two ? [b - two, two] : [b]).map((cooked_g) => ({ cooked_g, place, use_by }));
       if (await run('weighed', { id, component_id: recipe.id, basis_g: a, cooked_g: b, boxes })) (onSaved ?? setSaved)(id);
     }}>
-      <h2>Weigh what you cooked</h2>
-      <p class="quiet">Before you eat from it, and without the box.</p>
-      <label class="field">{name}, {c.basis}<span><input class="number" inputMode="decimal" value={into} onInput={(e) => setInto(e.currentTarget.value)} /> g</span></label>
-      <label class="field">Cooked, all together<span><input class="number" inputMode="decimal" value={cooked} onInput={(e) => setCooked(e.currentTarget.value)} /> g</span></label>
+      <h2>{rest ? 'Weigh what you put away' : 'Weigh what you cooked'}</h2>
+      <p class="quiet">{rest ? 'Only the rest, not what you eat now, and without the box.' : 'Before you eat from it, and without the box.'}</p>
+      <label class="field">{name}, {c.basis}{rest && ', this part'}<span><input class="number" inputMode="decimal" value={into} onInput={(e) => setInto(e.currentTarget.value)} /> g</span></label>
+      <label class="field">{rest ? 'Cooked, this part' : 'Cooked, all together'}<span><input class="number" inputMode="decimal" value={cooked} onInput={(e) => setCooked(e.currentTarget.value)} /> g</span></label>
       {second !== undefined && <label class="field">Of that in the second box<span><input class="number" inputMode="decimal" value={second} onInput={(e) => setSecond(e.currentTarget.value)} /> g</span></label>}
       {c.freezer && <label class="field">Freeze it<input type="checkbox" checked={place === 'freezer'} onChange={(e) => setPlace(e.currentTarget.checked ? 'freezer' : 'fridge')} /></label>}
       {place === 'fridge' && <label class="field">Use by<input type="date" value={useBy} onChange={(e) => setUseBy(e.currentTarget.value)} /></label>}

@@ -2,7 +2,7 @@
 import { scale } from './amounts.ts';
 import type { Lookup } from './macros.ts';
 import { addDays } from './plan.ts';
-import type { Batch, Recipe, Unit } from './schema.ts';
+import type { Batch, Item, Meal, Recipe, Unit } from './schema.ts';
 
 /** A recipe with the names of what goes in. */
 export type PrepRecipe = Recipe & { names: Record<string, string> };
@@ -10,7 +10,7 @@ export type PrepRecipe = Recipe & { names: Record<string, string> };
 export type Pick = { id: string; g: number };
 
 /** What a planned meal needs and no box covers. Fields as in `ToCook`. */
-export type Lacking = Omit<ToCook, 'title' | 'basis' | 'meals'> & { meal: { id: string; title: string; date: string } };
+export type Lacking = Omit<ToCook, 'title' | 'basis' | 'meals' | 'with'> & { meal: { id: string; title: string; date: string } };
 export type ToCook = {
   component_id: string; title: string; basis: 'dry' | 'raw';
   /** Dry or raw grams. null when only the cooked weight is known and it was never weighed before. */
@@ -20,7 +20,11 @@ export type ToCook = {
   /** The part the plan gives in cooked grams. */
   cooked_g: number;
   meals: Lacking['meal'][];
+  /** An earlier meal it is cooked with (`set`), or could be: that one cooks the same food anyway. */
+  with: { id: string; title: string; date: string; set: boolean } | null;
 };
+/** What is cooked together with a meal and put away. `key` is the item of the meal that is the same food. */
+export type Along = Omit<ToCook, 'with'> & { key: string | null; set: boolean };
 
 /** A meal that gets nearly all of its share from a box is no reason to cook: nobody cooks 5 g of lentils. */
 const ENOUGH = 0.1;
@@ -28,15 +32,31 @@ export const isEnough = (missing: number, of: number) => missing <= of * ENOUGH;
 /** Cooked today, it keeps for its fridge days. Meals after that need a later batch. */
 export function toCook(lacking: Lacking[], look: Lookup, now: string): ToCook[] {
   return [...Map.groupBy(lacking, (l) => l.component_id)].flatMap(([component_id, all]): ToCook[] => {
-    const recipe = look.recipe(component_id);
-    const c = recipe?.component;
-    if (!c) return [];
-    const uses = c.fridge_days === null ? all : all.filter((l) => l.meal.date <= addDays(now, c.fridge_days!));
-    if (!uses.length) return [];
-    const g = uses.some((l) => l.g === null) ? null : Math.round(uses.reduce((n, l) => n + l.g!, 0));
-    const meals = [...new Map(uses.map((l) => [l.meal.id, l.meal])).values()];
-    return [{ component_id, title: recipe.title, basis: c.basis, g, about: uses.find((l) => l.about)?.about ?? null, cooked_g: uses.reduce((n, l) => n + l.cooked_g, 0), meals }];
+    const one = keeps(component_id, all, look, now);
+    return one ? [{ ...one, with: null }] : [];
   }).sort((a, b) => a.meals[0]!.date.localeCompare(b.meals[0]!.date) || a.title.localeCompare(b.title));
+}
+/** What meals need of one component when it is cooked on that day. */
+function keeps(component_id: string, all: Lacking[], look: Lookup, cooked_on: string): Omit<ToCook, 'with'> | null {
+  const recipe = look.recipe(component_id);
+  const c = recipe?.component;
+  if (!c) return null;
+  const uses = c.fridge_days === null ? all : all.filter((l) => l.meal.date <= addDays(cooked_on, c.fridge_days!));
+  if (!uses.length) return null;
+  const g = uses.some((l) => l.g === null) ? null : Math.round(uses.reduce((n, l) => n + l.g!, 0));
+  const meals = [...new Map(uses.map((l) => [l.meal.id, l.meal])).values()];
+  return { component_id, title: recipe.title, basis: c.basis, g, about: uses.find((l) => l.about)?.about ?? null, cooked_g: uses.reduce((n, l) => n + l.cooked_g, 0), meals };
+}
+/** Food that later meals need cooked and that this meal cooks too. Decided in the plan (`set`), or only possible because it is the same food. `later`: what meals after this one lack. */
+export function cookAlong(meal: Meal, items: Item[], later: Lacking[], look: Lookup): Along[] {
+  return [...Map.groupBy(later, (l) => l.component_id)].flatMap(([component_id, all]): Along[] => {
+    const set = meal.also_cook.includes(component_id);
+    const recipe = look.recipe(component_id);
+    const main = recipe?.items.find((i) => i.key === recipe.component?.main_item);
+    const key = items.find((i) => i.amount > 0 && i.ingredient_id && i.ingredient_id === main?.ingredient_id && i.state === main.state)?.key ?? null;
+    const one = (set || key) && keeps(component_id, all, look, meal.date);
+    return one ? [{ ...one, key, set }] : [];
+  });
 }
 
 export const mainItem = (r: Recipe) => r.items.find((i) => i.key === r.component!.main_item)!;

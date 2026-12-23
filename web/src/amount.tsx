@@ -1,0 +1,66 @@
+// The amounts of one planned meal: changed the same way on its page and while cooking. They never change the recipe.
+import { useEffect, useRef } from 'preact/hooks';
+import type { MealView } from '../../server/plan.ts';
+import { formatAmount } from '../../shared/amounts.ts';
+import { isAdded } from '../../shared/plan.ts';
+import { isEnough } from '../../shared/prep.ts';
+import type { Item, MealData } from '../../shared/schema.ts';
+import { parseNumber, useDraft } from './data.ts';
+import { weekPath } from './nav.tsx';
+import { amountText, useChange } from './plan.tsx';
+import { itemAmount } from './recipe.tsx';
+
+export const plainKey = (key: string) => key.replace(/^added_/, '');
+
+export function useMealEdit(meal: MealView) {
+  const { message, busy, change } = useChange(`meals/${meal.id}`, weekPath(meal.date));
+  const { recipe } = meal;
+  const set = (d: Partial<MealData>) => change({ kind: 'meal', id: meal.id, base_version: meal.version, data: d });
+  // Once eaten, amounts are what was eaten. The plan stays as it was.
+  const eaten = meal.eaten?.status === 'eaten' ? meal.eaten : null;
+  const setFoods = (items: Omit<Item, 'group' | 'note'>[]) => change({ kind: 'eaten', id: meal.id, base_version: eaten!.version, data: { foods: items.map(({ key, ingredient_id, component_id, amount, unit, state }) => ({ key, ingredient_id, component_id, amount, unit, state })) } });
+  /** null goes back to the amount in the recipe. */
+  const setAmount = (key: string, amount: number | null) => {
+    if (eaten) return setFoods(recipe.items.flatMap((i) => (i.key !== key ? [i] : isAdded(key) && !amount ? [] : [{ ...i, amount: amount ?? meal.from_recipe[key]! }])));
+    if (isAdded(key)) return set({ items: meal.items.flatMap((i) => (i.key !== plainKey(key) ? [i] : amount ? [{ ...i, amount }] : [])) });
+    const others = meal.changes.filter((c) => c.key !== key);
+    return set({ changes: amount === null ? others : [...others, { key, amount }] });
+  };
+  return { message, busy, set, setFoods, setAmount, eaten };
+}
+
+/** Shows the amount. A tap opens it for typing. */
+export function MealAmount({ meal, item, save }: { meal: MealView; item: Item; save: (key: string, amount: number | null) => Promise<boolean> }) {
+  const [draft, setDraft] = useDraft<string | undefined>(`meal/${meal.id}/${item.key}`, undefined);
+  const input = useRef<HTMLInputElement>(null);
+  const editing = draft !== undefined;
+  useEffect(() => input.current?.select(), [editing]);
+  const original = meal.from_recipe[item.key];
+  const out = item.amount === 0;
+  // Typed as it is on the scale: cooked grams, if all of it comes from a weighed box.
+  const part = meal.recipe.cooked?.[item.key];
+  const factor = part && item.state !== 'cooked' && isEnough(item.amount - part.basis_g, item.amount) ? part.cooked_g / part.basis_g : 1;
+  const done = async (amount: number | null) => (await save(item.key, amount)) && setDraft(undefined);
+  if (draft === undefined) return <button class="amount" aria-label={`Change amount of ${meal.recipe.names[item.key]}`} onClick={() => setDraft(String(+(out ? original ?? 0 : item.amount * factor).toFixed(factor === 1 ? 2 : 0)))}>{out ? 'left out' : part ? itemAmount(meal.recipe, item, meal.servings) : amountText(meal, item.key)}</button>;
+  return (
+    <form class="amount-form" onSubmit={(e) => {
+      e.preventDefault();
+      const n = parseNumber(draft);
+      if (n !== null && n !== undefined) void done(n === +(item.amount * factor).toFixed(0) ? item.amount : +(n / factor).toFixed(2));
+    }}>
+      <input class="number" inputMode="decimal" ref={input} aria-label={`Amount in ${item.unit}${factor === 1 ? '' : ' cooked'}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {item.unit}{factor === 1 ? '' : ' cooked'}
+      <button class="primary">Save</button>
+      {!out && <button type="button" class="link" onClick={() => done(0)}>{isAdded(item.key) ? 'Remove' : 'Leave out'}</button>}
+      {original !== undefined && <button type="button" class="link" onClick={() => done(null)}>As in recipe</button>}
+      <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
+    </form>
+  );
+}
+
+/** So little stays in the box that it is probably just inaccuracy. Asked, never assumed. */
+export function BoxRest({ meal, item, busy, save }: { meal: MealView; item: Item; busy: boolean; save: (key: string, amount: number | null) => Promise<boolean> }) {
+  const r = meal.recipe.rest?.[item.key];
+  if (!r) return null;
+  const all = +(item.amount + (item.state === 'cooked' ? r.cooked_g ?? 0 : r.basis_g)).toFixed(4);
+  return <small class="note rest">Only {formatAmount(r.cooked_g ?? r.basis_g, 'g')} would stay in the box. <button class="link" disabled={busy} onClick={() => save(item.key, all)}>{meal.eaten ? 'Box is empty' : 'Take all of it'}</button></small>;
+}

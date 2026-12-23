@@ -144,6 +144,16 @@ CREATE TABLE IF NOT EXISTS meal_items (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS meal_items_meal ON meal_items(meal_id);
 
+-- What is cooked together with a meal and put away for later ones. How much is worked out from those meals.
+CREATE TABLE IF NOT EXISTS meal_cooks (
+  id TEXT PRIMARY KEY, -- meal id / component id
+  meal_id TEXT NOT NULL REFERENCES meals(id),
+  position INTEGER NOT NULL,
+  component_id TEXT NOT NULL REFERENCES components(id),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS meal_cooks_meal ON meal_cooks(meal_id);
+
 -- Claude's suggestions and changes. Kept, so that every change can be undone.
 CREATE TABLE IF NOT EXISTS plan_changes (
   id TEXT PRIMARY KEY,

@@ -73,7 +73,7 @@ function Choose({ data, task }: { data: PrepView; task?: Task }) {
       <li key={c.id}>
         <button role="checkbox" aria-checked={on} onClick={() => toggle(c)}>
           <span class="box">{on && '✓'}</span>
-          <span class="name">{c.title}{need && <small class="note">for {need.meals.map((m) => `${m.title}, ${shortDate(m.date)}`).join(' · ')}</small>}</span>
+          <span class="name">{c.title}{need && <small class="note">for {need.meals.map((m) => `${m.title}, ${shortDate(m.date)}`).join(' · ')}{need.with?.set && <>. Planned together with {need.with.title}, {shortDate(need.with.date)}</>}</small>}</span>
           {need && !on && <b>{need.g === null ? `${g(need.cooked_g)} cooked` : `${need.about ? '~' : ''}${g(need.g)} ${need.basis}`}</b>}
         </button>
         {on && <div class="how-much">

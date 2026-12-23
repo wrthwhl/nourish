@@ -56,7 +56,7 @@ export function createApp({ store, plan, reminders }: { store: Store; plan: Plan
   app.get('/api/prep', (c) => c.json(plan.prep()));
   app.get('/api/left/:ids', (c) => {
     const ids = c.req.param('ids').split(',');
-    return c.json({ left: plan.leftNow(ids), less: plan.lessInBox(ids) });
+    return c.json({ left: plan.leftNow(ids), less: plan.lessInBox(ids), ...plan.after(ids) });
   });
   app.get('/api/changes/:page{plan|targets|pantry|supplements}/:date?', (c) => c.json(plan.done(c.req.param('page') as Page, c.req.param('date'))));
   app.post('/api/weighed', async (c) => c.json({ id: plan.weighed(await body(c)) }));

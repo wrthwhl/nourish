@@ -23,6 +23,9 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What
 - `docs/pantry.md`: the pantry rules in plain words. Keep it in step with `shared/stock.ts`.
 - `shared/stock.ts`: what is left, needed and to buy. Only counts and purchases are stored. A meal comes off the stock only when Marco confirms it as eaten, never by itself. A new count replaces the calculated amount.
 - Cooked food: a `batch` holds what went in and what came out, a box is a stock entry with a `batch_id`. Boxes are stored in dry or raw weight, cooked grams are calculated from their batch. Weighing goes through `Plan.weighed`.
+- Cooked for later: `also_cook` on a meal (table `meal_cooks`) only names the component. `cookAlong` in `shared/prep.ts` works out how much from later meals, `web/src/along.tsx` shows it. Never put this only into a day note.
+- `rest` in `Kitchen`: a few grams left on paper after the last planned meal. Only for asking (`BoxRest`, `Plan.after`), never assumed.
+- Amounts of a meal are changed through `web/src/amount.tsx`, on its page and in cook mode.
 - Prep: `shared/prep.ts` suggests what to cook (`to_cook`: what `take` in `shared/stock.ts` found no box for), adds up ingredients and orders the steps. The session itself is kept on the phone only (`web/src/prep.tsx`), the stock changes only by weighing.
 - What was eaten: `eaten` has a list `foods` (table `food_log`), written in `Plan.ate` when a meal is confirmed, and corrected through `amounts` or `foods`. Where there is one, `mealRecipe` uses it instead of the plan, so macros and stock follow. null: eaten before Dec 23 2026 or nothing to list, then the plan counts.
 - Today: `shared/today.ts` works out the next meal and what to do for each part of it (`partsOf`), `web/src/today.tsx` shows it. Ticks there only mean "ready" and stay on the phone.

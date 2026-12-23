@@ -25,7 +25,11 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
 
   const servings = progress.servings || recipe.base_servings;
   const update = (p: Partial<Progress>) => setProgress({ ...progress, ...p });
-  if (cooking) return <Cook recipe={recipe} home={`/r/${id}`} servings={servings} progress={progress} update={update} />;
+  // A component is scaled by its main ingredient, also while cooking it.
+  const main = recipe.component?.main_item;
+  if (cooking) return <Cook recipe={recipe} home={`/r/${id}`} servings={servings} progress={progress} update={update}
+    amount={main ? (i) => (i.key !== main ? <b>{itemAmount(recipe, i, servings)}</b> : <label class="scale"><NumberInput label={`Amount of ${recipe.names[i.key]}`} value={+scale(i.amount, recipe.base_servings, servings).toFixed(1)}
+      onSave={(g) => update({ servings: (g * recipe.base_servings) / i.amount })} /> {i.unit}</label>) : undefined} />;
 
   return (
     <>
@@ -98,14 +102,14 @@ function Scaling({ recipe, servings, onChange }: { recipe: RecipeView; servings:
   );
 }
 
-function NumberInput({ value, onSave }: { value: number; onSave: (n: number) => void }) {
+function NumberInput({ value, onSave, label }: { value: number; onSave: (n: number) => void; label?: string }) {
   const [draft, setDraft] = useState<string>();
   const done = () => {
     const n = parseNumber(draft ?? '');
     if (n) onSave(n);
     setDraft(undefined);
   };
-  return <input class="number" inputMode="decimal" value={draft ?? String(value)} onFocus={(e) => e.currentTarget.select()}
+  return <input class="number" inputMode="decimal" aria-label={label} value={draft ?? String(value)} onFocus={(e) => e.currentTarget.select()}
     onInput={(e) => setDraft(e.currentTarget.value)} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />;
 }
 

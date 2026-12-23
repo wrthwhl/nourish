@@ -171,6 +171,13 @@ Marco asked for this on Dec 23: it may be too complex and fragile. Go through it
 - [ ] Compare again in January
 - [x] Four simplifications, live since Dec 23: one rule for boxes, the unused mark "already counted" removed, the shopping list estimates raw weights like prep, Claude's old changes are only read when the list is opened
 
+## After the first real dinner (Dec 23)
+Built, not live yet:
+- [x] Amounts can be changed in cook mode, in the steps and in the ingredient list. For a recipe that makes a box, the main amount scales the rest
+- [x] The plan knows what is cooked for later: `also_cook` on a meal. Cook mode says how much goes into the pan for which meal, and asks to weigh the rest. Before, this was only text in the day note
+- [x] A box with a few grams left on paper: the app asks, no rule decides
+- [x] Claude's connector knows both, and plans them together
+
 ## 6. Full food log and summaries, then offline use
 - [ ] Log anything else that was eaten, with grams
 - [ ] Move bars, sweets, ready meals and drinks over from the food-values file

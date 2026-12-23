@@ -1,9 +1,13 @@
 // One step at a time, with big buttons.
 import { createPortal } from 'preact/compat';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
 import { splitText } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
+import type { Along } from '../../shared/prep.ts';
+import type { Item } from '../../shared/schema.ts';
+import { CookAlong, PutAway, inAll } from './along.tsx';
 import { useData } from './data.ts';
 import { goUp, transition } from './nav.tsx';
 import { PHASE, StepText, Storage, itemAmount, madeFrom, stepsUsing, type Cookable, type Progress } from './recipe.tsx';
@@ -13,7 +17,14 @@ import { WeighCard } from './weigh.tsx';
 const isBatch = (p: string) => p === 'batch' || p === 'store';
 
 /** `home` is the page to return to: the recipe, or the planned meal. */
-export function Cook({ recipe, home, servings, progress, update }: { recipe: Cookable; home: string; servings: number; progress: Progress; update: (p: Partial<Progress>) => void }) {
+type Cooking = {
+  recipe: Cookable; home: string; servings: number; progress: Progress; update: (p: Partial<Progress>) => void;
+  /** An amount that can be changed, and what there is to say below it. */
+  amount?: (i: Item) => ComponentChildren; below?: (i: Item) => ComponentChildren; message?: string;
+  /** Cooked together with this meal and put away. */
+  along?: Along[];
+};
+export function Cook({ recipe, home, servings, progress, update, amount, below, message, along = [] }: Cooking) {
   const awake = useScreenOn();
   const [view, setView] = useState<View>('step');
   const all = recipe.steps.map((_, i) => i);
@@ -30,6 +41,8 @@ export function Cook({ recipe, home, servings, progress, update }: { recipe: Coo
   const items = recipe.items.filter((i) => keys.includes(i.key) && i.amount > 0);
   const extra = recipe.items.filter((i) => isAdded(i.key));
   const leave = () => goUp(home);
+  // It goes into the pan with the same food. Anything else is there from the first step on.
+  const nowAlong = along.filter((a) => (a.key ? stepsUsing(recipe, a.key)[0] === index : at === 0));
 
   const mark = (key: string, on: boolean) => {
     const rest = (progress.used[key] ?? []).filter((s) => s !== index && s !== -1);
@@ -61,7 +74,8 @@ export function Cook({ recipe, home, servings, progress, update }: { recipe: Coo
       <div class="tabs" role="tablist">
         {VIEWS.map(([v, name]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => { setView(v); scrollTo(0, 0); }}>{name}</button>)}
       </div>
-      {view === 'items' && <Checklist recipe={recipe} servings={servings} progress={progress} update={update} />}
+      {view === 'items' && <Checklist recipe={recipe} servings={servings} progress={progress} update={update} amount={amount} below={below} along={along} />}
+      {message && <p class="bad" role="alert">{message}</p>}
       {view === 'steps' && (
         <ol class="steps">
           {recipe.steps.map((s, i) => (
@@ -89,15 +103,18 @@ export function Cook({ recipe, home, servings, progress, update }: { recipe: Coo
             {items.map((i) => {
               const uses = stepsUsing(recipe, i.key);
               const on = (progress.used[i.key] ?? []).some((s) => s === index || s === -1);
-              return (
-                <button key={i.key} aria-pressed={on} onClick={() => update({ used: mark(i.key, !on) })}>
-                  {on && '✓ '}{recipe.names[i.key]} <b>{itemAmount(recipe, i, servings)}</b>
+              const tick = (
+                <button key={i.key} class="use" aria-pressed={on} onClick={() => update({ used: mark(i.key, !on) })}>
+                  {on && '✓ '}{recipe.names[i.key]} {!amount && <b>{itemAmount(recipe, i, servings)}</b>}
                   {uses.length > 1 && <small> {uses.indexOf(index) + 1} of {uses.length}</small>}
                 </button>
               );
+              return amount ? <div class="use-row" key={i.key}>{tick}{amount(i)}{below?.(i)}</div> : tick;
             })}
           </div>
         )}
+        {nowAlong.map((a) => <CookAlong key={a.component_id} along={a} recipe={recipe} servings={servings} />)}
+        {last && along.map((a) => <PutAway key={a.component_id} along={a} />)}
         {step.phase === 'store' && recipe.component && <><WeighCard recipe={recipe} servings={servings} open /><Storage component={recipe.component} /></>}
         {step.components.map((id) => <LinkedStorage key={id} id={id} />)}
       </article>
@@ -117,7 +134,7 @@ type View = 'step' | 'items' | 'steps';
 const VIEWS: [View, string][] = [['step', 'Step'], ['items', 'Ingredients'], ['steps', 'All steps']];
 
 /** All ingredients with this meal's amounts, to tick off. */
-function Checklist({ recipe, servings, progress, update }: Omit<Parameters<typeof Cook>[0], 'home'>) {
+function Checklist({ recipe, servings, progress, update, amount, below, along = [] }: Omit<Cooking, 'home' | 'message'>) {
   const items = recipe.items.filter((i) => i.amount > 0);
   return (
     <>
@@ -130,12 +147,15 @@ function Checklist({ recipe, servings, progress, update }: Omit<Parameters<typeo
               const steps = stepsUsing(recipe, i.key);
               const on = used.includes(-1) || (used.length > 0 && steps.every((s) => used.includes(s)));
               return (
-                <li key={i.key}>
-                  <button role="checkbox" aria-checked={on} onClick={() => update({ used: { ...progress.used, [i.key]: on ? [] : [-1] } })}>
+                <li key={i.key} class={amount && 'with-amount'}>
+                  <button class="tick-off" role="checkbox" aria-checked={on} onClick={() => update({ used: { ...progress.used, [i.key]: on ? [] : [-1] } })}>
                     <span class="box">{on && '✓'}</span>
                     <span class="name">{recipe.names[i.key]}{madeFrom(recipe, i) && <small class="note">{madeFrom(recipe, i)}</small>}{i.note && <small class="note">{i.note}</small>}</span>
-                    <b>{itemAmount(recipe, i, servings)}</b>
+                    {!amount && <b>{itemAmount(recipe, i, servings)}</b>}
                   </button>
+                  {amount?.(i)}
+                  {below?.(i)}
+                  {along.filter((a) => a.key === i.key).map((a) => <small class="note rest" key={a.component_id}>{inAll(recipe, a, servings)}</small>)}
                 </li>
               );
             })}
@@ -147,14 +167,15 @@ function Checklist({ recipe, servings, progress, update }: Omit<Parameters<typeo
 }
 
 /** Food without steps, such as a smoothie: everything at once to tick off, and the screen stays on. */
-export function Gather({ recipe, home, servings, progress, update }: Parameters<typeof Cook>[0]) {
+export function Gather({ recipe, home, servings, progress, update, amount, below, message }: Cooking) {
   const awake = useScreenOn();
   const leave = () => goUp(home);
   return (
     <div class="cooking">
       <header><button class="back" onClick={leave}>‹ Close</button></header>
       <h1>{recipe.title}</h1>
-      <Checklist recipe={recipe} servings={servings} progress={progress} update={update} />
+      {message && <p class="bad" role="alert">{message}</p>}
+      <Checklist recipe={recipe} servings={servings} progress={progress} update={update} amount={amount} below={below} />
       <Awake {...awake} />
       <CookButtons>
         <button onClick={() => update({ used: {} })}>Clear</button>

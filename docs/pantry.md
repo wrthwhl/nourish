@@ -4,7 +4,7 @@ The rules in plain words, with made-up examples. Code: `shared/stock.ts`.
 Only counts, purchases and weighed batches are stored. Everything else is calculated from them.
 
 "Used" means: switching the rule off changed something when tried with real data.
-Simplified on Dec 23, as Marco decided: 18 rules became 15.
+Simplified on Dec 23, as Marco decided: 18 rules became 15. Two were added the same evening (16 and 17).
 
 ## What is left
 | Rule | Example | Used |
@@ -32,6 +32,8 @@ Simplified on Dec 23, as Marco decided: 18 rules became 15.
 | 13. No box: the meal is cooked fresh, so its ingredients are needed. If the plan only gives the cooked weight, the raw weight is estimated from the last batch and marked with ~ | Seared salmon: 150 g raw salmon. Squash: ~250 g raw, and 900 g are there | yes |
 | 14. Planning: a box that holds up to 10% less than planned is enough. If more is missing, the rest is under "to cook" | Tonight: 110 g cooked instead of 120 g | yes |
 | 15. Eaten: if there was a box, the meal took what was in it and nothing else. If more than 10% was missing, the app says so. A corrected amount changes the macros; the dry or raw food only changes when a batch is weighed | 120 g planned, the box had 50 g: 50 g eaten, dry lentils unchanged | in tests |
+| 16. Cook once, eat twice: a meal can also cook food for later meals. Stored is only that it does. How much is worked out from those meals. If a meal cooks the same food anyway, the app offers it | Salmon dinner: 300 g into the pan, 150 g of it for lunch tomorrow. Afterwards the rest is weighed: 120 g | yes |
+| 17. If the last planned meal leaves 10% or less of what it took in a box, the app asks whether the box is empty: when planning, while cooking and after eating. It never decides that itself | Lentils: 100 g in the box, 97 g planned, 3 g left over on paper | yes |
 
 
 

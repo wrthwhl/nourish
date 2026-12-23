@@ -149,14 +149,16 @@ const mealFields = z.object({
   estimate: z.object({
     kcal: value.default(null), protein_g: value.default(null), fat_g: value.default(null), carbs_g: value.default(null), fibre_g: value.default(null), sodium_mg: value.default(null),
   }).nullable().describe('macros for the whole meal, only when it cannot be calculated, e.g. eating out. null inside means not estimated'),
+  also_cook: z.array(z.string()).describe('ids of components to cook together with this meal and put away for later meals, e.g. all the salmon now, half of it for Saturday. The amount is worked out from those meals. Replaces the whole list'),
   note: z.string(),
 });
-export const MEAL_DEFAULTS = { title: '', recipe_id: null, servings: 1, changes: [], items: [], estimate: null, note: '' };
+export const MEAL_DEFAULTS = { title: '', recipe_id: null, servings: 1, changes: [], items: [], estimate: null, also_cook: [], note: '' };
 export const mealSchema = mealFields.superRefine((m, ctx) => {
   const twice = (list: { key: string }[]) => list.find((x, i) => list.findIndex((y) => y.key === x.key) !== i)?.key;
   const fail = (message: string, path: string[]) => ctx.addIssue({ code: 'custom', message, path });
   if (twice(m.changes)) fail(`key "${twice(m.changes)}" is used twice`, ['changes']);
   if (twice(m.items)) fail(`key "${twice(m.items)}" is used twice`, ['items']);
+  if (new Set(m.also_cook).size !== m.also_cook.length) fail('a component is in the list twice', ['also_cook']);
   if (m.changes.length && !m.recipe_id) fail('changes need a recipe', ['changes']);
   if (m.items.some((it) => !it.ingredient_id === !it.component_id)) fail('set either ingredient_id or component_id', ['items']);
 });
