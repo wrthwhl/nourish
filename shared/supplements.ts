@@ -44,7 +44,7 @@ export type Supply = { left: number; doses: number; low: boolean } | null;
 export function supplyOf(s: Supplement, intakes: Intake[]): Supply {
   if (s.count === null || !s.counted_at) return null;
   const day = today(new Date(s.counted_at));
-  const used = intakes.filter((i) => i.supplement_id === s.id && i.status === 'taken' && (i.date > day || (i.date === day && i.at > s.counted_at!))).reduce((n, i) => n + i.amount, 0);
+  const used = intakes.filter((i) => i.supplement_id === s.id && i.status === 'taken' && (i.date > day || (i.date === day && i.at >= s.counted_at!))).reduce((n, i) => n + i.amount, 0);
   const left = +Math.max(0, s.count - used).toFixed(4);
   const doses = Math.floor(left / s.amount + 1e-9);
   return { left, doses, low: doses <= s.warn_at };
