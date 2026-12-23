@@ -31,7 +31,7 @@ export function Menu({ path }: { path: string }) {
       <Link to="/plan" aria-current={current('plan')}>{CALENDAR}Plan</Link>
       <Link to="/stock" aria-current={current('pantry')}>{JAR}Pantry</Link>
       <Link class="today" to={`/day/${date}`} aria-current={current('today')}><img src="/bowl.svg" alt="" width="62" height="62" />Today</Link>
-      <Link to="/" aria-current={current('recipes')}>{BOOK}Recipes</Link>
+      <Link to="/recipes" aria-current={current('recipes')}>{BOOK}Recipes</Link>
       <Link to="/ingredients" aria-current={current('ingredients')}>{CARROT}Ingredients</Link>
     </nav>
   );

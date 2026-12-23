@@ -72,7 +72,7 @@ function RecipeMacros({ recipe, servings }: { recipe: RecipeView; servings: numb
   return <MacroCard perServing={per} title="Per serving" note={servings === 1 ? undefined : `${+servings.toFixed(2)} servings: ${Math.round(per.totals.kcal * servings)} kcal`} />;
 }
 
-const BackButton = () => <button class="back" onClick={() => goUp('/')}>‹ Back</button>;
+const BackButton = () => <button class="back" onClick={() => goUp('/recipes')}>‹ Back</button>;
 
 /** Servings for a dish; the weight you have for a component ("I have a 300 g pack"). */
 function Scaling({ recipe, servings, onChange }: { recipe: RecipeView; servings: number; onChange: (s: number) => void }) {

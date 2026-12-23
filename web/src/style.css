@@ -11,6 +11,12 @@
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.45 'Manrope Variable', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
 main { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px 190px; }
 h1 { font: 700 1.6rem/1.15 var(--title); margin: 4px 0 14px; text-wrap: balance; }
+/* The opening screen. The text only comes when it takes long. */
+.start { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; text-align: center; }
+.start svg { width: min(68vw, 300px); }
+.start p { min-height: 1.5em; margin: 0; color: var(--mute); animation: late 0.3s 2s both; }
+.start p.late { animation: none; }
+@keyframes late { from { opacity: 0; } }
 /* The top line: title and arrows. */
 .top { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 12px; }
 .top h1 { flex: 1; min-width: 0; margin: 0; }

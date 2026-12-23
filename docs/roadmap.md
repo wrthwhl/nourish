@@ -141,7 +141,7 @@ Part B, live since Dec 23:
 - [ ] Measure on Cloudflare after publishing, also the app's own pages. `wrangler tail` showed only the front worker on Dec 23, not the database object: use the CPU time in the Cloudflare dashboard. Compare before and after a change with `node test/cloudflare/speed.ts`
 - [x] One-line header: bowl, title and arrows. Live since Dec 23
 - [x] Menu with icons, the bowl in the middle opens today, "Stock" is now called "Pantry" in the app. Live since Dec 23
-- [ ] Wordmark with the bowl as the u on the opening screen (later, Marco left it for now on Dec 23)
+- [x] Opening screen: wordmark with the bowl as the u, "Loading…" after two seconds, "Try again" if the app does not arrive. The app opens on today, and the bowl has two leaves everywhere
 - [x] Values for lime, herbs and spices, and fibre and sodium of the basics, with sources. Still open: lemongrass, lime leaves, weight of a bay leaf, fibre or sodium of a few products
 - [ ] One box per ingredient by default, mixed only if quality does not suffer, amounts kept economical
 

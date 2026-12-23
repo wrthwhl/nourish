@@ -1,10 +1,11 @@
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource-variable/manrope';
 import { render } from 'preact';
-import { logInAgain, useLoginExpired } from './data.ts';
+import { today } from '../../shared/plan.ts';
+import { load, logInAgain, useLoginExpired } from './data.ts';
 import { IngredientList, IngredientPage } from './ingredients.tsx';
 import { Menu } from './menu.tsx';
-import { usePath } from './nav.tsx';
+import { dataFor, usePath } from './nav.tsx';
 import { DayPage, NewMeal, PlanPage } from './plan.tsx';
 import { MealPage } from './meal.tsx';
 import { FoodPage, NewFood, StockPage } from './stock.tsx';
@@ -62,4 +63,9 @@ function App() {
   );
 }
 
-render(<App />, document.getElementById('app')!);
+// The app opens on today. The opening screen stays until there is something to show.
+if (location.pathname === '/') history.replaceState(history.state, '', `/day/${today()}`);
+await Promise.race([load(dataFor(location.pathname)).catch(() => {}), new Promise((ok) => setTimeout(ok, 4000))]);
+const root = document.getElementById('app')!;
+root.textContent = '';
+render(<App />, root);

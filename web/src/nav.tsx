@@ -20,12 +20,16 @@ export function transition(move: Move, change: () => void) {
 /** Where the week with this day is loaded from. */
 export const weekPath = (date?: string) => `plan/${monday(date ?? today())}`;
 
+/** What a page loads first. */
+export function dataFor(path: string): string {
+  const [, section, id] = path.split('/');
+  return section === 'r' ? `recipes/${id}` : section === 'ingredients' ? 'ingredients' : section === 'meal' ? `meals/${id}` : section === 'task' ? `tasks/${id}`
+    : section === 'supplements' || section === 'supplement' ? 'supplements' : section === 'reminders' ? 'reminders' : section === 'prep' ? 'prep' : section === 'targets' ? 'planning' : ['stock', 'food', 'shopping'].includes(section!) ? 'kitchen' : section === 'plan' || section === 'day' ? weekPath(id) : 'recipes';
+}
+
 /** Gives the next page a moment to load first, so the title has somewhere to glide to. */
 async function open(path: string, move: Move) {
-  const [, section, id] = path.split('/');
-  const wanted = section === 'r' ? `recipes/${id}` : section === 'ingredients' ? 'ingredients' : section === 'meal' ? `meals/${id}` : section === 'task' ? `tasks/${id}`
-    : section === 'supplements' || section === 'supplement' ? 'supplements' : section === 'reminders' ? 'reminders' : section === 'prep' ? 'prep' : section === 'targets' ? 'planning' : ['stock', 'food', 'shopping'].includes(section!) ? 'kitchen' : section === 'plan' || section === 'day' ? weekPath(id) : 'recipes';
-  await Promise.race([load(wanted).catch(() => {}), new Promise((ok) => setTimeout(ok, 300))]);
+  await Promise.race([load(dataFor(path)).catch(() => {}), new Promise((ok) => setTimeout(ok, 300))]);
   if (location.pathname !== path) return;
   transition(move, () => {
     show(path);
