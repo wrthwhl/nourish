@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeSummary } from '../../server/db.ts';
 import type { ChangeView, DayView, MealView, PlanningView, WeekView } from '../../server/plan.ts';
 import { formatAmount } from '../../shared/amounts.ts';
-import { TARGETS, addDays, today, type MealMacros } from '../../shared/plan.ts';
+import { TARGETS, addDays, today, type MealMacros, dayMacros } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { post, useData, useDraft } from './data.ts';
@@ -214,18 +214,23 @@ export const Back = ({ to }: { to: string }) => <button class="back" onClick={()
 
 function DayTotal({ day }: { day: DayView }) {
   const m = day.macros;
+  const eaten = day.meals.filter((x) => x.eaten?.status === 'eaten');
+  // Only while something is still to come.
+  const soFar = eaten.length > 0 && day.meals.some((x) => !x.eaten) ? dayMacros(eaten.map((x) => x.macros)) : null;
   return (
     <section class="card">
       <h2>Day total</h2>
       <table class="checks">
+        {soFar && <tr class="quiet"><td></td><td>Eaten</td><td>All day</td><td>Target</td></tr>}
         {(Object.keys(NUTRIENT) as Nutrient[]).map((n) => {
           const c = day.checks.find((x) => x.nutrient === n);
           return (
             <tr key={n}>
               <th scope="row">{NUTRIENT[n][0]} <small>{NUTRIENT[n][1]}</small></th>
+              {soFar && <td>{shown(soFar, n)}</td>}
               <td>{shown(m, n)}</td>
-              <td class="quiet">{c && range(c.min, c.max)}</td>
-              <td class={c && c.state !== 'ok' ? 'bad' : 'quiet'}>{c && gapText(c)}</td>
+              <td class="quiet">{c && range(c.min, c.max)}{soFar && c && c.state !== 'ok' && <small class="bad">{gapText(c)}</small>}</td>
+              {!soFar && <td class={c && c.state !== 'ok' ? 'bad' : 'quiet'}>{c && gapText(c)}</td>}
             </tr>
           );
         })}

@@ -1,6 +1,6 @@
 // Today: which meal is next, and what to do for each part of it. Only calculated, nothing is stored.
 import { usualTime } from './plan.ts';
-import { placeholderKeys, type Eaten, type Item, type Place, type Step } from './schema.ts';
+import { placeholderKeys, type Item, type Place, type Step } from './schema.ts';
 
 /** Where a food of a meal comes from. */
 export type Source = {
@@ -67,7 +67,7 @@ const LATE_MIN = 180;
 const min = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3);
 
 /** The first meal of the day that is not confirmed and not long past. `meals` in the order of the day. */
-export function nextMeal<M extends { role: string; eaten: Eaten | null; time: { time: string } | null }>(meals: M[], now = clockNow()): M | undefined {
+export function nextMeal<M extends { role: string; eaten: object | null; time: { time: string } | null }>(meals: M[], now = clockNow()): M | undefined {
   return meals.find((m) => {
     const at = m.time?.time ?? usualTime(m.role);
     return !m.eaten && (!at || min(now) - min(at) <= LATE_MIN);

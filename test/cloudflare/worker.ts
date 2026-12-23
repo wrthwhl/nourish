@@ -9,6 +9,7 @@ import '../plan.test.ts';
 import '../prep.test.ts';
 import '../today.test.ts';
 import '../stock.test.ts';
+import '../log.test.ts';
 import '../reminders.test.ts';
 
 const add = (id: string, kcal: unknown, state = 'raw') => emptySqlOnce().all(

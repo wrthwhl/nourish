@@ -34,10 +34,14 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
   const [sure, setSure] = useState(false);
   const { recipe } = meal;
   const set = (d: Partial<MealData>) => change({ kind: 'meal', id: meal.id, base_version: meal.version, data: d });
+  // Once eaten, amounts are what was eaten. The plan stays as it was.
+  const eaten = meal.eaten?.status === 'eaten' ? meal.eaten : null;
+  const setFoods = (items: Omit<Item, 'group' | 'note'>[]) => change({ kind: 'eaten', id: meal.id, base_version: eaten!.version, data: { foods: items.map(({ key, ingredient_id, component_id, amount, unit, state }) => ({ key, ingredient_id, component_id, amount, unit, state })) } });
   const lost = meal.changes.filter((c) => !recipe.items.some((i) => i.key === c.key));
 
   /** null goes back to the amount in the recipe. */
   const setAmount = (key: string, amount: number | null) => {
+    if (eaten) return setFoods(recipe.items.flatMap((i) => (i.key !== key ? [i] : isAdded(key) && !amount ? [] : [{ ...i, amount: amount ?? meal.from_recipe[key]! }])));
     if (isAdded(key)) return set({ items: meal.items.flatMap((i) => (i.key !== plainKey(key) ? [i] : amount ? [{ ...i, amount }] : [])) });
     const others = meal.changes.filter((c) => c.key !== key);
     return set({ changes: amount === null ? others : [...others, { key, amount }] });
@@ -55,7 +59,7 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
       <p class="quiet">{meal.role}, {longDate(meal.date)}{meal.recipe_id && <> · <Link to={`/r/${meal.recipe_id}`}>Recipe</Link></>}</p>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {(message || removing.message) && <p class="bad" role="alert">{message || removing.message}</p>}
-      {meal.recipe_id && (
+      {meal.recipe_id && !eaten && (
         <div class="scaling">
           <button aria-label="Fewer servings" disabled={busy || meal.servings <= 0.5} onClick={() => set({ servings: meal.servings - 0.5 })}>−</button>
           <output>{meal.servings} {meal.servings === 1 ? 'serving' : 'servings'}</output>
@@ -63,12 +67,13 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
           <button class="primary" style={{ marginLeft: 'auto' }} disabled={!recipe.items.length && !recipe.steps.length} onClick={() => go(`/meal/${meal.id}/cook`)}>{meal.can_cook ? 'Cook' : 'Make'} ▸</button>
         </div>
       )}
-      {!meal.recipe_id && recipe.items.length > 0 && <p><button class="primary" onClick={() => go(`/meal/${meal.id}/cook`)}>Make ▸</button></p>}
+      {!meal.recipe_id && !eaten && recipe.items.length > 0 && <p><button class="primary" onClick={() => go(`/meal/${meal.id}/cook`)}>Make ▸</button></p>}
       <MealConfirm meal={meal} reload={[`meals/${meal.id}`, week]} />
-      {lost.length > 0 && (
+      {!eaten && lost.length > 0 && (
         <p class="bad" role="alert">You changed the amount of {lost.map((c) => `"${c.key}"`).join(', ')}, but the recipe no longer has it.{' '}
           <button class="link" onClick={() => set({ changes: meal.changes.filter((c) => !lost.includes(c)) })}>Forget it</button></p>
       )}
+      {eaten && groups.length > 0 && <h2>What you ate</h2>}
       {groups.map((g) => (
         <section class="card items" key={g}>
           {g && <h2>{g}</h2>}
@@ -77,7 +82,7 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
         </section>
       ))}
       {!groups.length && !adding && <section class="card items">{add}</section>}
-      {adding && <AddFood meal={meal} save={(item) => set({ items: [...meal.items, item] })} close={() => setAdding(false)} />}
+      {adding && <AddFood meal={meal} save={(item) => (eaten ? setFoods([...recipe.items, { ...item, key: `added_${item.key}` }]) : set({ items: [...meal.items, item] }))} close={() => setAdding(false)} />}
       {(meal.estimate || (!meal.recipe_id && !meal.items.length)) && <Estimate meal={meal} save={(estimate) => set({ estimate })} />}
       <MacroCard perServing={meal.macros} title={meal.estimate ? 'This meal (contains an estimate)' : 'This meal'} />
       <MealTimeCard meal={meal} reload={[`meals/${meal.id}`, week]} />
@@ -166,7 +171,7 @@ function AddFood({ meal, save, close }: { meal: MealView; save: (item: MealData[
     if (!food || !n) return setMessage('Give an amount.');
     if (food.component && !basis) return setMessage('No connection to Nourish');
     let key = food.id.replace(/\W/g, '_');
-    while (meal.items.some((i) => i.key === key)) key += '_2';
+    while ([...meal.items, ...meal.recipe.items].some((i) => plainKey(i.key) === key)) key += '_2';
     const state = food.component ? (cooked ? 'cooked' : basis!) : ingredients!.find((i) => i.id === food.id)!.values_state;
     if (await save({ key, ingredient_id: food.component ? null : food.id, component_id: food.component ? food.id : null, amount: n, unit, state, note: '' })) close();
   };

@@ -1,7 +1,7 @@
 // The weekly plan: turns a meal into what is really eaten, adds up days and compares them with the targets.
 // Everything here is calculated every time and never stored.
 import { itemMacros, zero, type Gap, type Lookup, type Macros, type Totals } from './macros.ts';
-import { NUTRIENTS, type Batch, type DayType, type Item, type MealData, type RecipeData, type Target } from './schema.ts';
+import { NUTRIENTS, type Batch, type DayType, type Food, type Item, type MealData, type RecipeData, type Target } from './schema.ts';
 
 /** Today's date where Marco lives. Cloudflare's own clock runs on UTC. */
 const swiss = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich' });
@@ -53,31 +53,32 @@ function inBasis(item: Item, look: Lookup, date: string): Item {
 const added = (key: string) => `added_${key}`;
 export const isAdded = (key: string) => key.startsWith('added_');
 
-/** The recipe as this meal uses it. `lost` are changes to items the recipe no longer has. */
-export function mealRecipe(meal: MealData, recipe: RecipeData | undefined): { recipe: RecipeData; lost: string[] } {
+/** The recipe as this meal uses it. `lost` are changes to items the recipe no longer has. `foods` is what was really eaten: it then counts instead of the plan. */
+export function mealRecipe(meal: MealData, recipe: RecipeData | undefined, foods?: Food[] | null): { recipe: RecipeData; lost: string[] } {
   const items: Item[] = (recipe?.items ?? []).map((it) => ({
     ...it, amount: meal.changes.find((c) => c.key === it.key)?.amount ?? +((it.amount * meal.servings) / recipe!.base_servings).toFixed(4),
   }));
+  items.push(...meal.items.map((it) => ({ ...it, key: added(it.key), group: recipe ? 'Added' : '' })));
   return {
     recipe: {
       id: meal.id, title: meal.title || recipe?.title || meal.role, concept: '', notes: '', component: null,
       base_servings: meal.servings,
-      items: [...items, ...meal.items.map((it) => ({ ...it, key: added(it.key), group: recipe ? 'Added' : '' }))],
+      items: foods ? foods.map((f) => ({ group: recipe ? 'Added' : '', note: '', ...items.find((it) => it.key === f.key), ...f })) : items,
       steps: recipe?.steps ?? [],
     },
-    lost: meal.changes.filter((c) => !recipe?.items.some((it) => it.key === c.key)).map((c) => c.key),
+    lost: foods ? [] : meal.changes.filter((c) => !recipe?.items.some((it) => it.key === c.key)).map((c) => c.key),
   };
 }
 
 export type Source = { name: string; sodium_mg: number };
 export type MealMacros = Macros & { estimated: boolean; sodium: Source[] };
 
-export function mealMacros(meal: MealData, look: Lookup): MealMacros {
+export function mealMacros(meal: MealData, look: Lookup, foods?: Food[] | null): MealMacros {
   const base = meal.recipe_id ? look.recipe(meal.recipe_id) : undefined;
-  const { recipe, lost } = mealRecipe(meal, base);
+  const { recipe, lost } = mealRecipe(meal, base, foods);
   const totals = zero();
   const gaps: Gap[] = lost.map((key) => ({ name: key, reason: 'changed here, but no longer in the recipe', nutrients: [] }));
-  if (meal.recipe_id && !base) gaps.push({ name: meal.recipe_id, reason: 'recipe not found', nutrients: [...NUTRIENTS] });
+  if (meal.recipe_id && !base && !foods) gaps.push({ name: meal.recipe_id, reason: 'recipe not found', nutrients: [...NUTRIENTS] });
   const sodium: Source[] = [];
   for (const item of recipe.items) {
     if (item.amount === 0) continue;

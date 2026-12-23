@@ -41,15 +41,16 @@ test('a meal only comes off the stock when it is confirmed', () => {
   assert.equal(food().if_eaten, null);
   assert.equal(food().lots[0]!.counted, false);
   assert.deepEqual(plan.kitchen().open, []);
-  // Correcting the amount afterwards corrects the stock.
-  plan.change([{ kind: 'meal', id: 'm', base_version: 1, data: { items: [{ key: 'e', ingredient_id: 'egg', amount: 3, unit: 'pc' }] } }]);
+  // Correcting what was eaten corrects the stock. The plan of an eaten meal no longer counts.
+  assert.throws(() => plan.change([{ kind: 'meal', id: 'm', base_version: 1, data: { servings: 2 } }]), /already eaten/);
+  plan.change([{ kind: 'eaten', id: 'm', base_version: 1, data: { amounts: [{ key: 'added_e', amount: 3 }] } }]);
   assert.equal(left(), 7);
-  plan.change([{ kind: 'eaten', id: 'm', base_version: 1, data: { status: 'skipped' } }]);
+  plan.change([{ kind: 'eaten', id: 'm', base_version: 2, data: { status: 'skipped' } }]);
   const totalKcal = () => plan.week(ago(1)).days.find((d) => d.date === ago(1))!.macros.totals.kcal;
   assert.equal(totalKcal(), 0, 'a skipped meal does not count in the day');
   assert.equal(left(), 10);
   assert.deepEqual(plan.kitchen().open, []);
-  plan.change([{ kind: 'eaten', id: 'm', base_version: 2, data: null }]);
+  plan.change([{ kind: 'eaten', id: 'm', base_version: 3, data: null }]);
   assert.ok(totalKcal() > 0);
   assert.equal(plan.kitchen().open.length, 1);
   assert.throws(() => plan.change([eaten('next')]), /still to come/);

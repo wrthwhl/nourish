@@ -14,7 +14,7 @@ const WORD: Record<Part['what'], string> = { cook: 'Cook', reheat: 'Reheat', tak
 
 export function NextMeal({ day, reload }: { day: DayView; reload: string }) {
   const meal = nextMeal(day.meals);
-  const confirm = useConfirm([reload], (id) => day.meals.find((m) => m.id === id)?.recipe.title ?? '');
+  const confirm = useConfirm([reload], (id) => day.meals.find((m) => m.id === id)?.recipe.title ?? '', true);
   const { eat, skip, busy, message, result } = confirm;
   if (!meal) return result ? <section class="card">{result}</section> : null;
   const title = meal.recipe.title;

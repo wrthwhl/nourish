@@ -20,6 +20,13 @@ try {
   const mac = await connect(SITE, { key: 'mac-key', fetch: ((url: string | URL, init: object) => app.fetch(String(url), init as never)) as unknown as typeof fetch });
   await addMissing(mac, await source(file));
   const get = async (path: string) => (await app.fetch(SITE + path, { headers: { 'cf-access-jwt-assertion': login.token() } })).text();
+  const post = async (path: string, body: object) => (await app.fetch(SITE + path, { method: 'POST', headers: { 'cf-access-jwt-assertion': login.token(), 'content-type': 'application/json', 'x-requested-with': 'XMLHttpRequest' }, body: JSON.stringify(body) })).text();
+  // A dinner that was eaten: open it again and confirm it again, by turns.
+  const dinner = process.argv[3] ?? '2026-12-23-lunch';
+  const confirm = async (data: object | null) => {
+    const { eaten } = JSON.parse(await get(`/api/meals/${dinner}`));
+    return () => post('/api/plan', { changes: [{ kind: 'eaten', id: dinner, base_version: eaten?.version ?? null, data }] });
+  };
   let id = 1;
   const rpc = async (method: string, params: object = {}) => (await app.fetch(`${SITE}/mcp`, {
     method: 'POST', headers: { authorization: 'Bearer mac-key', 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
@@ -42,6 +49,15 @@ try {
     const rest = times.slice(10).sort((a, b) => a - b);
     console.log(name.padEnd(14), 'first', times[0]!.toFixed(1).padStart(6), ' middle', rest[15]!.toFixed(1).padStart(6));
   }
+  const times: Record<'eaten' | 'undo', number[]> = { eaten: [], undo: [] };
+  for (let i = 0; i < 25; i++) for (const [name, data] of [['undo', null], ['eaten', { status: 'eaten' }]] as const) {
+    const run = await confirm(data);
+    const t = performance.now();
+    const answer = await run();
+    times[name].push(performance.now() - t);
+    if (/"error"/.test(answer)) throw new Error(answer);
+  }
+  for (const [name, all] of Object.entries(times)) console.log(name.padEnd(14), 'first', all[0]!.toFixed(1).padStart(6), ' middle', all.slice(5).sort((a, b) => a - b)[10]!.toFixed(1).padStart(6));
   await mac.close();
 } finally {
   await app.close();

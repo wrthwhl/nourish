@@ -11,7 +11,8 @@ import { shortDate, useChange } from './plan.tsx';
 
 const eaten = (id: string): PlanChangeInput => ({ kind: 'eaten', id, data: { status: 'eaten' } });
 
-export function useConfirm(reload: string[], title: (id: string) => string) {
+/** `link`: offers to correct a meal right after it was eaten. */
+export function useConfirm(reload: string[], title: (id: string) => string, link = false) {
   const { message, busy, change } = useChange('kitchen', ...reload);
   const [done, setDone] = useState<{ ids: string[]; title: string }>();
   const eat = async (ids: string[]) => {
@@ -23,12 +24,12 @@ export function useConfirm(reload: string[], title: (id: string) => string) {
     setDone(undefined);
     return change(...changes);
   };
-  const result = done && <Left key={done.ids.join()} {...done} reload={reload} close={() => setDone(undefined)} />;
+  const result = done && <Left key={done.ids.join()} {...done} link={link} reload={reload} close={() => setDone(undefined)} />;
   return { eat, skip: (id: string) => then({ kind: 'eaten', id, data: { status: 'skipped' } }), change: then, busy, message, result };
 }
 
 /** Food counted the same day: what should be left, so Marco can compare it with what is there. */
-export function Left({ ids, title, reload, close }: { ids: string[]; title: string; reload: string[]; close: () => void }) {
+export function Left({ ids, title, link = false, reload, close }: { ids: string[]; title: string; link?: boolean; reload: string[]; close: () => void }) {
   const path = `left/${ids.map(encodeURIComponent).join(',')}`;
   const [foods, setFoods] = useState<LeftNow[]>();
   const [picked, setPicked] = useState<string[]>([]);
@@ -38,7 +39,8 @@ export function Left({ ids, title, reload, close }: { ids: string[]; title: stri
     load<LeftNow[]>(path).then((f) => live && setFoods(f), () => {});
     return () => { live = false; };
   }, [path]);
-  if (!foods?.length) return null;
+  const correct = link && ids.length === 1 && <Link to={`/meal/${ids[0]}`}>Change amounts</Link>;
+  if (!foods?.length) return correct ? <div class="confirm" role="status"><span class="name"><b>{title}</b></span>{correct}</div> : null;
   const pick = async (f: LeftNow) => {
     if (await change(...f.fix.map(({ id, base_version, amount }): PlanChangeInput => ({ kind: 'stock', id, base_version, data: { amount } })))) setPicked([...picked, f.key]);
   };
@@ -51,14 +53,14 @@ export function Left({ ids, title, reload, close }: { ids: string[]; title: stri
         const other = picked.includes(f.key);
         return (
           <div class="confirm" key={f.key}>
-            <span class="name">{f.name}{f.cooked && <small> cooked</small>}</span>
+            <span class="name">{f.name}{f.cooked && !/^cooked/i.test(f.name) && <small> cooked</small>}</span>
             <button aria-pressed={!other} disabled={busy || other}>{text(f.left)}</button>
             <button aria-pressed={other} disabled={busy || other} onClick={() => pick(f)}>{text(f.other)}</button>
           </div>
         );
       })}
       <p class="quiet">Something else? Count {foods.map((f, i) => <>{i > 0 && ', '}<Link to={`/food/${f.key}`}>{f.name}</Link></>)}</p>
-      <button class="link" onClick={close}>OK</button>
+      <div class="row"><button class="link" onClick={close}>OK</button>{correct}</div>
     </div>
   );
 }
@@ -100,7 +102,7 @@ export function MealConfirm({ meal, reload }: { meal: MealView; reload: string[]
       {message && <p class="bad" role="alert">{message}</p>}
       {result}
       <div class="confirm" style={{ marginBottom: '8px' }}>
-        {e ? <><span class="name"><b>{e.status === 'eaten' ? 'Eaten' : 'Skipped'}</b>{e.status === 'eaten' && <small class="note">Correct the amounts below if they differed.</small>}</span>
+        {e ? <><span class="name"><b>{e.status === 'eaten' ? 'Eaten' : 'Skipped'}</b>{e.status === 'eaten' && <small class="note">Something differed? Tap its amount below. The plan and the recipe stay as they are.</small>}</span>
           <button class="link" disabled={busy} onClick={() => change({ kind: 'eaten', id: meal.id, base_version: e.version, data: null })}>Undo</button></>
           : <><span class="name">Did you have this?</span><button disabled={busy} onClick={() => eat([meal.id])}>Eaten</button><button disabled={busy} onClick={() => skip(meal.id)}>Skipped</button></>}
       </div>

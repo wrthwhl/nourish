@@ -230,6 +230,14 @@ CREATE TABLE IF NOT EXISTS phones (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- What was really eaten, kept from the moment a meal is marked as eaten. Belongs to meals_eaten and shares its version.
+-- Meals eaten before Dec 23 2026 have none: they are calculated from the plan.
+CREATE TABLE IF NOT EXISTS food_log (
+  id TEXT PRIMARY KEY REFERENCES meals(id),
+  foods TEXT NOT NULL, -- JSON list: key, ingredient_id or component_id, amount, unit, state
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 -- Proves to the notification service that this app is sending. Made on first use, in no backup.
 CREATE TABLE IF NOT EXISTS push_key (
   id TEXT PRIMARY KEY CHECK (id = 'key'),

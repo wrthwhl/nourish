@@ -95,7 +95,7 @@ function convert(amount: number, from: Unit, to: Unit, ing?: Ingredient): number
 const order = (a: Lot, b: Lot) => (a.use_by ?? '9').localeCompare(b.use_by ?? '9') || a.counted_at.localeCompare(b.counted_at) || a.id.localeCompare(b.id);
 
 /** Takes the food of a meal out of the pool and notes what was needed, missing or not countable. */
-function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, batches: Batches, usable: (lot: Lot) => boolean, already?: (lot: Lot) => boolean) {
+function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, batches: Batches, usable: (lot: Lot) => boolean, already?: (lot: Lot) => boolean, foods?: Eaten['foods']) {
   const note = (map: Map<string, Use[]>, key: string, amount: number, unit: Unit) => {
     const list = map.get(key);
     if (list) list.push({ amount, unit, meal });
@@ -181,14 +181,14 @@ function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, batches: Batches
     if (rest) note(pass.missing, key, rest, item.unit);
   };
   const base = meal.recipe_id ? look.recipe(meal.recipe_id) : undefined;
-  for (const item of mealRecipe(meal, base).recipe.items) use(item, []);
+  for (const item of mealRecipe(meal, base, foods).recipe.items) use(item, []);
 }
 
 const newPass = (): Pass => ({ needs: new Map(), missing: new Map(), unclear: new Map(), late: new Map(), wanted: new Set(), boxes: new Map(), lacking: [] });
 
 /** A box is weighed right before eating from it, so a meal around that time comes from it. */
 const FRESH = 2 * 3600_000;
-type Done = { id: string; date: string; at: string; counted: boolean; meal: Meal };
+type Done = { id: string; date: string; at: string; counted: boolean; meal: Meal; foods?: Eaten['foods'] };
 /** A count wins: it already contains earlier days, and what happened before it on the same day. */
 function comesOff(lot: Lot, e: Done, batches: Batches, flip?: Set<string>) {
   const d = day(lot.counted_at);
@@ -220,7 +220,7 @@ function settle({ lots: all, meals, eaten, batches: weighed, look }: KitchenInpu
   const done: Done[] = [
     ...meals.flatMap((meal) => {
       const e = eaten.get(meal.id);
-      return e?.status === 'eaten' ? [{ id: meal.id, date: meal.date, at: e.at, counted: e.counted, meal }] : [];
+      return e?.status === 'eaten' ? [{ id: meal.id, date: meal.date, at: e.at, counted: e.counted, meal, foods: e.foods }] : [];
     }),
     ...weighed.flatMap((b) => cooking(b, look)),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at));
@@ -233,7 +233,7 @@ function settle({ lots: all, meals, eaten, batches: weighed, look }: KitchenInpu
       return day(since) < e.date || (day(since) === e.date && Date.parse(since) - FRESH <= Date.parse(e.at));
     };
     const mine = newPass();
-    take(e.meal, look, pool, mine, batches, off, there);
+    take(e.meal, look, pool, mine, batches, off, there, e.foods);
     for (const [k, v] of mine.unclear) past.unclear.set(k, v);
     for (const [k, v] of mine.boxes) past.boxes.set(k, v);
     // Food entered after this meal says nothing about what was missing before.

@@ -91,7 +91,7 @@ async function addPlan(to: Connection, plan: PlanRecords, added: string[], skipp
   add('rules', plan.rules ? [plan.rules] : [], there.rules ? [there.rules] : []);
   add('day', plan.days, there.days);
   add('meal', plan.meals, there.meals);
-  add('eaten', plan.eaten ?? [], there.eaten ?? []);
+  add('eaten', noFoods(plan.eaten), there.eaten ?? []);
   add('meal_time', plan.times ?? [], there.times ?? []);
   add('task', plan.tasks ?? [], there.tasks ?? []);
   // Recipes that were deleted, but that past meals still use: add them, then delete them again.
@@ -116,11 +116,14 @@ async function addPlan(to: Connection, plan: PlanRecords, added: string[], skipp
   added.push(...[...meals, ...changes].map((c) => `${c.kind} ${c.id}`));
 }
 
+/** Older backups do not know what was eaten. Say so, or the app would keep what is planned now. */
+const noFoods = (eaten: Rec[] = []) => eaten.map((e): Rec => ({ foods: null, ...e }));
+
 /** Compares content, not versions and dates. Names every record that is missing or different. */
 export function differences(a: Records, b: Records): string[] {
   const out: string[] = [];
   const lists = ({ ingredients, recipes, plan }: Records): Record<string, Rec[]> => ({
-    ingredients, recipes, ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals, targets: plan.targets, rules: plan.rules ? [plan.rules] : [], eaten: plan.eaten ?? [], tasks: plan.tasks ?? [], times: plan.times ?? [], supplements: plan.supplements ?? [], intakes: plan.intakes ?? [], batches: plan.batches ?? [], stock: (plan.stock ?? []).map((s) => ({ batch_id: null, ...s })), shopping: plan.shopping ?? [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes }),
+    ingredients, recipes, ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals, targets: plan.targets, rules: plan.rules ? [plan.rules] : [], eaten: noFoods(plan.eaten), tasks: plan.tasks ?? [], times: plan.times ?? [], supplements: plan.supplements ?? [], intakes: plan.intakes ?? [], batches: plan.batches ?? [], stock: (plan.stock ?? []).map((s) => ({ batch_id: null, ...s })), shopping: plan.shopping ?? [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes }),
   });
   const [la, lb] = [lists(a), lists(b)];
   for (const kind of Object.keys(la)) {

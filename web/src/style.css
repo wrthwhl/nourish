@@ -152,6 +152,7 @@ small { font-size: 0.85rem; }
 .checks th { text-align: left; font-weight: 400; color: var(--mute); padding: 5px 8px 5px 0; }
 .checks td { text-align: right; padding: 5px 0 5px 6px; }
 .checks td:first-of-type { font-weight: 700; }
+.checks td small { display: block; }
 .effect td:first-of-type { font-weight: 400; }
 .effect + .row { margin-top: 10px; }
 .days .dish { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -285,14 +285,30 @@ export const weighedSchema = batchFields.partial({ id: true, cooked_at: true, no
   })).default([]).describe('leave out for one box with everything'),
 });
 
+/** One food that was eaten. `key` is that of the recipe item it was planned as. */
+const foodSchema = itemSchema.omit({ group: true, note: true });
+export type Food = z.output<typeof foodSchema>;
+
 /** What Marco did with a planned meal. Only an eaten meal comes off the stock. */
 const eatenFields = z.object({
   id: z.string().describe('id of the meal'),
   status: z.enum(['eaten', 'skipped']),
   at: moment.describe('set by the app: about when it was eaten'),
   counted: z.boolean().describe('no longer used: leave out'),
+  foods: z.array(foodSchema).nullable().describe('everything that was eaten; replaces the whole list. Leave out: the app keeps what was planned. For other amounts use "amounts"'),
 });
-export const eatenSchema = eatenFields;
+export const eatenSchema = eatenFields.superRefine(({ foods }, ctx) => {
+  const fail = (message: string) => ctx.addIssue({ code: 'custom', message, path: ['foods'] });
+  const twice = foods?.find((f, i) => foods.findIndex((g) => g.key === f.key) !== i);
+  if (twice) fail(`key "${twice.key}" is used twice`);
+  if (foods?.some((f) => !f.ingredient_id === !f.component_id)) fail('set either ingredient_id or component_id');
+});
+/** Only in a change: what differs from what was planned or saved before. */
+const eatenAmounts = z.array(z.object({
+  key: z.string().describe('key of the food, as in "ate" or in the recipe. Foods added to the meal start with "added_"'),
+  amount: z.number().nonnegative().optional().describe('in the unit of the food. 0 means not eaten'),
+  cooked_g: z.number().nonnegative().optional().describe('instead of amount, for food from a weighed box'),
+}).refine((a) => (a.amount === undefined) !== (a.cooked_g === undefined), 'give either amount or cooked_g')).describe('only the foods whose amount differed');
 
 const shoppingFields = z.object({
   id: z.string(),
@@ -328,7 +344,7 @@ const planKinds = [
   z.object({ kind: z.literal('day'), id: date, base_version: base, data: daySchema.omit({ id: true }).partial().nullable() }),
   z.object({ kind: z.literal('target'), id: z.string().describe('day_type/from_date, e.g. "gym/2026-12-28"'), base_version: base, data: targetFields.omit({ id: true, day_type: true, from_date: true }).partial().nullable() }),
   z.object({ kind: z.literal('rules'), id: z.literal(RULES_ID).default(RULES_ID), base_version: base, data: z.object({ text: z.string() }) }),
-  z.object({ kind: z.literal('eaten'), id: z.string().describe('id of the meal'), base_version: base, data: eatenFields.omit({ id: true }).partial().nullable().describe('null makes the meal open again') }),
+  z.object({ kind: z.literal('eaten'), id: z.string().describe('id of the meal'), base_version: base, data: eatenFields.omit({ id: true }).extend({ amounts: eatenAmounts }).partial().nullable().describe('null makes the meal open again') }),
   z.object({ kind: z.literal('task'), id: z.string().optional().describe('leave out for a new task'), base_version: base, data: taskFields.omit({ id: true }).partial().nullable() }),
   z.object({ kind: z.literal('meal_time'), id: z.string().describe('id of the meal'), base_version: base, data: mealTimeFields.omit({ id: true }).partial().nullable().describe('null: the meal has no time') }),
 ] as const;

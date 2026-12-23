@@ -1,9 +1,9 @@
 // Reads and changes the weekly plan. Every change goes through apply(), so Claude's can be undone.
-import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, weighedSchema, type Batch, type Day, type Eaten, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target } from '../shared/schema.ts';
+import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target } from '../shared/schema.ts';
 import type { Lookup } from '../shared/macros.ts';
 import { addDays, batchFor, checkDay, dayMacros, mealMacros, mealRecipe, monday, placeFor, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount } from '../shared/amounts.ts';
-import type { PrepRecipe, ToCook } from '../shared/prep.ts';
+import { isEnough, type PrepRecipe, type ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
 import { countedSince, kitchen, leftNow, purchase, type Bought, type Amount, type Kitchen, type KitchenInput, type LeftNow, type OpenMeal, type Portion } from '../shared/stock.ts';
 import type { Source } from '../shared/today.ts';
@@ -15,11 +15,11 @@ type Kind = PlanChange['kind'];
 type Look = Lookup & { targets?: Target[]; eaten?: Map<string, Eaten>; times?: Map<string, MealTime> };
 type Known = Map<Kind, Map<string, Row | undefined>>;
 type Applied = { kind: Kind; id: string; before: Row | null; version: number };
-/** `recipe` is the meal as it is eaten. `from_recipe` has the recipe's own amounts for changed items. */
+/** `recipe` is the meal as it is eaten. `from_recipe` has the recipe's own amounts where they differ. */
 const dayText = (date: string) => new Date(`${date}T12:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
 
 /** `can_cook`: there are steps, also where the week leaves them out. */
-export type MealView = Meal & { can_cook: boolean; eaten: Eaten | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion> }; /** Only with a single meal that is still to be eaten. */ sources?: Record<string, Source>; from_recipe: Record<string, number> };
+export type MealView = Meal & { can_cook: boolean; /** What was eaten is in `recipe`. */ eaten: Omit<Eaten, 'foods'> | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion> }; /** Only with a single meal that is still to be eaten. */ sources?: Record<string, Source>; from_recipe: Record<string, number> };
 export type DayView = { date: string; type: Day['type']; note: string; version: number | null; target: Target | null; meals: MealView[]; tasks: Task[]; take: Due[]; macros: MealMacros; checks: Check[] };
 export type ChangeView = {
   id: string; status: 'open' | 'accepted' | 'declined' | 'undone'; reason: string; created_at: string;
@@ -56,6 +56,8 @@ const REMIND_DAYS = 14;
 const SETTLE_DAYS = 21;
 /** A meal ticked this much later than usual was eaten at the usual time. */
 const LATE_MS = 2 * 3600_000;
+/** What a meal consists of. */
+const FOOD_FIELDS = ['recipe_id', 'servings', 'changes', 'items'];
 const NO_LISTS = ['meal_id', 'position', 'id', 'created_at', 'updated_at'];
 
 export class Plan extends Tables {
@@ -137,7 +139,7 @@ export class Plan extends Tables {
   }
 
   private eatenBetween(from: string, to: string): Map<string, Eaten> {
-    return new Map(this.all('SELECT e.* FROM meals_eaten e JOIN meals m ON m.id = e.id WHERE m.date BETWEEN ? AND ? AND e.deleted_at IS NULL', from, to).map((r) => [r.id as string, flat<Eaten>(r)]));
+    return new Map(this.all('SELECT e.*, f.foods FROM meals_eaten e JOIN meals m ON m.id = e.id LEFT JOIN food_log f ON f.id = e.id AND f.deleted_at IS NULL WHERE m.date BETWEEN ? AND ? AND e.deleted_at IS NULL', from, to).map((r) => [r.id as string, flat<Eaten>(r)]));
   }
 
   private timesBetween(from: string, to: string): Map<string, MealTime> {
@@ -236,7 +238,7 @@ export class Plan extends Tables {
   private mealFats(date: string, look: Look): MealFat[] {
     const eaten = this.eatenBetween(date, date);
     const times = this.timesBetween(date, date);
-    return this.mealsOn(date).map((m) => mealFat(m, m.title || (m.recipe_id && look.recipe(m.recipe_id)?.title) || m.role, mealMacros(m, look), eaten.get(m.id), times.get(m.id)));
+    return this.mealsOn(date).map((m) => mealFat(m, m.title || (m.recipe_id && look.recipe(m.recipe_id)?.title) || m.role, mealMacros(m, look, eaten.get(m.id)?.foods), eaten.get(m.id), times.get(m.id)));
   }
 
   /** Taken, from the notification. Ticked ones stay as they are. */
@@ -317,13 +319,9 @@ export class Plan extends Tables {
     const look = this.lookup();
     const view = this.mealView(meal, look, true);
     if (!view.recipe.items.length) return view;
-    const { cooked: portions, boxes, foods } = this.calculate(look, []);
-    const cooked = { ...portions[id] };
-    // Eaten before the box was counted again: the count no longer says from which box.
-    if (view.eaten) for (const i of view.recipe.items) {
-      const b = i.component_id && i.amount && i.unit === 'g' && !cooked[i.key] ? batchFor(look, i.component_id, meal.date) : undefined;
-      if (b) cooked[i.key] = i.state === 'cooked' ? { cooked_g: i.amount, basis_g: (i.amount * b.basis_g) / b.cooked_g } : { basis_g: i.amount, cooked_g: (i.amount * b.cooked_g) / b.basis_g };
-    }
+    const kitchen = this.calculate(look, []);
+    const { boxes, foods } = kitchen;
+    const cooked = this.portionsOf(meal, view.eaten ? view.recipe.items : [], look, kitchen);
     const sources = Object.fromEntries(view.recipe.items.map((i): [string, Source] => {
       const c = i.component_id ? look.recipe(i.component_id) : undefined;
       const s = c?.steps.reduce((n, x) => n + (x.timer_s ?? 0), 0);
@@ -332,6 +330,16 @@ export class Plan extends Tables {
       return [i.key, { place: from?.place ?? null, use_by: from?.use_by ?? null, reheat: c?.component?.reheat ?? '', cook_min: s ? Math.ceil(s / 60) : null }];
     }));
     return { ...view, ...(!view.eaten && { sources }), recipe: { ...view.recipe, cooked } };
+  }
+
+  /** What a meal takes out of weighed boxes. For `eaten` foods also when the box was counted again since: the count no longer says from which box. */
+  private portionsOf(meal: Meal, eaten: Item[], look: Look, { cooked: all } = this.calculate(look, [])): Record<string, Portion> {
+    const cooked = { ...all[meal.id] };
+    for (const i of eaten) {
+      const b = i.component_id && i.amount && i.unit === 'g' && !cooked[i.key] ? batchFor(look, i.component_id, meal.date) : undefined;
+      if (b) cooked[i.key] = i.state === 'cooked' ? { cooked_g: i.amount, basis_g: (i.amount * b.basis_g) / b.cooked_g } : { basis_g: i.amount, cooked_g: (i.amount * b.cooked_g) / b.basis_g };
+    }
+    return cooked;
   }
 
   targets(): Target[] {
@@ -348,7 +356,7 @@ export class Plan extends Tables {
       meals: this.all('SELECT id FROM meals WHERE deleted_at IS NULL ORDER BY date, position, id').map((r) => this.read('meal', r.id)!),
       targets: this.targets(),
       rules: this.rules(),
-      eaten: this.all('SELECT e.* FROM meals_eaten e JOIN meals m ON m.id = e.id AND m.deleted_at IS NULL WHERE e.deleted_at IS NULL ORDER BY e.id').map((r) => flat<Eaten>(r)),
+      eaten: this.all('SELECT e.*, f.foods FROM meals_eaten e JOIN meals m ON m.id = e.id AND m.deleted_at IS NULL LEFT JOIN food_log f ON f.id = e.id AND f.deleted_at IS NULL WHERE e.deleted_at IS NULL ORDER BY e.id').map((r) => flat<Eaten>(r)),
       tasks: this.tasksBetween('0000', '9999-12-31'),
       times: [...this.timesBetween('0000', '9999-12-31').values()],
       supplements: this.supplementRows(),
@@ -381,6 +389,7 @@ export class Plan extends Tables {
     for (const m of this.all('SELECT DISTINCT recipe_id FROM meals WHERE deleted_at IS NULL')) visit(null, m.recipe_id);
     for (const b of this.all('SELECT DISTINCT component_id FROM batches WHERE deleted_at IS NULL')) visit(null, b.component_id);
     for (const i of this.all('SELECT DISTINCT ingredient_id, component_id FROM meal_items WHERE deleted_at IS NULL')) visit(i.ingredient_id, i.component_id);
+    for (const f of this.all('SELECT foods FROM food_log WHERE deleted_at IS NULL')) for (const i of JSON.parse(f.foods) as Food[]) visit(i.ingredient_id, i.component_id);
     return out;
   }
 
@@ -469,8 +478,9 @@ export class Plan extends Tables {
 
   /** Cooked grams are stored as the dry or raw weight they were made from. */
   private checked(input: unknown): PlanChange[] {
-    // A batch comes before the boxes that name it.
-    const list = checked(input).sort((a, b) => +(b.kind === 'batch') - +(a.kind === 'batch'));
+    // A batch comes before the boxes that name it, and a meal is corrected before it counts as eaten.
+    const rank = (c: PlanChange) => (c.kind === 'batch' || (c.kind === 'eaten' && !c.data) ? 0 : c.kind === 'eaten' ? 2 : 1);
+    const list = checked(input).sort((a, b) => rank(a) - rank(b));
     return list.map((c) => {
       if (c.kind !== 'stock' || c.data?.cooked_g === undefined) return c;
       const { cooked_g, ...data } = c.data;
@@ -558,8 +568,15 @@ export class Plan extends Tables {
     if (c.kind === 'eaten') {
       const meal = this.read('meal', c.id);
       if (!meal) throw new StoreError(404, `No meal "${c.id}"`);
-      const next = parse(SCHEMA.eaten, { counted: false, ...old, ...data, at: data.at ?? (data.status || !old ? this.eatenAt(meal as Meal) : old.at), id: c.id });
+      const { amounts, ...rest } = data;
+      const next = parse(SCHEMA.eaten, { counted: false, foods: null, ...old, ...rest, at: data.at ?? (data.status || !old ? this.eatenAt(meal as Meal) : old.at), id: c.id });
       if (next.status === 'eaten' && meal.date > today() && !data.at) throw new StoreError(400, 'This meal is still to come');
+      if (next.status === 'skipped') next.foods = null;
+      else if (data.foods === undefined && (amounts || old?.status !== 'eaten')) next.foods = this.ate(meal as Meal, next.foods, amounts);
+      for (const f of next.foods ?? []) {
+        if (f.ingredient_id && !this.store.getIngredient(f.ingredient_id, true)) throw new StoreError(400, `No ingredient "${f.ingredient_id}". Save it first.`);
+        if (f.component_id && !this.store.getRecipe(f.component_id, true)?.component) throw new StoreError(400, `"${f.component_id}" is not a component. Save it first.`);
+      }
       return next;
     }
     if (c.kind === 'supplement') {
@@ -613,8 +630,37 @@ export class Plan extends Tables {
     const last = () => Math.ceil(Math.max(0, ...this.placed(date).map((p) => p.position)));
     const position = data.position ?? (old && old.date === date ? old.position : typeof date === 'string' ? last() + 1 : 0);
     const meal = parse(SCHEMA.meal, { ...MEAL_DEFAULTS, ...old, ...data, position, id: c.id });
+    if (this.isEaten(c)) throw new StoreError(409, `${meal.title || meal.role} is already eaten, so its plan no longer counts. Correct what was eaten instead (kind eaten, amounts), or set eaten to null first.`);
     this.checkMeal(meal);
     return meal;
+  }
+
+  /** Would change the food of a meal whose log already says what was eaten. */
+  private isEaten(c: PlanChange): boolean {
+    if (c.kind !== 'meal' || !c.data || !FOOD_FIELDS.some((f) => c.data![f as keyof typeof c.data] !== undefined)) return false;
+    return !!(this.read('eaten', c.id!) as Eaten | undefined)?.foods;
+  }
+
+  /** The foods of a meal at the moment it is eaten, or as they were saved, with what differed. null when it has none, such as eating out. */
+  private ate(meal: Meal, saved: Food[] | null, amounts: { key: string; amount?: number; cooked_g?: number }[] = []): Food[] | null {
+    const look = this.lookup();
+    const { items } = mealRecipe(meal, meal.recipe_id ? look.recipe(meal.recipe_id) : undefined, saved).recipe;
+    const portions = items.some((i) => i.component_id) && (!saved || amounts.some((a) => a.cooked_g !== undefined)) ? this.portionsOf(meal, items.map((i) => ({ ...i, amount: i.amount || 1 })), look) : {};
+    const foods = items.map(({ group, note, ...f }): Food => {
+      const p = portions[f.key];
+      if (saved || !p) return f;
+      // The box held a little less than planned: that is all there was to eat.
+      const there = f.state === 'cooked' ? p.cooked_g : p.basis_g;
+      return there < f.amount && isEnough(f.amount - there, f.amount) ? { ...f, amount: +there.toFixed(4) } : f;
+    });
+    for (const { key, amount, cooked_g } of amounts) {
+      const food = foods.find((f) => f.key === key);
+      if (!food) throw new StoreError(400, `No food "${key}" in this meal. It has: ${foods.map((f) => f.key).join(', ')}`);
+      const p = portions[key];
+      if (cooked_g !== undefined && food.state !== 'cooked' && !p) throw new StoreError(400, `"${key}" does not come from a weighed box, so give its ${food.state} weight`);
+      food.amount = cooked_g === undefined ? amount! : food.state === 'cooked' ? cooked_g : +((cooked_g * p!.basis_g) / p!.cooked_g).toFixed(4);
+    }
+    return foods.length ? foods : null;
   }
 
   /** Now, or the usual time of the meal if it is ticked long after it. */
@@ -660,13 +706,17 @@ export class Plan extends Tables {
 
   private write(kind: Kind, data: Row, version: number) {
     if (kind !== 'meal') {
-      // Older undo steps know no batches.
-      const { batch_id, ...row }: Row = { ...parse(SCHEMA[kind], kind === 'stock' ? { batch_id: null, ...data } : data), version };
+      // Older undo steps know no batches and no foods.
+      const { batch_id, foods, ...row }: Row = { ...parse(SCHEMA[kind], kind === 'stock' ? { batch_id: null, ...data } : kind === 'eaten' ? { foods: null, ...data } : data), version };
       for (const k of YES_NO) if (k in row) row[k] = row[k] ? 1 : 0;
       this.put(TABLE[kind], row);
       if (kind === 'stock') {
         if (batch_id) this.put('boxes', { id: row.id, batch_id });
         else this.markDeleted('boxes', row.id);
+      }
+      if (kind === 'eaten') {
+        if (foods) this.put('food_log', { id: row.id, foods: JSON.stringify(foods) });
+        else this.markDeleted('food_log', row.id);
       }
       return;
     }
@@ -678,6 +728,7 @@ export class Plan extends Tables {
 
   private remove(kind: Kind, id: string) {
     this.markDeleted(TABLE[kind], id);
+    if (kind === 'eaten') this.markDeleted('food_log', id);
     this.sql.all(`UPDATE ${TABLE[kind]} SET version = version + 1 WHERE id = ?`, id);
   }
 
@@ -708,14 +759,17 @@ export class Plan extends Tables {
   /** Steps are only sent with a single meal, where Cook needs them. */
   private mealView(meal: Meal, look: Look, steps = false): MealView {
     const base = meal.recipe_id ? look.recipe(meal.recipe_id) : undefined;
-    const { recipe } = mealRecipe(meal, base);
-    const macros = mealMacros(meal, look);
+    const { foods, ...eaten } = (look.eaten ? look.eaten.get(meal.id) : (this.read('eaten', meal.id) as Eaten | undefined)) ?? { foods: null, id: '' };
+    const { recipe } = mealRecipe(meal, base, foods);
+    const macros = mealMacros(meal, look, foods);
+    // The recipe may have got new ingredients since.
+    if (foods && steps) recipe.steps = recipe.steps.filter((s) => placeholderKeys(s.text).every((k) => foods.some((f) => f.key === k)));
     const names: Record<string, string> = {};
     for (const it of recipe.items) names[it.key] = (it.component_id ? look.recipe(it.component_id)?.title : look.ingredient(it.ingredient_id!)?.name) ?? it.key;
     const { version, created_at, updated_at } = meal;
     const plain = base ? mealRecipe({ ...meal, changes: [] }, base).recipe.items : [];
-    const from_recipe = Object.fromEntries(plain.filter((it) => meal.changes.some((c) => c.key === it.key)).map((it) => [it.key, it.amount]));
-    return { ...meal, can_cook: recipe.steps.length > 0, eaten: (look.eaten ? look.eaten.get(meal.id) : (this.read('eaten', meal.id) as Eaten | undefined)) ?? null, time: (look.times ? look.times.get(meal.id) : (this.read('meal_time', meal.id) as MealTime | undefined)) ?? null, macros, from_recipe, recipe: { ...recipe, steps: steps ? recipe.steps : [], names, used_in: [], macros_per_serving: { totals: macros.totals, gaps: macros.gaps }, version, created_at, updated_at } };
+    const from_recipe = Object.fromEntries(plain.filter((it) => (foods ? foods.some((f) => f.key === it.key && Math.abs(f.amount - it.amount) > 0.005) : meal.changes.some((c) => c.key === it.key))).map((it) => [it.key, it.amount]));
+    return { ...meal, can_cook: recipe.steps.length > 0, eaten: eaten.id ? (eaten as MealView['eaten']) : null, time: (look.times ? look.times.get(meal.id) : (this.read('meal_time', meal.id) as MealTime | undefined)) ?? null, macros, from_recipe, recipe: { ...recipe, steps: steps ? recipe.steps : [], names, used_in: [], macros_per_serving: { totals: macros.totals, gaps: macros.gaps }, version, created_at, updated_at } };
   }
 
   private dayView(date: string, meals: Meal[], look: Look, day: Day | null | undefined = this.read('day', date) as Day | undefined, tasks = this.tasksBetween(date, date), supplements = this.supplementRows(), intakes = this.intakesBetween(date, date)): DayView {
@@ -732,7 +786,7 @@ export class Plan extends Tables {
     const applied: Applied[] | null = row.applied && JSON.parse(row.applied);
     const open = row.status === 'open';
     const current = open
-      ? wanted.every((c) => (this.read(c.kind, c.id!)?.version ?? null) === c.base_version)
+      ? wanted.every((c) => (this.read(c.kind, c.id!)?.version ?? null) === c.base_version && !this.isEaten(c))
       : this.untouched(row);
     const view: ChangeView = { id: row.id, status: row.status, reason: row.reason, created_at: row.created_at, current, dates: [], meals: [], days: [], other: [] };
     const stamps = { version: 0, created_at: '', updated_at: '' };
@@ -756,7 +810,7 @@ export class Plan extends Tables {
       else if (c.kind === 'eaten') {
         const meal = this.read('meal', c.id);
         if (meal && !view.dates.includes(meal.date)) view.dates.push(meal.date);
-        view.other.push(`${meal ? meal.title || (meal.recipe_id && look.recipe(meal.recipe_id)?.title) || meal.role : c.id}: ${c.data?.status ?? 'open again'}`);
+        view.other.push(`${meal ? meal.title || (meal.recipe_id && look.recipe(meal.recipe_id)?.title) || meal.role : c.id}: ${eatenText(c.data, (now as Eaten | null)?.foods ?? [], look)}`);
       } else if (c.kind === 'meal_time') {
         const meal = this.read('meal', c.id);
         if (meal && !view.dates.includes(meal.date)) view.dates.push(meal.date);
@@ -826,8 +880,14 @@ function fullMeal(row: Row, changes: Row[] = [], items: Row[] = []): Meal {
 }
 
 /** Without a recipe or ingredients, only estimated: eaten somewhere else. */
-const mealFat = (m: Meal, title: string, macros: MealMacros, eaten?: Eaten | null, time?: MealTime | null): MealFat =>
+const mealFat = (m: Meal, title: string, macros: MealMacros, eaten?: Pick<Eaten, 'status'> | null, time?: MealTime | null): MealFat =>
   ({ id: m.id, title, role: m.role, fat_g: macros.totals.fat_g, out: !!m.estimate && !m.recipe_id && !m.items.length, skipped: eaten?.status === 'skipped', time: time?.time ?? null });
+
+function eatenText(data: Extract<PlanChange, { kind: 'eaten' }>['data'], foods: Food[], look: Look): string {
+  if (!data) return 'open again';
+  const changed = foods.filter((f) => data.amounts?.some((a) => a.key === f.key)).map((f) => `${f.amount ? formatAmount(f.amount, f.unit) : 'no'} ${(f.component_id ? look.recipe(f.component_id)?.title : look.ingredient(f.ingredient_id!)?.name) ?? f.key}${f.component_id && f.amount ? ` (${f.state})` : ''}`);
+  return [data.status ?? 'eaten', ...(data.foods && !data.status ? ['foods changed'] : changed)].join(', ');
+}
 
 function checked(input: unknown): PlanChange[] {
   const list = parse(planChangeSchema.array().min(1, 'nothing to change'), input);
@@ -839,11 +899,14 @@ function checked(input: unknown): PlanChange[] {
 function flat<T>(row: Row): T {
   const out = clean<Row>(row);
   for (const k of YES_NO) if (k in out) out[k] = !!out[k];
+  if (typeof out.foods === 'string') out.foods = JSON.parse(out.foods);
   return out as T;
 }
 /** Boxes know their batch. */
 const STOCK = 'SELECT s.*, b.batch_id FROM stock s LEFT JOIN boxes b ON b.id = s.id AND b.deleted_at IS NULL WHERE s.deleted_at IS NULL';
-const from = (kind: Kind) => (kind === 'stock' ? 'SELECT t.*, b.batch_id FROM stock t LEFT JOIN boxes b ON b.id = t.id AND b.deleted_at IS NULL' : `SELECT t.* FROM ${TABLE[kind]} t`);
+const from = (kind: Kind) =>
+  kind === 'stock' ? 'SELECT t.*, b.batch_id FROM stock t LEFT JOIN boxes b ON b.id = t.id AND b.deleted_at IS NULL'
+  : kind === 'eaten' ? 'SELECT t.*, f.foods FROM meals_eaten t LEFT JOIN food_log f ON f.id = t.id AND f.deleted_at IS NULL' : `SELECT t.* FROM ${TABLE[kind]} t`;
 const MEAL_LIST = {
   meal_changes: (which: string) => `SELECT * FROM meal_changes WHERE meal_id ${which} AND deleted_at IS NULL ORDER BY key`,
   meal_items: (which: string) => `SELECT * FROM meal_items WHERE meal_id ${which} AND deleted_at IS NULL ORDER BY position`,

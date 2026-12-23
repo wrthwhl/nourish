@@ -32,6 +32,8 @@ test('a backup restores everything into an empty app and never overwrites', asyn
     { kind: 'target', id: 'gym/2030-01-01', data: { kcal_max: 2000 } },
     { kind: 'rules', data: { text: 'low GI' } },
     { kind: 'eaten', id: 'past', data: { status: 'eaten', at: '2020-01-01T12:00:00.000Z', counted: true } },
+    { kind: 'meal', id: 'older', data: { date: '2020-01-01', role: 'Dinner', recipe_id: 'egg-lentils' } },
+    { kind: 'eaten', id: 'older', data: { status: 'eaten', at: '2020-01-01T19:00:00.000Z' } },
     { kind: 'meal_time', id: 'out', data: { time: '12:00', exact: true } },
     { kind: 'task', id: 'thaw', data: { date: '2030-01-02', title: 'Thaw', time: '08:00', important: true, status: 'done' } },
     { kind: 'stock', id: 'eggs', data: { ingredient_id: 'egg', amount: 6, unit: 'pc', place: 'fridge', use_by: '2030-01-09', rough: true, counted_at: '2019-12-30T12:00:00.000Z' } },
@@ -50,18 +52,22 @@ test('a backup restores everything into an empty app and never overwrites', asyn
   const backup = JSON.parse(JSON.stringify(await readAll(from)));
   assert.equal(backup.ingredients.length, 3);
   assert.deepEqual(backup.recipes.map((r: { id: string }) => r.id), ['cooked-lentils', 'egg-lentils']); // components first
-  assert.equal((await addMissing(to, backup)).added.length, 20);
+  assert.equal(backup.plan.eaten.find((e: { id: string }) => e.id === 'past').foods[0].amount, 100);
+  // Backups from before the food log do not have it: such a meal keeps being calculated from the plan.
+  delete backup.plan.eaten.find((e: { id: string }) => e.id === 'older').foods;
+  assert.equal((await addMissing(to, backup)).added.length, 22);
   assert.deepEqual(differences(backup, await readAll(to)), []);
   assert.deepEqual(empty.viewRecipe('egg-lentils').macros_per_serving, full.viewRecipe('egg-lentils').macros_per_serving);
 
   for (const date of ['2020-01-01', '2030-01-02']) assert.deepEqual(copy.plan.week(date).days.map((d) => d.macros.totals), old.plan.week(date).days.map((d) => d.macros.totals));
-  assert.equal(copy.plan.week('2020-01-01').days[2]!.macros.totals.kcal, 120);
+  assert.equal(copy.plan.week('2020-01-01').days[2]!.macros.totals.kcal, 450);
+  assert.deepEqual(copy.plan.export().eaten.map((e) => e.foods?.length ?? null), [null, 1]);
   assert.deepEqual(copy.plan.kitchen(), { ...old.plan.kitchen(), changes: copy.plan.kitchen().changes, items: copy.plan.kitchen().items, foods: copy.plan.kitchen().foods });
-  assert.equal(copy.plan.kitchen().foods.find((f) => f.name === 'Egg')!.left!.amount, 6);
+  assert.equal(copy.plan.kitchen().foods.find((f) => f.name === 'Egg')!.left!.amount, 4); // 6 counted, 2 eaten since
   assert.equal(empty.listRecipes().length, 2);
   assert.deepEqual(copy.plan.supplements().supplements[0]!.supply, { left: 39, doses: 19, low: false });
 
   empty.saveRecipe({ id: 'egg-lentils', notes: 'newer' }, 1);
-  assert.equal((await addMissing(to, backup)).skipped.length, 20);
+  assert.equal((await addMissing(to, backup)).skipped.length, 22);
   assert.deepEqual(differences(backup, await readAll(to)), ['recipes egg-lentils: notes']);
 });
