@@ -7,6 +7,7 @@ import { IngredientList, IngredientPage } from './ingredients.tsx';
 import { Menu } from './menu.tsx';
 import { dataFor, usePath } from './nav.tsx';
 import { DayPage, NewMeal, PlanPage } from './plan.tsx';
+import { AtePage } from './ate.tsx';
 import { MealPage } from './meal.tsx';
 import { FoodPage, NewFood, StockPage } from './stock.tsx';
 import { ShoppingPage } from './shopping.tsx';
@@ -34,6 +35,7 @@ function App() {
           : inIngredients ? <IngredientList />
           : section === 'plan' ? <PlanPage key={id} date={id} />
           : section === 'day' && id && path.endsWith('/new') ? <NewMeal key={id} date={id} />
+          : section === 'day' && id && path.endsWith('/ate') ? <AtePage key={path} date={id} />
           : section === 'day' && id && path.endsWith('/task') ? <TaskForm key={path} date={id} />
           : section === 'task' && id ? <TaskPage key={id} id={id} />
           : section === 'day' && id ? <DayPage key={id} date={id} />

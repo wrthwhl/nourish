@@ -44,6 +44,17 @@ export class Store extends Tables {
     });
   }
 
+  /** Food that so far only has a name. Runs inside the change that needs it. */
+  newFood(name: string): Ingredient {
+    const same = this.one('SELECT id FROM ingredients WHERE name = ? COLLATE NOCASE AND deleted_at IS NULL', name);
+    if (same) return this.getIngredient(same.id)!;
+    const base = name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'food';
+    let id = base;
+    for (let n = 2; this.one('SELECT id FROM ingredients WHERE id = ?', id); n++) id = `${base}-${n}`;
+    this.put('ingredients', { ...parse(ingredientSchema, { ...INGREDIENT_DEFAULTS, id, name }), version: 1 });
+    return this.getIngredient(id)!;
+  }
+
   deleteIngredient(id: string, base_version: number) {
     this.tx(() => {
       const ing = this.getIngredient(id);

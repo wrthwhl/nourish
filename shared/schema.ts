@@ -306,6 +306,24 @@ export const eatenSchema = eatenFields.superRefine(({ foods }, ctx) => {
   if (twice) fail(`key "${twice.key}" is used twice`);
   if (foods?.some((f) => !f.ingredient_id === !f.component_id)) fail('set either ingredient_id or component_id');
 });
+/** Food that was eaten without being planned. It becomes a meal that is already eaten. */
+export const loggedSchema = z.object({
+  id: z.string().regex(/^[\w-]+$/).optional().describe('set by the app'),
+  date: date.optional().describe('leave out for today'),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'use a time like 16:30').optional().describe('when he ate it, if he says so. Leave out for just now'),
+  role: z.string().trim().min(1).default('Snack').describe('"Snack", or the meal it was'),
+  title: z.string().trim().default('').describe('only for an estimate, e.g. "Cake at a birthday". Otherwise the app names the foods'),
+  foods: z.array(z.object({
+    ingredient_id: z.string().optional(),
+    component_id: z.string().optional().describe('cooked food from the fridge'),
+    name: z.string().trim().min(1).optional().describe('only used by the app: new food without values'),
+    amount: z.number().positive(),
+    unit: z.enum(UNITS).default('g'),
+    state: z.enum(STATES).optional().describe('leave out: an ingredient counts in the state of its values, a component in cooked weight'),
+  }).refine((f) => [f.ingredient_id, f.component_id, f.name].filter(Boolean).length === 1, 'set either ingredient_id or component_id')).default([]),
+  estimate: mealSchema.shape.estimate.default(null),
+}).refine((l) => l.foods.length || (l.estimate && l.title), 'give foods, or an estimate with a title');
+
 /** Only in a change: what differs from what was planned or saved before. */
 const eatenAmounts = z.array(z.object({
   key: z.string().describe('key of the food, as in "ate" or in the recipe. Foods added to the meal start with "added_"'),

@@ -170,7 +170,7 @@ export function DayPage({ date }: { date: string }) {
       )}
       <MealList entries={entries} reload={path} confirm={date <= today()} busy={busy} move={move}
         info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}</>}
-        add={<><Link to={`/day/${date}/new`}>+ Meal</Link><Link to={`/day/${date}/task`}>+ Task</Link></>} />
+        add={<>{date <= today() && <Link to={`/day/${date}/ate`}>+ Ate something</Link>}<Link to={`/day/${date}/new`}>+ Meal</Link><Link to={`/day/${date}/task`}>+ Task</Link></>} />
       {day.meals.length > 0 && <DayTotal day={day} />}
       <NoteCard field={`day/${date}`} title="Note for the day" value={day.note} save={(note) => set({ note })} />
       <div class="row"><Link to="/supplements" class="link">Supplements</Link><Link to="/reminders" class="link">Reminders</Link></div>

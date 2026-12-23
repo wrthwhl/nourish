@@ -136,3 +136,78 @@ test('food that was deleted since is still in the backup', () => {
   assert.deepEqual(plan.export().deleted.ingredients.map((i) => i.id), ['pepper']);
   assert.throws(() => plan.change([eaten('m', { foods: [{ key: 'p', ingredient_id: 'nope', amount: 5, unit: 'g' }] }, 1)]), /No ingredient/);
 });
+
+const day = (date = D) => plan.week(date).days.find((d) => d.date === date)!;
+
+test('something that was not planned is saved as eaten in one step and comes off the stock once', () => {
+  const T = today();
+  plan.change([{ kind: 'stock', id: 'eggs', data: { ingredient_id: 'egg', amount: 10, unit: 'pc', place: 'fridge', counted_at: at(-1) } }]);
+  const id = plan.logged({ id: 'phone-1', foods: [{ ingredient_id: 'egg', amount: 2, unit: 'pc' }, { ingredient_id: 'egg', amount: 50 }] });
+  const m = day(T).meals.find((x) => x.id === id)!;
+  assert.deepEqual([m.role, m.eaten!.status, m.recipe.title, Math.round(m.macros.totals.kcal), left('egg')], ['Snack', 'eaten', 'Egg, Egg', 225, 7]);
+  assert.ok(Date.now() - Date.parse(m.eaten!.at) < 60_000, 'just now, also late in the evening');
+  // Sent twice, because the first answer got lost.
+  assert.equal(plan.logged({ id: 'phone-1', foods: [{ ingredient_id: 'egg', amount: 2, unit: 'pc' }] }), 'phone-1');
+  assert.deepEqual([day(T).meals.length, left('egg')], [1, 7]);
+});
+
+test('all or nothing: a mistake leaves neither a meal nor a new food', () => {
+  assert.throws(() => plan.logged({ foods: [{ name: 'Crisps', amount: 30 }, { ingredient_id: 'nope', amount: 1 }] }), /No ingredient "nope"/);
+  assert.throws(() => plan.logged({ foods: [] }), /give foods, or an estimate/);
+  assert.throws(() => plan.logged({ date: addDays(today(), 1), foods: [{ ingredient_id: 'egg', amount: 1 }] }), /still to come/);
+  assert.throws(() => plan.logged({ foods: [{ ingredient_id: 'egg', component_id: 'cooked-lentils', amount: 1 }] }), /either/);
+  assert.equal(store.listIngredients().length, 3);
+  assert.equal(plan.export().meals.length, 0);
+});
+
+test('new food without values and an unknown estimate are named, not counted as zero', () => {
+  plan.logged({ date: D, foods: [{ name: 'Crème brûlée', amount: 1, unit: 'pc' }] });
+  plan.logged({ date: D, foods: [{ name: 'crème brûlée', amount: 100 }] });
+  assert.equal(store.listIngredients().length, 4);
+  assert.equal(store.getIngredient('creme-brulee')!.kcal, null);
+  plan.logged({ date: D, title: 'Birthday cake', estimate: { kcal: 400 } });
+  const { macros, meals } = day();
+  assert.deepEqual([Math.round(macros.totals.kcal), macros.estimated, meals.at(-1)!.recipe.title], [400, true, 'Birthday cake']);
+  assert.ok(macros.gaps.some((g) => g.name === 'Crème brûlée'));
+  assert.ok(macros.gaps.some((g) => g.name === 'Birthday cake' && g.nutrients.includes('protein_g')));
+});
+
+test('it gets its place in the day by its time, and on a past day the usual one', async () => {
+  plan.change([meal('lunch', { role: 'Lunch' }), meal('dinner', { role: 'Dinner' })]);
+  // Two meals with the same place are ordered by when they were added, so not in the same millisecond.
+  await new Promise((r) => setTimeout(r, 5));
+  plan.logged({ id: 'late', date: D, time: '22:10', foods: [{ ingredient_id: 'egg', amount: 1 }] });
+  plan.logged({ id: 'between', date: D, foods: [{ ingredient_id: 'egg', amount: 1 }] });
+  assert.deepEqual(day().meals.map((m) => m.id), ['lunch', 'between', 'dinner', 'late']);
+  assert.match(plan.meal('between').eaten!.at, /T1[45]:00/);
+});
+
+test('drinks count by ml, and cooked food from a box in cooked grams, also more than it held', () => {
+  store.saveIngredient({ id: 'beer', name: 'Beer', kcal: 34, protein_g: 0.5, fat_g: 0, carbs_g: 8, fibre_g: 0, sodium_mg: 0, g_per_tsp: 5, g_per_pc: 330 }, null);
+  box(20);
+  plan.logged({ date: D, foods: [{ ingredient_id: 'beer', amount: 500, unit: 'ml' }] });
+  assert.equal(kcal(), 170);
+  plan.logged({ date: D, foods: [{ ingredient_id: 'beer', amount: 1, unit: 'pc' }] });
+  assert.equal(kcal(), 282);
+  plan.logged({ date: D, foods: [{ component_id: 'cooked-lentils', amount: 60 }] });
+  assert.equal(kcal(), 282 + 90);
+  assert.equal(left('cooked-lentils'), 0);
+});
+
+test('Claude logs in one step, and undo takes meal and tick away together', () => {
+  const { change, day: d } = plan.proposeLogged({ date: D, foods: [{ ingredient_id: 'egg', amount: 100 }] });
+  assert.equal(Math.round(d.macros.totals.kcal), 150);
+  plan.resolve(change.id, 'undo');
+  assert.deepEqual([day().meals.length, plan.export().eaten.length], [0, 0]);
+  assert.throws(() => plan.proposeLogged({ foods: [{ name: 'Crisps', amount: 30 }] }), /save_ingredient/);
+});
+
+test('often: snacks first, with the last amount, without recipes and deleted food', () => {
+  store.saveIngredient({ id: 'bar', name: 'Bar' }, null);
+  plan.change([meal('m'), meal('b', { role: 'Breakfast', recipe_id: null, items: [{ key: 'p', ingredient_id: 'pepper', amount: 1, unit: 'g' }] })]);
+  plan.change([eaten('m'), eaten('b')]);
+  assert.deepEqual(plan.often().map((f) => f.ingredient_id), ['pepper']);
+  plan.logged({ date: D, time: '10:00', foods: [{ ingredient_id: 'bar', amount: 55 }] });
+  plan.logged({ date: D, time: '15:00', foods: [{ ingredient_id: 'bar', amount: 40 }] });
+  assert.deepEqual(plan.often(), [{ ingredient_id: 'bar', name: 'Bar', amount: 40, unit: 'g' }, { ingredient_id: 'pepper', name: 'Black pepper', amount: 1, unit: 'g' }]);
+});

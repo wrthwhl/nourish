@@ -37,6 +37,7 @@ try {
     ['nothing', () => get('/api/health')], ['week page', () => get('/api/plan/2026-12-21')], ['stock page', () => get('/api/kitchen')], ['prep page', () => get('/api/prep')], ['meal page', () => get('/api/meals/2026-12-23-dinner')],
     ['connect', () => rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } })],
     ['list tools', () => rpc('tools/list')], ['list_recipes', tool('list_recipes')], ['get_plan', tool('get_plan', { date: '2026-12-23' })], ['get_stock', tool('get_stock')],
+    ['often', () => get('/api/often')], ['log a snack', () => post('/api/logged', { foods: [{ ingredient_id: 'banana', amount: 100 }] })], ['log_food', tool('log_food', { foods: [{ ingredient_id: 'banana', amount: 100 }] })],
   ];
   console.log('ms per request, including about the time of "nothing" for the way there and back');
   for (const [name, run] of jobs) {

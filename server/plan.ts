@@ -1,12 +1,12 @@
 // Reads and changes the weekly plan. Every change goes through apply(), so Claude's can be undone.
-import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target } from '../shared/schema.ts';
+import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit } from '../shared/schema.ts';
 import type { Lookup } from '../shared/macros.ts';
 import { addDays, batchFor, checkDay, dayMacros, mealMacros, mealRecipe, monday, placeFor, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount } from '../shared/amounts.ts';
 import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
 import { countedSince, kitchen, leftNow, purchase, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type LeftNow, type LessInBox, type OpenMeal, type Portion } from '../shared/stock.ts';
-import type { Source } from '../shared/today.ts';
+import { clockNow, type Source } from '../shared/today.ts';
 import { dueOn, lowText, supplyOf, takenOn, type Due, type MealFat, type Supply } from '../shared/supplements.ts';
 import { Store, type RecipeView } from './db.ts';
 import { StoreError, Tables, Watched, clean, parse, type Row, type Sql } from './tables.ts';
@@ -43,6 +43,7 @@ export type AfterMeal = {
   rest: { meal_id: string; key: string; component_id: string; name: string; g: number; cooked: boolean; amount: number }[];
   weigh: (Along & { meal_id: string })[];
 };
+export type OftenFood = { ingredient_id: string; name: string; amount: number; unit: Unit };
 export type KitchenView = Kitchen & { items: ShoppingItem[]; changes: ChangeView[] };
 
 /** `home` is what is there by food, null when only a level is known. `empty` are those. */
@@ -64,6 +65,8 @@ const REMIND_DAYS = 14;
 const SETTLE_DAYS = 21;
 /** How long a change by Claude can be undone. */
 const UNDO_DAYS = 60;
+/** What was eaten in this time counts as eaten often. */
+const OFTEN_DAYS = 60;
 /** A meal ticked this much later than usual was eaten at the usual time. */
 const LATE_MS = 2 * 3600_000;
 /** What a meal consists of. */
@@ -482,6 +485,68 @@ export class Plan extends Tables {
     const { id, changes } = this.weighing(input);
     return { id, change: this.propose(changes, 'Weighed', true) };
   }
+  /** Marco ate something that was not planned: a meal that is already eaten, saved in one step. */
+  logged(input: unknown): string {
+    return this.tx(() => {
+      const { id, changes } = this.logging(input);
+      if (changes.length) this.apply(this.checked(changes));
+      return id;
+    });
+  }
+  /** The same, told to Claude, so it can be undone. */
+  proposeLogged(input: unknown): { change: ChangeView; id: string; day: DayView } {
+    const { id, date, changes } = this.logging(input, false);
+    const change = this.propose(changes, 'Ate something', true);
+    return { id, change, day: this.dayView(date, this.mealsOn(date), this.lookup()) };
+  }
+  private logging(input: unknown, mayAdd = true): { id: string; date: string; changes: PlanChangeInput[] } {
+    const { id = newId(), date = today(), time, role, title, foods, estimate } = parse(loggedSchema, input);
+    // Sent again because the answer got lost: it is already there.
+    if (this.stored('meal', id)) return { id, date, changes: [] };
+    const now = Date.now();
+    // On a past day without a time, the usual one for this meal counts.
+    const clock = time ?? (date < today() ? usualTime(role) ?? '12:00' : null);
+    const at = clock ? swissTime(date, clock) : now;
+    if (date > today() || at > now + 60_000) throw new StoreError(400, 'This time is still to come');
+    const items = foods.map(({ name, ...f }): Item => {
+      if (name && !mayAdd) throw new StoreError(400, `Save "${name}" with save_ingredient first, then use its id`);
+      const i = name ? this.store.newFood(name) : f.ingredient_id ? this.store.getIngredient(f.ingredient_id) : null;
+      if (f.ingredient_id && !i) throw new StoreError(400, `No ingredient "${f.ingredient_id}". Save it first.`);
+      return { key: '', group: '', note: '', ingredient_id: i?.id ?? null, component_id: f.component_id ?? null, amount: f.amount, unit: f.unit, state: f.state ?? (i ? i.values_state : 'cooked') };
+    });
+    const count = new Map<string, number>();
+    for (const it of items) {
+      const key = (it.ingredient_id ?? it.component_id)!.replace(/\W/g, '_');
+      count.set(key, (count.get(key) ?? 0) + 1);
+      it.key = count.get(key) === 1 ? key : `${key}__${count.get(key)}`;
+    }
+    // Meals have whole numbers. With the same one, the newer meal comes second.
+    const position = Math.floor(placeFor(clock ?? clockNow(new Date(now)), this.placed(date)));
+    return { id, date, changes: [
+      { kind: 'meal', id, data: { date, role, title, position, items, estimate } },
+      // Said by Marco, so it counts as it is, also when a box should have held less.
+      { kind: 'eaten', id, data: { status: 'eaten', at: new Date(at).toISOString(), foods: items.length ? items.map(({ group, note, ...f }) => ({ ...f, key: `added_${f.key}` })) : null } },
+    ] };
+  }
+
+  /** What Marco eats often, with the amount he had last. Snacks first, because planned meals are already in the plan. */
+  often = this.kept('writes', (): OftenFood[] => {
+    const names = new Map(this.all('SELECT id, name FROM ingredients WHERE deleted_at IS NULL').map((r) => [r.id as string, r.name as string]));
+    const found = new Map<string, OftenFood & { snacks: number; times: number }>();
+    const rows = this.all(`SELECT f.foods, m.role FROM food_log f JOIN meals m ON m.id = f.id JOIN meals_eaten e ON e.id = f.id
+      WHERE m.date >= ? AND m.recipe_id IS NULL AND m.deleted_at IS NULL AND e.deleted_at IS NULL AND f.deleted_at IS NULL ORDER BY e.at DESC`, addDays(today(), -OFTEN_DAYS));
+    for (const r of rows) for (const { ingredient_id, amount, unit } of JSON.parse(r.foods) as Food[]) {
+      if (!ingredient_id || !amount) continue;
+      const name = names.get(ingredient_id);
+      if (!name) continue;
+      const f = found.get(ingredient_id) ?? { ingredient_id, name, amount, unit, snacks: 0, times: 0 };
+      f.times++;
+      if (/snack/i.test(r.role)) f.snacks++;
+      found.set(ingredient_id, f);
+    }
+    return [...found.values()].sort((a, b) => b.snacks - a.snacks || b.times - a.times).slice(0, 8).map(({ snacks, times, ...f }) => f);
+  }, today);
+
   private weighing(input: unknown): { id: string; changes: PlanChangeInput[] } {
     const { boxes, id = newId(), cooked_at = new Date().toISOString(), note = '', ...b } = parse(weighedSchema, input);
     const recipe = this.store.getRecipe(b.component_id);
@@ -737,8 +802,9 @@ export class Plan extends Tables {
 
   /** What already has a place on a day. */
   private placed(date: string, except?: string): Placed[] {
-    return this.all(`SELECT m.id, m.position, m.role, t.time FROM meals m LEFT JOIN meal_times t ON t.id = m.id AND t.deleted_at IS NULL WHERE m.date = ? AND m.deleted_at IS NULL
-      UNION ALL SELECT id, position, NULL, time FROM tasks WHERE date = ? AND deleted_at IS NULL`, date, date).filter((r) => r.id !== except) as Placed[];
+    // A snack has no usual place, so the time it was eaten counts.
+    return this.all(`SELECT m.id, m.position, m.role, t.time, CASE WHEN m.role LIKE '%snack%' THEN e.at END AS at FROM meals m LEFT JOIN meal_times t ON t.id = m.id AND t.deleted_at IS NULL LEFT JOIN meals_eaten e ON e.id = m.id AND e.deleted_at IS NULL WHERE m.date = ? AND m.deleted_at IS NULL
+      UNION ALL SELECT id, position, NULL, time, NULL FROM tasks WHERE date = ? AND deleted_at IS NULL`, date, date).filter((r) => r.id !== except).map(({ at, ...r }) => ({ ...r, time: r.time ?? (at && clockNow(new Date(at))) }) as Placed);
   }
 
   private checkMeal(m: MealData) {
@@ -838,6 +904,8 @@ export class Plan extends Tables {
     const names: Record<string, string> = {};
     for (const it of recipe.items) names[it.key] = (it.component_id ? look.recipe(it.component_id)?.title : look.ingredient(it.ingredient_id!)?.name) ?? it.key;
     const { version, created_at, updated_at } = meal;
+    // Something in between is named after what it was.
+    if (!meal.title && !base && recipe.items.length && /^snack$/i.test(meal.role)) recipe.title = Object.values(names).join(', ');
     const plain = base ? mealRecipe({ ...meal, changes: [] }, base).recipe.items : [];
     const from_recipe = Object.fromEntries(plain.filter((it) => (foods ? foods.some((f) => f.key === it.key && Math.abs(f.amount - it.amount) > 0.005) : meal.changes.some((c) => c.key === it.key))).map((it) => [it.key, it.amount]));
     return { ...meal, can_cook: recipe.steps.length > 0, eaten: eaten.id ? (eaten as MealView['eaten']) : null, time: (look.times ? look.times.get(meal.id) : (this.read('meal_time', meal.id) as MealTime | undefined)) ?? null, macros, from_recipe, recipe: { ...recipe, steps: steps ? recipe.steps : [], names, used_in: [], macros_per_serving: { totals: macros.totals, gaps: macros.gaps }, version, created_at, updated_at } };

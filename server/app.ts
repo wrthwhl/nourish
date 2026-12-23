@@ -64,6 +64,8 @@ export function createApp({ store, plan, reminders }: { store: Store; plan: Plan
     plan.bought(parse(boughtSchema.array().min(1), (await body(c)).items));
     return c.json({ ok: true });
   });
+  app.get('/api/often', (c) => c.json(plan.often()));
+  app.post('/api/logged', async (c) => c.json({ id: plan.logged(await body(c)) }));
   app.post('/api/plan', async (c) => {
     plan.change((await body(c)).changes);
     return c.json({ ok: true });

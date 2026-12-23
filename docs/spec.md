@@ -44,7 +44,7 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
 ## Integrations
 - **Claude (Decided, essential):** a connector (MCP) on the app's own API. An "Ask Claude" box inside the app would need a separate API key and may come later.
 - **Migros:** Marco mostly shops with the Migros app. The app calculates the shopping list and Claude sends it through the Migros connector. Test with one product before building it. **Decided:** Marco ticks things off in the Migros app. The list covers what is planned. Claude adds foresight (days after the plan, closures, promotions) as suggestions.
-- Macro summaries must be publishable as text, e.g. into Thymer (daily or weekly). The app stays the source. Keep a "last published" marker and retry later (Thymer is reachable only while Marco's Mac is on).
+- Macro summaries: **Decided (Dec 23):** nothing is sent to Thymer for now. Claude writes a report from Nourish when Marco asks. The old Thymer log stays as it is.
   - **Decided:** no systematic migration. An old recipe moves when Marco wants to cook it again.
 - **Decided:** ingredient values live only in this app. Until now they were in Claude's memory (food-values file). Once moved, that file becomes a pointer.
 
@@ -88,11 +88,12 @@ Plan
 
 Food log and macros
 - What I eat is logged from boxes or fresh cooking, with grams.
-- Macros are calculated from the plan and the log. I can publish a daily or weekly summary as text, e.g. into Thymer.
+- Macros are calculated from the plan and the log. I can look back at past weeks, and Claude writes a report when I ask.
+- Anything I eat outside the plan is logged on the phone or by telling Claude, both in one step. **Decided (Dec 23):** Nourish is the only food log.
 
 Shopping (later)
 - The app builds my shopping list from the plan minus what I have in stock.
 
 General
 - Every piece of information lives in one place only.
-- It works on my phone with big tap targets and short text. Online is fine at first, and it should work offline later as a PWA.
+- It works on my phone with big tap targets and short text. It also works without internet. **Decided (Dec 23):** reading, ticking meals and logging food. Other changes need internet.

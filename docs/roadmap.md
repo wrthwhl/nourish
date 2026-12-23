@@ -14,7 +14,7 @@ Last updated: Dec 23 2026. Marco decides when each stage starts.
 | 3c | Supplements and medicines | Live |
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
-| 6 | Full food log and summaries, then offline use | Later |
+| 6 | Full food log, looking back, offline use | Part A built, not live yet |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -181,12 +181,25 @@ Live since Dec 23 (version f826b52e):
 Live since Dec 23 (version 591f36ad):
 - [x] The pantry knows best-before and use-by dates apart. Before, food past a best-before date was bought again
 
-## 6. Full food log and summaries, then offline use
-- [ ] Log anything else that was eaten, with grams
-- [ ] Move bars, sweets, ready meals and drinks over from the food-values file
-- [ ] Shrink Claude's food-values file to a pointer (also needs 1b)
-- [ ] Daily or weekly macro summary as text, e.g. for Thymer
-- [ ] Use the app offline
+## 6. Full food log, looking back, offline use
+Three parts, each published on its own.
+
+**A. "Ate something"** (built, not live yet)
+- [x] Button on today and past days: frequent foods first, search, several foods at once, cooked food from its box, a time, or only an estimate
+- [x] A food Nourish does not know can be saved without values. It is listed under "Not counted"
+- [x] Claude does the same in one step (`log_food`), and Marco can undo it
+- [x] Times on the Mac: 3 to 8 ms per request, the other pages as before
+- [ ] Publish
+- [ ] Save the missing bars, sweets, drinks and ready meals
+- [ ] The plan-food skill logs only into Nourish, no longer into Thymer
+- [ ] Claude's food-values file becomes a pointer
+
+**B. Looking back**
+- [ ] Week average against the targets, the last 8 weeks, what is eaten most
+- [ ] Claude can read any period, to write a report when Marco asks. Nothing goes to Thymer for now
+
+**C. Without internet**
+- [ ] Read everything, tick meals, log food. Other changes need internet
 
 ## Maybe later
 - An "Ask Claude" box in the app (needs a paid API key). Simpler first step: a button that opens Claude chat with the question filled in

@@ -4,7 +4,7 @@ import * as z from 'zod';
 import { doubled, formatAmount } from '../shared/amounts.ts';
 import { dayMacros, today, type MealMacros } from '../shared/plan.ts';
 import type { Along } from '../shared/prep.ts';
-import { NUTRIENTS, boughtSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange, supplementChange, weighedSchema, type Task } from '../shared/schema.ts';
+import { NUTRIENTS, boughtSchema, loggedSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange, supplementChange, weighedSchema, type Task } from '../shared/schema.ts';
 import type { Kitchen } from '../shared/stock.ts';
 import { doseText, type Due } from '../shared/supplements.ts';
 import { StoreError, type Store } from './db.ts';
@@ -26,6 +26,7 @@ const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recip
 - Dates: a use-by date ("zu verbrauchen bis", and all cooked food) is a limit, nothing is planned after it. A best-before date ("mindestens haltbar bis", best_before true) is not: the food still counts, so do not suggest buying it again or throwing it away. If past_best_before is there, tell Marco to look, smell and taste first. Never guess which kind it is: ask, or leave best_before out, then it counts as use-by.
 - A fact never changes the plan by itself. Check it against what planned meals still need. If it causes a problem, say so and suggest a change or buying more.
 - A planned meal only comes off the stock when it is confirmed. Set it to eaten or skipped (change_plan, kind eaten) only when Marco says so. Nourish then keeps what he ate, with the planned amounts. If something differed ("I only had half the lentils"), give it in amounts with the key of the food, in the same change or later; ate in get_plan lists the keys. That changes neither the plan nor the recipe, and the plan of an eaten meal can no longer be changed. If he had something else on top, send the whole list as foods. A meal takes what was in its box and nothing else. If the answer contains less_in_box, tell him; if he ate more, correct it with amounts. Never ask whether he ate before or after counting. If the answer contains left_now, some food was counted that same day and Nourish worked out what is probably left. Tell him these amounts ("about 107 g lentils should be left"). If he sees another amount, save it as a count. Mention open meals (open_meals) when he talks about food or shopping, and ask. Never assume.
+- Ate something that was not planned ("I had a Barebells bar", "two beers at the pub"): save it right away with log_food, with the time if he says it. Nourish is his only food log: write it nowhere else. Check list_ingredients first. If Nourish does not have the food, look up the label (Migros connector, producer, retailer), show Marco the values with their source, and save it with save_ingredient after his OK, then log it. For drinks, the label is per 100 ml: enter those values, set g_per_tsp to 5, so that 1 ml counts as 1 g, and g_per_pc to the size of the can or bottle. Only when there is no label and no recipe, log it as an estimate with a title.
 - Cooked food: when Marco cooked something and weighed it, save it with record_batch (dry or raw weight that went in, cooked weight that came out). It takes the ingredients off the stock and makes the boxes, so do not count those too. The cooking factor is different for every batch: never use a fixed one, and ask for the weight he did not give. Boxes from a batch show cooked grams; count them with change_stock and cooked_g. A box without a batch only has the dry or raw weight it was made from.
 - Cook once, eat twice: when a later meal needs cooked food that an earlier meal cooks anyway (could_also_cook, for example salmon tonight and cold on Saturday), plan both together: the later meal uses the component, and the earlier one gets also_cook with its id. Cook mode then says how much goes into the pan for which meal, and asks for the weight of the rest. Never put this only into a day note. Cooked and weighed, the rest is saved with record_batch: basis_g is only the part that was put away.
 - Boxes are never emptied to the gram. When stays_in_box shows a few grams, it is probably inaccuracy: plan the whole box (amount_if_box_is_empty) when you set the amount yourself. After he ate, ask whether the box is empty; if so, save that amount.
@@ -207,6 +208,14 @@ export function mcpHandler(store: Store, plan: Plan) {
     description: 'Change the plan now, or confirm a meal and correct what he ate (kind eaten). Only for what Marco asked for directly or agreed to in this chat, otherwise use suggest_plan_change. Marco sees it marked as your change and can undo it.',
     inputSchema: changeInput, annotations: write,
   }, async ({ reason, changes }) => run(() => withLeft(plan.propose(changes, reason, true), changes.flatMap((c) => (c.kind === 'eaten' && c.data?.status === 'eaten' ? [c.id] : [])), changes.flatMap((c) => ((c.kind === 'meal' || c.kind === 'eaten') && c.data && c.id ? [c.id] : [])))));
+
+  tool('log_food', {
+    description: 'Save food Marco ate that was not planned (a bar, a beer, a snack, a meal out as an estimate). It counts as eaten at once and comes off the stock. Only what he says he ate. For a planned meal use change_plan (kind eaten). Returns the day so far. Marco can undo it.',
+    inputSchema: loggedSchema, annotations: write,
+  }, async (input) => run(() => {
+    const { change: c, id, day } = plan.proposeLogged(input);
+    return { ...withLeft(c, [id]), day: { date: day.date, total: rounded(day.macros), ...soFar(day), checks: day.checks, gaps: gaps(day.macros), ate: amounts(day.meals.find((m) => m.id === id)!) } };
+  }));
 
   tool('resolve_plan_change', {
     description: 'Accept or decline an open suggestion, or undo a change you made. Only after Marco said so.',
