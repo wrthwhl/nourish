@@ -11,7 +11,7 @@ Last updated: Dec 23 2026. Marco decides when each stage starts.
 | 2 | Weekly plan | Done |
 | 3 | Simple stock list, shopping list sent to Migros | Live, stock is filled |
 | 3b | What happens when during the day, with gentle reminders | In progress |
-| 3c | Supplements and medicines | Built, not published yet |
+| 3c | Supplements and medicines | Live |
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log and summaries, then offline use | Later |
@@ -114,10 +114,9 @@ Done
 - [x] Reminders name what is not ticked yet. Morning ones at 10:00. Important ones repeat every 2 hours until ticked, last at 22:00
 - [x] Supply: a count, minus what was ticked. The evening check says what to order or renew on Sundays, and daily from 3 doses on
 - [x] Tests on the computer and in Cloudflare's engine, backup and restore
+- [x] Published, and Marco's list from Dec 23 saved in the app
 
 Open
-- [ ] Publish
-- [ ] Save the list from Dec 23 after Marco's OK. It is health data, so it goes into the app, not into this repository
 - [ ] Try the reminders on the phone for a day
 
 ## 4. Prep, boxes and Fridge screen
