@@ -40,4 +40,4 @@ From a cold start on the Mac, middle of 21 runs with real data, before and after
 - Pantry: 6.1 → 4.1 ms
 - Week: 6.4 → 4.0 ms
 
-Cloudflare is slower than the Mac, so measure there again after publishing.
+Cloudflare is slower than the Mac. Its figures are in `docs/roadmap.md`.
