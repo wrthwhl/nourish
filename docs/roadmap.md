@@ -11,6 +11,7 @@ Last updated: Dec 23 2026. Marco decides when each stage starts.
 | 2 | Weekly plan | Done |
 | 3 | Simple stock list, shopping list sent to Migros | Live, stock is filled |
 | 3b | What happens when during the day, with gentle reminders | In progress |
+| 3c | Supplements and medicines | Plan, not approved yet |
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log and summaries, then offline use | Later |
@@ -89,8 +90,8 @@ Live since Dec 23
 - [x] Open tasks of past days are shown once at the top of today
 - [x] Meals can have a time and "start cooking X minutes before"
 - [x] "Cook" opens the steps straight from the day list, from a task with a recipe and from the reminder to start cooking
-- [x] Smoothies and other food without steps: "Make" shows the ingredients to tick, and the screen stays on (built, not published)
-- [x] Claude puts what Marco asks for on the shopping list directly, and knows where missing recipes come from (built, not published)
+- [x] Smoothies and other food without steps: "Make" shows the ingredients to tick, and the screen stays on
+- [x] Claude puts what Marco asks for on the shopping list directly, and knows where missing recipes come from
 - [x] Adding something is a quiet last line in each list instead of a big button
 - [x] Reminders: normal once, important ones repeat (exact time: after 10 and 30 minutes, rough time: after 2 hours)
 - [x] Evening check at 20:00: open meals, food to use up, tomorrow's early tasks
@@ -102,6 +103,14 @@ Open
 - [ ] Try on the phone: a day with one task of each kind, one of them ignored
 - [ ] Timed parts of the day notes become tasks
 - [ ] Plan-food skill gets the rules for tasks and times
+
+## 3c. Supplements and medicines (plan, not approved yet)
+- [ ] List of what Marco takes: product, dose, days, with which meal or at what time. Filled from what Claude already knows, checked by Marco
+- [ ] "With a fatty meal": the app picks the planned meal with the most fat that day
+- [ ] Each one has its own tick in the day view and its own history. "All taken" is only a shortcut
+- [ ] Reminders name them. Medicines can be important, so they repeat
+- [ ] Supply: count what is left, say in time what to reorder or renew
+- [ ] Claude can suggest what goes with which meal and tick when Marco says so. A medicine dose only changes when Marco says it was prescribed
 
 ## 4. Prep, boxes and Fridge screen
 - [ ] Start a prep session at any time: one ordered task list across recipes, with combined amounts, timers and ticks
