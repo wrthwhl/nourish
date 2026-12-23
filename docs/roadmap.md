@@ -84,7 +84,7 @@ Open
 Plan approved Dec 23. No quiet hours: the phone's own modes decide.
 - [x] Test on the phone first: turn on reminders, "Send a test", the buttons Done and Later. Worked on Marco's phone on Dec 23, also locked and with Do Not Disturb
 
-Built and tested on the Mac, not published yet
+Live since Dec 23
 - [x] Tasks with a time in the day view, in one list with the meals: tick, drag, "not needed". Dragged past a time that no longer fits, it asks for the new one
 - [x] Open tasks of past days are shown once at the top of today
 - [x] Meals can have a time and "start cooking X minutes before"
@@ -96,7 +96,7 @@ Built and tested on the Mac, not published yet
 - [x] Claude can read and suggest tasks and times. Backup includes them (not the reminder settings)
 
 Open
-- [ ] Publish, then measure the computing time of the evening check
+- [ ] Measure the computing time of the evening check (first one Dec 23, 20:00)
 - [ ] Try on the phone: a day with one task of each kind, one of them ignored
 - [ ] Timed parts of the day notes become tasks
 - [ ] Plan-food skill gets the rules for tasks and times
