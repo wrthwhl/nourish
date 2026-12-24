@@ -14,7 +14,7 @@ Last updated: Dec 23 2026. Marco decides when each stage starts.
 | 3c | Supplements and medicines | Live |
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
-| 6 | Full food log, looking back, offline use | Part A live, part B built, not live yet |
+| 6 | Full food log, looking back, offline use | Parts A and B live |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -193,18 +193,19 @@ Three parts, each published on its own.
 - [ ] The plan-food skill logs only into Nourish, no longer into Thymer
 - [ ] Claude's food-values file becomes a pointer
 
-**B. Looking back** (built, not live yet)
+**B. Looking back** (live since Dec 24, version 913000d3)
 - [x] Page "Look back", opened from the week: average per day against the targets of the same days, the last 8 weeks, the most frequent foods and dishes, and where the sodium comes from
 - [x] Only days count that are over, with every meal answered. The others are named
 - [x] Claude reads any period up to 31 days (`get_log`), to write a report when Marco asks. Nothing goes to Thymer for now
 - [x] Measured with a made-up full year: about 5 ms for a week and 6 for a month, 4 of them for the way there and back
-- [ ] Publish
-- [ ] The food skill uses `get_log` for reports
+- [x] The food skill uses `get_log` for reports
+- [x] 26 missing or generic values corrected from Migros labels (avocado oil had no fat). 27 foods still have gaps, mostly fibre and sodium
 
 **C. Without internet**
 - [ ] Read everything, tick meals, log food. Other changes need internet
 
 ## Maybe later
+- Saturated fat as a field: nearly every label has it. Needs a way to change existing tables first
 - An "Ask Claude" box in the app (needs a paid API key). Simpler first step: a button that opens Claude chat with the question filled in
 - More page transitions
 - A way to change existing database tables. Needed before the first stage that changes one
