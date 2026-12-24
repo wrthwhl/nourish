@@ -10,6 +10,7 @@ import '../prep.test.ts';
 import '../today.test.ts';
 import '../stock.test.ts';
 import '../log.test.ts';
+import '../back.test.ts';
 import '../together.test.ts';
 import '../reminders.test.ts';
 

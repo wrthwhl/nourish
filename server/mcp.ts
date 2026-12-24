@@ -2,13 +2,14 @@
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { doubled, formatAmount } from '../shared/amounts.ts';
-import { dayMacros, today, type MealMacros } from '../shared/plan.ts';
+import { addDays, dayMacros, today, type MealMacros } from '../shared/plan.ts';
 import type { Along } from '../shared/prep.ts';
 import { NUTRIENTS, boughtSchema, loggedSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange, supplementChange, weighedSchema, type Task } from '../shared/schema.ts';
 import type { Kitchen } from '../shared/stock.ts';
 import { doseText, type Due } from '../shared/supplements.ts';
+import { salty } from '../shared/log.ts';
 import { StoreError, type Store } from './db.ts';
-import type { ChangeView, DayView, MealView, Plan } from './plan.ts';
+import { LOG_DAYS, type ChangeView, type DayView, type MealView, type Plan } from './plan.ts';
 
 const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recipes that make storable food), ingredient values and the weekly plan.
 - Show Marco what you want to add or change and save only after his OK. Never delete without asking.
@@ -37,6 +38,7 @@ const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recip
 - Migros: after his OK, put the items on his Migros list with the Migros connector. Never remove or change what he put there himself; the connector sets a quantity, so read the list first and add to what is there. Then record the packs with change_stock (kind shopping). He does not tick items off: they disappear from the Migros list when he buys them. So later compare: what was sent and is gone was probably bought. Ask, then use record_purchase.
 - Eating out or anything without a recipe or label: estimate the macros, save them as estimate, tell Marco the numbers and that they are estimated. Never use an estimate for food whose values are in Nourish, and never put estimates into ingredients.
 - The plan is what is planned. Only meals marked as eaten were eaten: for those, ate and macros are what he really had. eaten_so_far is the part of the day total he has eaten.
+- How a week or month went: get_log. Its averages only use the days that count (over, every meal answered, something eaten). Say how many days that were and name the ones left out. Name estimates and what is not counted. It takes 31 days at most: for longer, call it once per month and weight the averages by their number of days. Nourish starts at first_day; older days are in the old Thymer log.
 - Known limit: Nourish runs on Cloudflare's free plan, meant for 10 ms of computing time per request. Some connector calls have taken up to 46 ms without being refused. If a call fails with a server error (such as 503 or Cloudflare error 1102), this may be why. For a read, try once more. For a save, read the record first to see whether it was saved. If it keeps failing, tell Marco and mention this limit instead of retrying.`;
 
 const baseVersion = z.number().int().nullable().default(null).describe('version you read; leave out only for a new record');
@@ -122,6 +124,19 @@ function supplementsForClaude(plan: Plan) {
     changes: [...changes, ...plan.done('supplements')].map(change),
   };
 }
+function logForClaude(plan: Plan, from: string, to: string) {
+  const { first, days, average, foods, dishes } = plan.log(from, to);
+  const list = (all: typeof foods, n: number) => all.slice(0, n).map((t) => ({ name: t.name, times: t.times, kcal: Math.round(t.kcal) }));
+  return {
+    from, to, first_day: first,
+    average_per_day: average && short({ days: average.days, macros: rounded(average.macros), contains_estimates: average.macros.estimated || null, target: average.target && short(average.target), checks: average.checks, not_counted: gaps(average.macros) }),
+    days: days.filter((d) => d.state !== 'later' && !(d.state === 'empty' && (!first || d.date < first))).map((d) => short({
+      date: d.date, type: d.type, counts: d.state === 'counted' ? null : `no: ${{ open: `${d.open} open meals`, today: 'not over yet', skipped: 'all skipped', empty: 'nothing logged' }[d.state as 'open']}`,
+      eaten: d.state === 'empty' || d.state === 'skipped' ? null : rounded(d.macros), estimated: d.macros.estimated || null,
+    })),
+    foods: list(foods, 40), dishes: list(dishes, 20), most_sodium_from: salty(foods, dishes).slice(0, 10).map((t) => `${t.name} ${Math.round(t.sodium_mg)} mg`),
+  };
+}
 function shoppingForClaude(plan: Plan, until?: string) {
   const k = plan.kitchen(until);
   return {
@@ -194,6 +209,11 @@ export function mcpHandler(store: Store, plan: Plan) {
     description: 'Read the week that contains a date: meals with amounts and macros, tasks and times, day totals against the targets, planning rules, open suggestions and your earlier changes. Meals and days carry the version needed for a change.',
     inputSchema: z.object({ date: z.iso.date().optional().describe('any day of the week; default today') }), annotations: read,
   }, async ({ date }) => run(() => planForClaude(plan, date ?? today())));
+
+  tool('get_log', {
+    description: `What Marco really ate in a period: each day, the average per day against the targets, days left out and why, most frequent foods and dishes, main sodium sources. At most ${LOG_DAYS} days. For reports and questions like "how was last week". For single meals use get_plan.`,
+    inputSchema: z.object({ from: z.iso.date(), to: z.iso.date().optional().describe('last day; default 6 days after from') }), annotations: read,
+  }, async ({ from, to }) => run(() => logForClaude(plan, from, to ?? addDays(from, 6))));
 
   const changeInput = z.object({
     reason: z.string().min(1).describe('one short sentence, shown to Marco'),

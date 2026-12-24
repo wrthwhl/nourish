@@ -3,6 +3,7 @@ import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEF
 import type { Lookup } from '../shared/macros.ts';
 import { addDays, batchFor, checkDay, dayMacros, mealMacros, mealRecipe, monday, placeFor, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount } from '../shared/amounts.ts';
+import { lookBack, type Log } from '../shared/log.ts';
 import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
 import { countedSince, kitchen, leftNow, purchase, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type LeftNow, type LessInBox, type OpenMeal, type Portion } from '../shared/stock.ts';
@@ -13,6 +14,8 @@ import { StoreError, Tables, Watched, clean, parse, type Row, type Sql } from '.
 
 type Kind = PlanChange['kind'];
 type Look = Lookup & { targets?: Target[]; eaten?: Map<string, Eaten>; times?: Map<string, MealTime> };
+/** One request looks back this far at most, to keep computing time short. */
+export const LOG_DAYS = 31;
 type Known = Map<Kind, Map<string, Row | undefined>>;
 type Applied = { kind: Kind; id: string; before: Row | null; version: number };
 /** `recipe` is the meal as it is eaten. `from_recipe` has the recipe's own amounts where they differ. */
@@ -106,6 +109,19 @@ export class Plan extends Tables {
     const notes = new Map(this.all('SELECT * FROM plan_days WHERE id BETWEEN ? AND ? AND deleted_at IS NULL', dates[0]!, dates[6]!).map((r) => [r.id as string, flat<Day>(r)]));
     const days = dates.map((d) => this.dayView(d, meals.filter((m) => m.date === d), look, notes.get(d) ?? null, tasks.filter((t) => t.date === d), supplements, intakes));
     return { from, days, open: this.openMeals(), late: this.lateTasks(), changes: this.activeChanges(look, 'plan', date), by_claude: meals.filter((m) => made.has(`${m.id}/${m.version}`)).map((m) => m.id) };
+  }
+
+  /** What was eaten on these days, with averages. */
+  log(from: string, to: string): Log {
+    needDate(from);
+    needDate(to);
+    if (to < from) throw new StoreError(400, 'The last day is before the first');
+    if (addDays(from, LOG_DAYS) <= to) throw new StoreError(400, `At most ${LOG_DAYS} days at once`);
+    const types = new Map(this.all('SELECT id, type FROM plan_days WHERE id BETWEEN ? AND ? AND deleted_at IS NULL', from, to).map((r) => [r.id as string, r.type as Day['type']]));
+    return lookBack({ from, to, today: today(), first: this.firstLogged(), meals: this.mealsBetween(from, to), eaten: this.eatenBetween(from, to), types, targets: this.targets(), look: this.lookup() });
+  }
+  private firstLogged(): string | null {
+    return (this.one("SELECT m.date FROM meals m JOIN meals_eaten e ON e.id = m.id WHERE e.status = 'eaten' AND e.deleted_at IS NULL AND m.deleted_at IS NULL ORDER BY m.date LIMIT 1")?.date as string | undefined) ?? null;
   }
 
   /** Targets and rules, with Claude's changes to them. */

@@ -2,6 +2,7 @@
 import { Hono, type Context } from 'hono';
 import { StoreError, type Store } from './db.ts';
 import { mcpHandler } from './mcp.ts';
+import { addDays } from '../shared/plan.ts';
 import { boughtSchema } from '../shared/schema.ts';
 import type { Page, Plan } from './plan.ts';
 import type { Reminders } from './reminders.ts';
@@ -48,6 +49,10 @@ export function createApp({ store, plan, reminders }: { store: Store; plan: Plan
   });
 
   app.get('/api/plan/:date', (c) => c.json(plan.week(c.req.param('date'))));
+  app.get('/api/log/:from', (c) => {
+    const from = c.req.param('from');
+    return c.json(plan.log(from, c.req.query('to') ?? addDays(from, 6)));
+  });
   app.get('/api/meals/:id', (c) => c.json(plan.meal(c.req.param('id'))));
   app.get('/api/tasks/:id', (c) => c.json(plan.task(c.req.param('id'))));
   app.get('/api/supplements', (c) => c.json(plan.supplements()));

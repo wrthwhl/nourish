@@ -8,6 +8,7 @@ import { Menu } from './menu.tsx';
 import { dataFor, usePath } from './nav.tsx';
 import { DayPage, NewMeal, PlanPage } from './plan.tsx';
 import { AtePage } from './ate.tsx';
+import { LookBack } from './log.tsx';
 import { MealPage } from './meal.tsx';
 import { FoodPage, NewFood, StockPage } from './stock.tsx';
 import { ShoppingPage } from './shopping.tsx';
@@ -47,6 +48,7 @@ function App() {
           : section === 'prep' ? <PrepPage key={path} task={path.split('/')[3]} />
           : section === 'food' && id ? <FoodPage key={path} id={path.slice('/food/'.length)} />
           : section === 'shopping' ? <ShoppingPage />
+          : section === 'log' ? <LookBack date={id} />
           : section === 'targets' ? <TargetsPage />
           : section === 'supplements' ? <SupplementsPage />
           : section === 'supplement' && id ? <SupplementPage key={id} id={id} />

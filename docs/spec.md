@@ -44,7 +44,7 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
 ## Integrations
 - **Claude (Decided, essential):** a connector (MCP) on the app's own API. An "Ask Claude" box inside the app would need a separate API key and may come later.
 - **Migros:** Marco mostly shops with the Migros app. The app calculates the shopping list and Claude sends it through the Migros connector. Test with one product before building it. **Decided:** Marco ticks things off in the Migros app. The list covers what is planned. Claude adds foresight (days after the plan, closures, promotions) as suggestions.
-- Macro summaries: **Decided (Dec 23):** nothing is sent to Thymer for now. Claude writes a report from Nourish when Marco asks. The old Thymer log stays as it is.
+- Macro summaries: **Decided (Dec 23):** nothing is sent to Thymer for now. Claude writes a report from Nourish when Marco asks. The old Thymer log stays as it is, for days up to and including Dec 22. An average only uses days that are over and fully answered, and is compared with the targets of the same days.
   - **Decided:** no systematic migration. An old recipe moves when Marco wants to cook it again.
 - **Decided:** ingredient values live only in this app. Until now they were in Claude's memory (food-values file). Once moved, that file becomes a pointer.
 

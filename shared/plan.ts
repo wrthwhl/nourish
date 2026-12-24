@@ -73,7 +73,8 @@ export function mealRecipe(meal: MealData, recipe: RecipeData | undefined, foods
 export type Source = { name: string; sodium_mg: number };
 export type MealMacros = Macros & { estimated: boolean; sodium: Source[] };
 
-export function mealMacros(meal: MealData, look: Lookup, foods?: Food[] | null): MealMacros {
+/** `each` is told what every food adds, also when that is nothing or unknown. */
+export function mealMacros(meal: MealData, look: Lookup, foods?: Food[] | null, each?: (id: string, name: string, part: Macros) => void): MealMacros {
   const base = meal.recipe_id ? look.recipe(meal.recipe_id) : undefined;
   const { recipe, lost } = mealRecipe(meal, base, foods);
   const totals = zero();
@@ -86,6 +87,7 @@ export function mealMacros(meal: MealData, look: Lookup, foods?: Food[] | null):
     for (const n of NUTRIENTS) totals[n] += part.totals[n];
     gaps.push(...part.gaps);
     const name = item.component_id ? look.recipe(item.component_id)?.title : look.ingredient(item.ingredient_id!)?.name;
+    each?.(item.component_id ?? item.ingredient_id!, name ?? item.key, part);
     if (part.totals.sodium_mg > 0) sodium.push({ name: name ?? item.key, sodium_mg: part.totals.sodium_mg });
   }
   if (meal.estimate) {
@@ -120,7 +122,7 @@ export const TARGETS = [['kcal', 'kcal'], ['protein_g', 'protein'], ['fat_g', 'f
 export type Check = { nutrient: (typeof TARGETS)[number][0]; value: number; min: number | null; max: number | null; state: 'under' | 'ok' | 'over' };
 
 /** Compares whole numbers, the way they are shown. */
-export function checkDay(totals: Totals, target: Target | null): Check[] {
+export function checkDay(totals: Totals, target: Pick<Target, `${(typeof TARGETS)[number][1]}_${'min' | 'max'}`> | null): Check[] {
   if (!target) return [];
   return TARGETS.flatMap(([nutrient, name]) => {
     const [min, max] = [target[`${name}_min`], target[`${name}_max`]];

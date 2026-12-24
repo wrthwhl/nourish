@@ -333,3 +333,24 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .scale { font-weight: 700; }
 .along { margin-top: 12px; }
 .put-away { margin-top: 20px; }
+
+/* Look back */
+.turn button:disabled { opacity: 0.3; }
+.left-out a { color: var(--teal); font-weight: 700; white-space: nowrap; text-decoration: none; }
+.since { margin: 24px 0 0; }
+.trend .lines p { margin: 14px 0 4px; }
+.trend .plot { position: relative; height: 72px; }
+.trend .slots { display: grid; grid-template-columns: repeat(8, 1fr); height: 100%; }
+.trend .slots button { position: relative; min-height: 0; height: 100%; padding: 0; border: 0; border-radius: 8px; background: none; }
+.trend .slots button.here { background: var(--bg); }
+.trend .goal { position: absolute; left: 3px; right: 3px; min-height: 3px; border-radius: 3px; background: color-mix(in srgb, var(--mute) 30%, transparent); }
+.trend svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.trend path { fill: none; stroke: var(--teal); stroke-width: 2; stroke-linejoin: round; }
+.trend .dot { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
+.trend .dot.part { background: var(--card); border: 2px solid var(--teal); }
+.trend .dates { height: auto; font-size: 0.72rem; text-align: center; color: var(--mute); margin: 4px 0 12px; }
+.trend .dates .here { color: var(--ink); font-weight: 700; }
+.trend .checks { font-size: 0.85rem; }
+.ranking { white-space: normal; }
+.ranking th { color: var(--ink); overflow-wrap: anywhere; }
+.ranking td { white-space: nowrap; vertical-align: top; }

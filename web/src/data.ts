@@ -84,6 +84,38 @@ export function useData<T>(path: string): { data?: T; error?: string } {
   return { data: cache.get(path) as T | undefined, error };
 }
 
+/** Loads several answers one after another, so each stays a small request, until `done` says that no more are needed. */
+export function useSeries<T>(paths: string[], done: (data: T) => boolean): { data: T[]; error?: string } {
+  const [, tick] = useState(0);
+  const [error, setError] = useState<string>();
+  const key = paths.join(' ');
+  useEffect(() => {
+    let live = true;
+    const onChange = () => tick((n) => n + 1);
+    listeners.add(onChange);
+    void (async () => {
+      try {
+        for (const path of paths) if (!live || done(await load<T>(path))) break;
+        if (live) setError(undefined);
+      } catch (e) {
+        if (live) setError((e as Error).message);
+      }
+    })();
+    return () => {
+      live = false;
+      listeners.delete(onChange);
+    };
+  }, [key]);
+  const data: T[] = [];
+  for (const path of paths) {
+    const d = cache.get(path) as T | undefined;
+    if (!d) break;
+    data.push(d);
+    if (done(d)) break;
+  }
+  return { data, error };
+}
+
 let loginExpired = false;
 
 export function useLoginExpired(): boolean {

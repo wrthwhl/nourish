@@ -22,7 +22,7 @@ const format = (o: Intl.DateTimeFormatOptions) => {
 };
 export const longDate = format({ weekday: 'long', day: 'numeric', month: 'long' });
 export const shortDate = format({ weekday: 'short', day: 'numeric', month: 'short' });
-const dayMonth = format({ day: 'numeric', month: 'short' });
+export const dayMonth = format({ day: 'numeric', month: 'short' });
 const weekday = format({ weekday: 'short' });
 const number = format({ day: 'numeric' });
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -52,8 +52,8 @@ export function useChange(...reload: string[]) {
 }
 
 const has = (m: MealMacros, n: Nutrient) => (m.gaps.some((g) => g.nutrients.includes(n)) ? '≥ ' : m.estimated ? '~ ' : '');
-const shown = (m: MealMacros, n: Nutrient) => `${has(m, n)}${Math.round(m.totals[n])}`;
-const range = (min: number | null, max: number | null) => (min === null ? `up to ${max}` : max === null ? `from ${min}` : `${min}–${max}`);
+export const shown = (m: MealMacros, n: Nutrient) => `${has(m, n)}${Math.round(m.totals[n])}`;
+export const range = (min: number | null, max: number | null) => (min === null ? `up to ${max}` : max === null ? `from ${min}` : `${min}–${max}`);
 
 // ---------- week ----------
 
@@ -87,6 +87,7 @@ export function PlanPage({ date }: { date?: string }) {
       </ul>
       <div class="row">
         <Link to="/targets" class="link">Targets and rules{waiting > 0 && ` (${waiting} suggested)`}</Link>
+        <Link to={`/log/${week.from}`} class="link">Look back</Link>
         {!thisWeek && <button class="link" onClick={() => swap('/plan')}>This week</button>}
       </div>
       <ByClaude key={week.from} page={`plan/${week.from}`} reload={weekPath(week.from)} />
@@ -106,7 +107,7 @@ function State({ day, n }: { day: DayView; n: Nutrient }) {
   const c = day.checks.find((x) => x.nutrient === n);
   return c && c.state !== 'ok' ? <span class="bad"> {gapText(c)}</span> : null;
 }
-const gapText = (c: DayView['checks'][number]) => (c.state === 'over' ? `${c.value - c.max!} over` : c.state === 'under' ? `${c.min! - c.value} under` : 'ok');
+export const gapText = (c: DayView['checks'][number]) => (c.state === 'over' ? `${c.value - c.max!} over` : c.state === 'under' ? `${c.min! - c.value} under` : 'ok');
 
 // ---------- day ----------
 
