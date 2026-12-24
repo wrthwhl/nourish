@@ -14,7 +14,7 @@ Last updated: Dec 23 2026. Marco decides when each stage starts.
 | 3c | Supplements and medicines | Live |
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
-| 6 | Full food log, looking back, offline use | Part A built, not live yet |
+| 6 | Full food log, looking back, offline use | Part A live |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -184,13 +184,12 @@ Live since Dec 23 (version 591f36ad):
 ## 6. Full food log, looking back, offline use
 Three parts, each published on its own.
 
-**A. "Ate something"** (built, not live yet)
+**A. "Ate something"** (live since Dec 24, version b6cfb33f)
 - [x] Button on today and past days: frequent foods first, search, several foods at once, cooked food from its box, a time, or only an estimate
 - [x] A food Nourish does not know can be saved without values. It is listed under "Not counted"
 - [x] Claude does the same in one step (`log_food`), and Marco can undo it
 - [x] Times on the Mac: 3 to 8 ms per request, the other pages as before
-- [ ] Publish
-- [ ] Save the missing bars, sweets, drinks and ready meals
+- [x] 20 missing bars, sweets, drinks and ready meals saved
 - [ ] The plan-food skill logs only into Nourish, no longer into Thymer
 - [ ] Claude's food-values file becomes a pointer
 
