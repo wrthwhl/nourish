@@ -68,7 +68,7 @@ export function itemMacros(item: Item, look: Lookup, path: string[] = []): Macro
   if (missing.length === ALL.length) return gap(ing.name, 'no values yet');
   if (!sameState(item.state, ing.values_state)) return gap(ing.name, `${item.state} amount, but values are for ${ing.values_state}`);
   const grams = toGrams(item.amount, item.unit, ing);
-  if (grams === null) return gap(ing.name, `weight per ${item.unit === 'pc' ? 'piece' : 'teaspoon'} unknown`);
+  if (grams === null) return gap(ing.name, `weight per ${item.unit === 'pc' ? 'piece' : 'tsp'} unknown`);
   const totals = zero();
   for (const n of NUTRIENTS) totals[n] = ((ing[n] ?? 0) * grams) / 100;
   return { totals, gaps: missing.length ? [{ name: ing.name, reason: 'value missing', nutrients: missing }] : [] };

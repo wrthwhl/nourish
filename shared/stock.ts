@@ -126,7 +126,7 @@ function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, batches: Batches
       if (lot.amount === null) return 0; // only a level: assumed to be enough, the level says when to buy
       const want = convert(rest, unit, lot.unit, ing);
       if (want === null) {
-        unclear(key, ing!.name, { amount: rest, unit }, `weight per ${unit === 'pc' || lot.unit === 'pc' ? 'piece' : 'teaspoon'} unknown`);
+        unclear(key, ing!.name, { amount: rest, unit }, `weight per ${unit === 'pc' || lot.unit === 'pc' ? 'piece' : 'tsp'} unknown`);
         return 0;
       }
       const got = Math.min(want, pool.left.get(lot.id)!);
@@ -446,7 +446,7 @@ export function kitchen(input: KitchenInput): Kitchen {
     const other = [...(known ? ifEaten.missing.get(key) ?? [] : []), ...extra.map((s) => ({ amount: s.amount!, unit: s.unit }))];
     const [buy, ...odd] = sum(uses, key);
     const [then] = sum(other, key);
-    if (odd.length) unsure.push({ name: name(key), need: text(odd), reason: 'cannot be added up, weight per piece or teaspoon unknown', why: why(missing) });
+    if (odd.length) unsure.push({ name: name(key), need: text(odd), reason: 'cannot be added up, weight per piece or tsp unknown', why: why(missing) });
     if (buy || then) lines.push(line(key, buy ?? null, { about: known && missing.some((u) => u.about), if_eaten: differs(buy ?? null, then ?? null), why: [...why(known ? (missing.length ? missing : ifEaten.missing.get(key) ?? []) : []), ...notes] }));
   }
   for (const s of extras.filter((x) => !x.ingredient_id)) {

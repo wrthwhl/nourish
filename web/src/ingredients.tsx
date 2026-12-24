@@ -43,7 +43,7 @@ export function IngredientList() {
 const NUMBERS = [...NUTRIENTS, 'g_per_pc', 'g_per_tsp', 'opened_days', 'pack_g'] as const;
 type NumberField = (typeof NUMBERS)[number];
 const EXTRA: [NumberField, string, string][] = [
-  ['g_per_pc', 'Weight per piece', 'g'], ['g_per_tsp', 'Weight per level teaspoon', 'g'], ['pack_g', 'Pack size', 'g'], ['opened_days', 'Keeps once opened', 'days'],
+  ['g_per_pc', 'Weight per piece', 'g'], ['g_per_tsp', 'Weight per tsp', 'g'], ['pack_g', 'Pack size', 'g'], ['opened_days', 'Keeps once opened', 'days'],
 ];
 const TEXTS = { source: 'Source of the values', verified_on: 'Checked on', loss_notes: 'Cooking loss', migros_id: 'Migros product number' } as const;
 

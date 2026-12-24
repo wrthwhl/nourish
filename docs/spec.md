@@ -51,7 +51,7 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
 ## Tech
 **Decided:** TypeScript, Hono, SQLite, Preact with Vite. One container and one database file. Records are small and timestamped so syncing is easy later.
 
-**Hosting:** started on the NAS at home. Decided Dec 22 2026: move to Cloudflare's free plan, one address everywhere, data stored in the EU. Marco logs in with a passkey, Claude and the Mac each have their own key for the connector. Without internet the phone shows its own copy (stage 6). That copy opens without the login, so the phone lock protects it.
+**Hosting:** started on the NAS at home. Decided Dec 22 2026: move to Cloudflare's free plan, one address everywhere, data stored in the EU. Marco logs in with a passkey, Claude and the Mac each have their own key for the connector. Without internet the installed app shows its own copy (stage 6). That copy opens without the login, so the phone lock protects it. Other browsers keep none unless Marco turns it on there.
 
 ## Stages
 Order and progress are in [roadmap.md](roadmap.md). Ask Marco before starting each next stage.

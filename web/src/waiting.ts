@@ -30,7 +30,7 @@ export function later(...entries: Waiting[]): void {
   try {
     write([...waiting().filter((w) => !entries.some((e) => e.id === w.id)), ...entries]);
   } catch {
-    throw new Error('This phone could not keep it. Try again with internet.');
+    throw new Error('This device could not keep it. Try again with internet.');
   }
 }
 

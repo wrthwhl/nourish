@@ -13,6 +13,8 @@ const memory = () => {
 };
 const copies = new Map<string, string>();
 const put = (name: string, value: unknown) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+let installed = false;
+put('matchMedia', () => ({ matches: installed }));
 put('localStorage', memory());
 put('sessionStorage', memory());
 put('caches', {
@@ -42,6 +44,7 @@ beforeEach(() => {
   asked = [];
   copies.clear();
   localStorage.clear();
+  keepAgain();
   data.setOffline(false);
   data.forget('');
   seenArrived();
@@ -172,5 +175,15 @@ test('after removing the data nothing is kept until it is turned on again', asyn
   assert.equal(copies.size, 0);
   keepAgain();
   await refreshCopies();
+  assert.ok(copies.size > 5);
+});
+
+test('only the installed app keeps a copy by itself', async () => {
+  localStorage.clear();
+  await refreshCopies();
+  assert.equal(copies.size, 0, 'an ordinary browser');
+  installed = true;
+  await refreshCopies();
+  installed = false;
   assert.ok(copies.size > 5);
 });

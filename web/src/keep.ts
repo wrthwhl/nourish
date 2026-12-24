@@ -1,15 +1,17 @@
-// Copies of the last answers on this phone, for when there is no internet.
+// Copies of the last answers on this device, for when there is no internet.
 const STORE = 'nourish-data';
-const OFF = 'nourish.nocopies';
+const CHOICE = 'nourish.copies';
 /** What is worth keeping. The rest needs internet. */
 const WANTED = /^(plan|meals|recipes|tasks)\/|^(kitchen|ingredients|often|supplements|recipes|planning|prep)$/;
 const address = (path: string) => `/copies/${path}`;
 const store = () => caches.open(STORE);
 
-/** Off after "Remove data from this phone", until it is turned on again. */
+/** The copies open without the login. So only the installed app keeps them by itself, any other browser when Marco turns it on there. */
 export function keeping(): boolean {
   try {
-    return 'caches' in globalThis && !localStorage.getItem(OFF);
+    if (!('caches' in globalThis)) return false;
+    const choice = localStorage.getItem(CHOICE);
+    return choice ? choice === 'on' : matchMedia('(display-mode: standalone)').matches;
   } catch {
     return false;
   }
@@ -37,11 +39,11 @@ export async function keepOnly(paths: Set<string>): Promise<void> {
   for (const r of await s.keys()) if (!paths.has(decodeURI(new URL(r.url).pathname).slice(address('').length))) await s.delete(r);
 }
 
-/** Everything of Nourish on this phone, also timers and an open prep session. Nothing is kept afterwards. */
+/** Everything of Nourish on this device, also timers and an open prep session. Nothing is kept afterwards. */
 export async function removeAll(): Promise<void> {
   await caches.delete(STORE);
   localStorage.clear();
   sessionStorage.clear();
-  localStorage.setItem(OFF, '1');
+  localStorage.setItem(CHOICE, 'off');
 }
-export const keepAgain = () => localStorage.removeItem(OFF);
+export const keepAgain = () => localStorage.setItem(CHOICE, 'on');

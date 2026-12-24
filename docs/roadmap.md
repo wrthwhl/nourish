@@ -205,8 +205,8 @@ Three parts, each published on its own.
 - [x] The app opens without internet, with this week and the next, recipes, pantry, ingredients and supplements. A line on top says how old they are
 - [x] Eaten, Skipped and "Ate something" wait on the phone and are sent in order. Sent twice counts once
 - [x] What Nourish refuses stays visible with the reason, "Try again" and "Remove"
-- [x] Reminders page: "Remove data from this phone"
-- [x] The weight per teaspoon says "level"
+- [x] Reminders page: "Remove data from this device"
+- [x] Only the installed app keeps a copy by itself. In any other browser Marco turns it on there, because the copy opens without the login
 - [ ] Publish, then try it on the phone in flight mode
 
 ## Maybe later

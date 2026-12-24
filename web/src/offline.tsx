@@ -101,14 +101,14 @@ export function CopiesCard() {
       <h2>Without internet</h2>
       {on ? (
         <>
-          <p>This phone keeps this week and the next, recipes, pantry and supplements. Without internet they open without the login, so your phone lock protects them.</p>
+          <p>This device keeps this week and the next, recipes, pantry and supplements. Without internet they open without the login, so only the lock of this device protects them.</p>
           {unsent > 0 ? <p class="quiet">{unsent} {unsent === 1 ? 'entry is' : 'entries are'} not sent yet. Send or remove {unsent === 1 ? 'it' : 'them'} first.</p>
-            : sure ? <><p>Also removes timers, ticks and an open prep session on this phone. Nourish itself stays as it is.</p><div class="row"><button class="danger" onClick={remove}>Remove</button><button class="link" onClick={() => setSure(false)}>Keep</button></div></>
-            : <button class="danger" onClick={() => setSure(true)}>Remove data from this phone</button>}
+            : sure ? <><p>Also removes timers, ticks and an open prep session on this device. Nourish itself stays as it is.</p><div class="row"><button class="danger" onClick={remove}>Remove</button><button class="link" onClick={() => setSure(false)}>Keep</button></div></>
+            : <button class="danger" onClick={() => setSure(true)}>Remove data from this device</button>}
         </>
       ) : (
         <>
-          <p>Nothing is kept on this phone. Nourish needs internet.</p>
+          <p>Nothing is kept on this device, so Nourish needs internet here. A copy would open without the login, also your supplements. Only turn it on where nobody else can get in.</p>
           <button class="primary" onClick={() => { keepAgain(); setOn(true); void refreshCopies(); }}>Keep a copy</button>
         </>
       )}

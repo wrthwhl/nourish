@@ -216,7 +216,7 @@ test('what cannot be counted is named, never assumed', () => {
   ]);
   const { shopping } = plan.kitchen();
   assert.deepEqual(shopping.unsure.map((u) => `${u.name}: ${u.need}, ${u.reason}`), [
-    'Beluga lentils: 60 g, not in your pantry', 'Black pepper: 1 tsp, weight per teaspoon unknown', 'Cooked lentils: 150 g, dry weight unknown', 'Egg: 2 pc, not in your pantry']);
+    'Beluga lentils: 60 g, not in your pantry', 'Black pepper: 1 tsp, weight per tsp unknown', 'Cooked lentils: 150 g, dry weight unknown', 'Egg: 2 pc, not in your pantry']);
   assert.deepEqual(shopping.lines.map((l) => [l.name, l.buy, l.why]), [['Olive oil', null, ['running low']]]);
 });
 
