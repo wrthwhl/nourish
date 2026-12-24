@@ -1,9 +1,18 @@
 // Talks to the API and keeps the last answers, so pages open at once and refresh in the background.
 import { useEffect, useState } from 'preact/hooks';
+import { keep, recall } from './keep.ts';
 
 const cache = new Map<string, unknown>();
 const listeners = new Set<() => void>();
-const changed = () => listeners.forEach((l) => l());
+export const changed = () => listeners.forEach((l) => l());
+/** Copies from the phone. Only shown while there is no internet, or while it is very slow. */
+const copies = new Map<string, unknown>();
+const net = { offline: false, slow: false };
+const peek = (path: string) => cache.get(path) ?? (net.offline || net.slow ? copies.get(path) : undefined);
+const active = new Set<() => Promise<unknown>>();
+const SLOW = 3500;
+export const NEEDS = 'This needs internet';
+const NO_PAGE = 'This page needs internet';
 
 export class ApiError extends Error {
   status: number;
@@ -13,31 +22,83 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export const isOffline = () => net.offline;
+export function setOffline(offline: boolean) {
+  if (net.offline === offline) return;
+  net.offline = offline;
+  if (!offline) net.slow = false;
+  changed();
+}
+
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // The header asks the login service for a plain "401" instead of sending us to its login page.
   const headers = { ...init?.headers, 'X-Requested-With': 'XMLHttpRequest' };
-  const res = await fetch(`/api/${path}`, { ...init, headers, redirect: 'manual' }).catch(() => {
-    throw new ApiError(0, 'No connection to Nourish');
+  const lost = () => {
+    setOffline(true);
+    return new ApiError(0, 'No connection to Nourish');
+  };
+  const res = await fetch(`/api/${path}`, { ...init, headers, redirect: 'manual', signal: AbortSignal.timeout(init ? 20_000 : 15_000) }).catch(() => {
+    throw lost();
   });
   const expired = res.status === 401 || res.type === 'opaqueredirect';
   if (expired !== loginExpired) {
     loginExpired = expired;
     changed();
   }
-  if (expired) throw new ApiError(401, 'You need to log in again');
+  if (expired) {
+    setOffline(false);
+    throw new ApiError(401, 'You need to log in again');
+  }
   const data = await res.json().catch(() => null);
-  if (!res.ok || data === null) throw new ApiError(res.status, data?.error ?? 'Something went wrong');
+  // Cut off on the way, or not an answer from Nourish.
+  if (res.ok && data === null) throw lost();
+  setOffline(false);
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? 'Something went wrong');
   return data as T;
 }
 
 export async function load<T>(path: string): Promise<T> {
+  const waiting = setTimeout(async () => {
+    if (!(await copy(path))) return;
+    net.slow = true;
+    changed();
+  }, SLOW);
+  try {
+    const data = await request<T>(path);
+    if (net.slow) net.slow = false;
+    cache.set(path, data);
+    void keep(path, data);
+    changed();
+    return data;
+  } catch (e) {
+    if ((e as ApiError).status === 0 && (await copy(path))) changed();
+    throw e;
+  } finally {
+    clearTimeout(waiting);
+  }
+}
+
+/** Gets the copy from the phone, unless there is something newer. */
+async function copy(path: string): Promise<boolean> {
+  if (cache.has(path)) return false;
+  const data = await recall(path);
+  if (data !== undefined) copies.set(path, data);
+  return data !== undefined;
+}
+
+/** Loads something for later, without showing it. */
+export async function fetchCopy<T>(path: string): Promise<T> {
   const data = await request<T>(path);
   cache.set(path, data);
-  changed();
+  await keep(path, data);
   return data;
 }
 
+/** Loads everything on the screen again. */
+export const reloadShown = () => Promise.all([...active].map((f) => f()));
+
 export async function save<T>(path: string, change: object, base_version: number): Promise<T> {
+  if (net.offline) throw new ApiError(0, NEEDS);
   const data = await request<T>(path, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -53,35 +114,41 @@ export function forget(start: string) {
   for (const k of cache.keys()) if (k.startsWith(start)) cache.delete(k);
 }
 
+export const send = (path: string, body: object) => request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
 /** Changes the plan, then loads what the page shows. */
 export async function post(path: string, body: object, reload: string[]): Promise<void> {
   try {
-    await request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    await send(path, body);
   } finally {
     // Also after a refusal: then something newer is there to see.
-    await Promise.all(reload.map((p) => load(p).catch(() => {})));
+    if (!net.offline) await Promise.all(reload.map((p) => load(p).catch(() => {})));
   }
 }
 
 export function useData<T>(path: string): { data?: T; error?: string } {
   const [, tick] = useState(0);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<ApiError>();
   useEffect(() => {
     let live = true;
     const refresh = () =>
-      load<T>(path).then(() => live && setError(undefined), (e: Error) => live && setError(e.message));
+      load<T>(path).then(() => live && setError(undefined), (e: ApiError) => live && setError(e));
     const onChange = () => tick((n) => n + 1);
     const onVisible = () => document.visibilityState === 'visible' && refresh();
     listeners.add(onChange);
     document.addEventListener('visibilitychange', onVisible);
+    active.add(refresh);
     refresh();
     return () => {
       live = false;
       listeners.delete(onChange);
+      active.delete(refresh);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [path]);
-  return { data: cache.get(path) as T | undefined, error };
+  const data = peek(path) as T | undefined;
+  // Without internet the line on top already says it.
+  return { data, error: error?.status !== 0 ? error?.message : data ? undefined : NO_PAGE };
 }
 
 /** Loads several answers one after another, so each stays a small request, until `done` says that no more are needed. */
@@ -98,7 +165,7 @@ export function useSeries<T>(paths: string[], done: (data: T) => boolean): { dat
         for (const path of paths) if (!live || done(await load<T>(path))) break;
         if (live) setError(undefined);
       } catch (e) {
-        if (live) setError((e as Error).message);
+        if (live) setError((e as ApiError).status === 0 ? NO_PAGE : (e as Error).message);
       }
     })();
     return () => {
@@ -108,7 +175,7 @@ export function useSeries<T>(paths: string[], done: (data: T) => boolean): { dat
   }, [key]);
   const data: T[] = [];
   for (const path of paths) {
-    const d = cache.get(path) as T | undefined;
+    const d = peek(path) as T | undefined;
     if (!d) break;
     data.push(d);
     if (done(d)) break;
@@ -118,14 +185,22 @@ export function useSeries<T>(paths: string[], done: (data: T) => boolean): { dat
 
 let loginExpired = false;
 
-export function useLoginExpired(): boolean {
+/** Draws again whenever something here changed. */
+export function useChanges() {
   const [, tick] = useState(0);
   useEffect(() => {
     const onChange = () => tick((n) => n + 1);
     listeners.add(onChange);
     return () => void listeners.delete(onChange);
   }, []);
+}
+export function useLoginExpired(): boolean {
+  useChanges();
   return loginExpired;
+}
+export function useNet(): { offline: boolean; slow: boolean } {
+  useChanges();
+  return net;
 }
 
 const TYPED = 'nourish.typed';
@@ -147,7 +222,8 @@ export function logInAgain() {
   try {
     sessionStorage.setItem(TYPED, JSON.stringify(Object.fromEntries(typed)));
   } catch {}
-  location.reload();
+  // The page itself has to come from the internet, not from the phone. See sw.js.
+  location.href = `${location.pathname}?login`;
 }
 
 /** Like useState, for unsaved input that must survive logging in again. */

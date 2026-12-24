@@ -5,27 +5,34 @@ import { formatAmount } from '../../shared/amounts.ts';
 import { today } from '../../shared/plan.ts';
 import type { PlanChangeInput } from '../../shared/schema.ts';
 import type { LeftNow, LessInBox, OpenMeal } from '../../shared/stock.ts';
-import { load } from './data.ts';
+import { load, useChanges } from './data.ts';
 import { Link } from './nav.tsx';
 import { shortDate, useChange } from './plan.tsx';
+import { forgetWaiting, isSending, later, waiting, type Tick } from './waiting.ts';
 
-const eaten = (id: string): PlanChangeInput => ({ kind: 'eaten', id, data: { status: 'eaten' } });
+/** What is known about a meal when it is ticked. `version` as it is on the screen. */
+export type Ticked = { title: string; date: string; version?: number };
 
-/** `link`: offers to correct a meal right after it was eaten. */
-export function useConfirm(reload: string[], title: (id: string) => string, link = false) {
-  const { message, busy, change } = useChange('kitchen', ...reload);
+/** `link`: offers to correct a meal right after it was eaten. `busy` is for ticking, which also works without internet, `locked` for the rest. */
+export function useConfirm(reload: string[], meal: (id: string) => Ticked, link = false) {
+  const { message, busy: locked, sending: busy, run, change } = useChange('kitchen', ...reload);
   const [done, setDone] = useState<{ ids: string[]; title: string }>();
-  const eat = async (ids: string[]) => {
-    const name = ids.length === 1 ? title(ids[0]!) : `${ids.length} meals`;
+  const tick = (ids: string[], status: Tick['status']) => {
+    const at = new Date().toISOString();
     setDone(undefined);
-    if (await change(...ids.map(eaten))) setDone({ ids, title: `${name}: eaten` });
+    return run('plan', { changes: ids.map((id): PlanChangeInput => ({ kind: 'eaten', id, data: { status } })) },
+      () => later(...ids.map((id): Tick => ({ kind: 'tick', id, status, at, ...meal(id) }))));
+  };
+  const eat = async (ids: string[]) => {
+    const name = ids.length === 1 ? meal(ids[0]!).title : `${ids.length} meals`;
+    if ((await tick(ids, 'eaten')) === true) setDone({ ids, title: `${name}: eaten` });
   };
   const then = (...changes: PlanChangeInput[]) => {
     setDone(undefined);
     return change(...changes);
   };
   const result = done && <Left key={done.ids.join()} {...done} link={link} reload={reload} close={() => setDone(undefined)} />;
-  return { eat, skip: (id: string) => then({ kind: 'eaten', id, data: { status: 'skipped' } }), change: then, busy, message, result };
+  return { eat, skip: (id: string) => tick([id], 'skipped'), change: then, busy, locked, message, result };
 }
 
 /** Boxes that had less than planned, and food counted the same day: what should be left, so Marco can compare it with what is there. */
@@ -93,8 +100,10 @@ export function Left({ ids, title, link = false, reload, close }: { ids: string[
 }
 
 /** Meals that are still open, by day. */
-export function ConfirmCard({ meals, reload, folded = false }: { meals: OpenMeal[]; reload: string[]; folded?: boolean }) {
-  const { eat, skip, busy, message, result } = useConfirm(reload, (id) => meals.find((m) => m.id === id)?.title ?? '');
+export function ConfirmCard({ meals: all, reload, folded = false }: { meals: OpenMeal[]; reload: string[]; folded?: boolean }) {
+  useChanges();
+  const meals = all.filter((m) => !waiting().some((w) => w.id === m.id && !w.refused));
+  const { eat, skip, busy, message, result } = useConfirm(reload, (id) => all.find((m) => m.id === id)!);
   if (!meals.length) return result ? <section class="card">{result}</section> : null;
   const days = [...Map.groupBy(meals, (m) => m.date)];
   const heading = `${meals.length} ${meals.length === 1 ? 'meal' : 'meals'} not confirmed`;
@@ -121,8 +130,10 @@ export function ConfirmCard({ meals, reload, folded = false }: { meals: OpenMeal
 }
 
 export function MealConfirm({ meal, reload }: { meal: MealView; reload: string[] }) {
-  const { eat, skip, change, busy, message, result } = useConfirm(reload, () => meal.recipe.title);
+  useChanges();
+  const { eat, skip, change, busy, locked, message, result } = useConfirm(reload, () => ({ title: meal.recipe.title, date: meal.date, version: meal.version }));
   const e = meal.eaten;
+  const w = e ? undefined : waiting().find((x): x is Tick => x.kind === 'tick' && x.id === meal.id && !x.refused);
   if (meal.date > today() && !e) return null;
   return (
     <>
@@ -130,7 +141,9 @@ export function MealConfirm({ meal, reload }: { meal: MealView; reload: string[]
       {result}
       <div class="confirm" style={{ marginBottom: '8px' }}>
         {e ? <><span class="name"><b>{e.status === 'eaten' ? 'Eaten' : 'Skipped'}</b>{e.status === 'eaten' && <small class="note">Something differed? Tap its amount below. The plan and the recipe stay as they are.</small>}</span>
-          <button class="link" disabled={busy} onClick={() => change({ kind: 'eaten', id: meal.id, base_version: e.version, data: null })}>Undo</button></>
+          <button class="link" disabled={locked} onClick={() => change({ kind: 'eaten', id: meal.id, base_version: e.version, data: null })}>Undo</button></>
+          : w ? <><span class="name"><b>{w.status === 'eaten' ? 'Eaten' : 'Skipped'}</b><small class="note">Not sent yet. To change amounts, wait until it is.</small></span>
+            <button class="link" disabled={isSending(w.id)} onClick={() => forgetWaiting(w.id)}>Undo</button></>
           : <><span class="name">Did you have this?</span><button disabled={busy} onClick={() => eat([meal.id])}>Eaten</button><button disabled={busy} onClick={() => skip(meal.id)}>Skipped</button></>}
       </div>
     </>

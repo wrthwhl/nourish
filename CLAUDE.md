@@ -37,6 +37,7 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What
 - Tasks and meal times are plan records like meals (kinds `task`, `meal_time`). `shared/reminders.ts` works out from them what to remind of and when; reminders are never stored, only what was sent or answered.
 - Supplements and medicines are plan records too (kinds `supplement`, `intake`). `shared/supplements.ts` works out which meal they go with and what is left; only counts and ticks are stored. What Marco takes is health data: never put it into this repository.
 - `server/reminders.ts`: which phones get reminders and what is due, `server/push.ts`: encrypts and sends. On Cloudflare one alarm wakes the app (`server/worker.ts`). `web/public/sw.js` shows them.
+- Without internet: `web/public/sw.js` keeps the app (page from the internet first, `?login` always), `web/src/keep.ts` the copies of the data, `web/src/waiting.ts` what waits to be sent and when copies are loaded again (`Plan.stamp`), `web/src/offline.tsx` shows it. Only ticks (`Plan.ticked`) and food (`Plan.logged`) may wait: they must be safe to send twice. For everything else use `busy` from `useChange`, it is also true without internet. A new table with data the phone shows belongs into `COPIED` in `server/plan.ts`.
 - `web/src/`: phone screens (Preact). `web/index.html` holds the opening screen, `main.tsx` replaces it once the first page has its data.
 
 `server/schema.sql` only creates missing tables. Changing an existing table needs a migration step, which does not exist yet.

@@ -4,11 +4,13 @@ import type { IngredientView } from '../../server/db.ts';
 import type { KitchenView, OftenFood } from '../../server/plan.ts';
 import { formatAmount } from '../../shared/amounts.ts';
 import { today } from '../../shared/plan.ts';
+import { clockNow } from '../../shared/today.ts';
 import type { Nutrient, Unit } from '../../shared/schema.ts';
 import { forget, parseNumber, useData, useDraft } from './data.ts';
 import { NUTRIENT } from './macros.tsx';
 import { weekPath, swap } from './nav.tsx';
 import { Back, newId, shortDate, useChange } from './plan.tsx';
+import { later } from './waiting.ts';
 
 type Chosen = { ingredient_id?: string; component_id?: string; name: string; fresh?: boolean; text: string; unit: Unit; units: Unit[] };
 
@@ -19,7 +21,7 @@ export function AtePage({ date }: { date: string }) {
   const { data: ingredients } = useData<IngredientView[]>('ingredients');
   const { data: often } = useData<OftenFood[]>('often');
   const { data: kitchen } = useData<KitchenView>('kitchen');
-  const { message, busy, run } = useChange(weekPath(date));
+  const { message, sending: busy, run } = useChange(weekPath(date));
   const [id] = useDraft(`ate/${date}/id`, newId());
   const [list, setList] = useDraft<Chosen[]>(`ate/${date}`, []);
   const [time, setTime] = useDraft(`ate/${date}/time`, '');
@@ -75,7 +77,10 @@ export function AtePage({ date }: { date: string }) {
       body = { ...about, foods };
     }
     setWrong('');
-    if (!(await run('logged', body))) return;
+    const title = guess?.title?.trim() || list.map((f) => `${f.text} ${f.unit} ${f.name}`).join(', ');
+    // Kept for later, "just now" has to become a time.
+    const kept = { ...body, ...(!time && date === today() && { time: clockNow() }) };
+    if (!(await run('logged', body, () => later({ kind: 'logged', id, title, date, at: new Date().toISOString(), body: kept })))) return;
     for (const p of ['kitchen', 'often', 'ingredients']) forget(p);
     swap(`/day/${date}`, 'back');
   };

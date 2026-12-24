@@ -6,7 +6,7 @@ import { nextMeal, partsOf, type Part } from '../../shared/today.ts';
 import { useConfirm } from './confirm.tsx';
 import { inAll } from './along.tsx';
 import { load, useData, useLocal } from './data.ts';
-import { makes } from './meals.tsx';
+import { makes, ticked } from './meals.tsx';
 import { Link } from './nav.tsx';
 import { shortDate } from './plan.tsx';
 import { allThatIsLeft, namedAmount, shortName } from './recipe.tsx';
@@ -15,7 +15,7 @@ const WORD: Record<Part['what'], string> = { cook: 'Cook', reheat: 'Reheat', tak
 
 export function NextMeal({ day, reload }: { day: DayView; reload: string }) {
   const meal = nextMeal(day.meals);
-  const confirm = useConfirm([reload], (id) => day.meals.find((m) => m.id === id)?.recipe.title ?? '', true);
+  const confirm = useConfirm([reload], (id) => ticked(day.meals.find((m) => m.id === id)!), true);
   const { eat, skip, busy, message, result } = confirm;
   if (!meal) return result ? <section class="card">{result}</section> : null;
   const title = meal.recipe.title;

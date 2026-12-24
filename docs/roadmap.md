@@ -14,7 +14,7 @@ Last updated: Dec 23 2026. Marco decides when each stage starts.
 | 3c | Supplements and medicines | Live |
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
-| 6 | Full food log, looking back, offline use | Parts A and B live |
+| 6 | Full food log, looking back, offline use | Parts A and B live, part C built, not live yet |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -201,8 +201,13 @@ Three parts, each published on its own.
 - [x] The food skill uses `get_log` for reports
 - [x] 26 missing or generic values corrected from Migros labels (avocado oil had no fat). 27 foods still have gaps, mostly fibre and sodium
 
-**C. Without internet**
-- [ ] Read everything, tick meals, log food. Other changes need internet
+**C. Without internet** (built, not live yet)
+- [x] The app opens without internet, with this week and the next, recipes, pantry, ingredients and supplements. A line on top says how old they are
+- [x] Eaten, Skipped and "Ate something" wait on the phone and are sent in order. Sent twice counts once
+- [x] What Nourish refuses stays visible with the reason, "Try again" and "Remove"
+- [x] Reminders page: "Remove data from this phone"
+- [x] The weight per teaspoon says "level"
+- [ ] Publish, then try it on the phone in flight mode
 
 ## Maybe later
 - Saturated fat as a field: nearly every label has it. Needs a way to change existing tables first

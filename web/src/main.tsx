@@ -12,6 +12,7 @@ import { LookBack } from './log.tsx';
 import { MealPage } from './meal.tsx';
 import { FoodPage, NewFood, StockPage } from './stock.tsx';
 import { ShoppingPage } from './shopping.tsx';
+import { OfflineBar, Safe, startOffline } from './offline.tsx';
 import { RemindersPage } from './reminders.tsx';
 import { SupplementPage, SupplementsPage } from './supplements.tsx';
 import { TaskForm, TaskPage } from './task.tsx';
@@ -31,7 +32,8 @@ function App() {
   return (
     <>
       <main>
-        {section === 'r' && id ? <RecipePage key={id} id={id} cooking={cooking} />
+        <OfflineBar />
+        <Safe path={path}>{section === 'r' && id ? <RecipePage key={id} id={id} cooking={cooking} />
           : inIngredients && id ? <IngredientPage key={id} id={id} />
           : inIngredients ? <IngredientList />
           : section === 'plan' ? <PlanPage key={id} date={id} />
@@ -53,7 +55,7 @@ function App() {
           : section === 'supplements' ? <SupplementsPage />
           : section === 'supplement' && id ? <SupplementPage key={id} id={id} />
           : section === 'reminders' ? <RemindersPage />
-          : <RecipeList />}
+          : <RecipeList />}</Safe>
       </main>
       <div class="dock">
         {useLoginExpired() && (
@@ -67,8 +69,11 @@ function App() {
   );
 }
 
+// Only there to reach the login, see logInAgain.
+if (location.search === '?login') history.replaceState(history.state, '', location.pathname);
 // The app opens on today. The opening screen stays until there is something to show.
 if (location.pathname === '/') history.replaceState(history.state, '', `/day/${today()}`);
+startOffline();
 await Promise.race([load(dataFor(location.pathname)).catch(() => {}), new Promise((ok) => setTimeout(ok, 4000))]);
 const root = document.getElementById('app')!;
 root.textContent = '';

@@ -1,5 +1,5 @@
 // Reads and changes the weekly plan. Every change goes through apply(), so Claude's can be undone.
-import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit } from '../shared/schema.ts';
+import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, tickedSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit } from '../shared/schema.ts';
 import type { Lookup } from '../shared/macros.ts';
 import { addDays, batchFor, checkDay, dayMacros, mealMacros, mealRecipe, monday, placeFor, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount } from '../shared/amounts.ts';
@@ -58,6 +58,8 @@ export type SupplementsView = { today: string; supplements: SupplementView[]; ch
 
 const TABLE = { meal: 'meals', day: 'plan_days', target: 'day_targets', rules: 'planning_rules', eaten: 'meals_eaten', task: 'tasks', meal_time: 'meal_times', supplement: 'supplements', intake: 'intakes', stock: 'stock', shopping: 'shopping', batch: 'batches' } as const;
 const SCHEMA = { meal: mealSchema, day: daySchema, target: targetSchema, rules: rulesSchema, eaten: eatenSchema, task: taskSchema, meal_time: mealTimeSchema, supplement: supplementSchema, intake: intakeSchema, stock: stockSchema, shopping: shoppingSchema, batch: batchSchema };
+/** Everything a phone keeps a copy of. A deleted row has a new updated_at too. */
+const COPIED = [...Object.values(TABLE), 'ingredients', 'recipes', 'components', 'recipe_items', 'steps', 'step_components', 'meal_changes', 'meal_items', 'meal_cooks', 'boxes', 'best_before', 'food_log', 'plan_changes'];
 /** SQLite has no true and false, only 1 and 0. */
 const YES_NO = ['rough', 'best_before', 'reserve', 'wanted', 'exact', 'important', 'medicine', 'prescribed', 'remind'];
 /** How far back the history of a supplement is shown. */
@@ -501,6 +503,27 @@ export class Plan extends Tables {
     const { id, changes } = this.weighing(input);
     return { id, change: this.propose(changes, 'Weighed', true) };
   }
+  /** A meal ticked without internet, sent later. Sent twice because the answer got lost, it changes nothing. */
+  ticked(input: unknown): void {
+    const { id, status, at, version, sure } = parse(tickedSchema, input);
+    this.tx(() => {
+      const meal = this.read('meal', id) as Meal | undefined;
+      if (!meal) throw new StoreError(404, 'This meal is no longer in the plan');
+      const last = this.stored('eaten', id);
+      const old = last && !last.deleted_at ? last : null;
+      if (old?.status === status) return;
+      const tapped = Math.min(Date.parse(at), Date.now());
+      if (meal.date > today(new Date(tapped))) throw new StoreError(400, 'This meal is still to come');
+      if (!sure) {
+        if (old) throw new StoreError(409, `It is already marked as ${old.status}`);
+        if (last && Date.parse(last.updated_at) > tapped) throw new StoreError(409, 'It was marked and undone since');
+        if (version !== undefined && version !== meal.version) throw new StoreError(409, 'The meal was changed since');
+      }
+      this.apply(this.checked([{ kind: 'eaten', id, base_version: old?.version ?? null, data: { status, at: this.eatenAt(meal, tapped) } }]));
+    });
+  }
+  /** Changes with everything that is saved, so a phone knows whether its copy is still right. */
+  stamp = this.kept('writes', (): string => String(this.one(`SELECT max(${COPIED.map((t) => `ifnull((SELECT max(updated_at) FROM ${t}), '')`).join(', ')}) AS at`)!.at));
   /** Marco ate something that was not planned: a meal that is already eaten, saved in one step. */
   logged(input: unknown): string {
     return this.tx(() => {
@@ -809,8 +832,7 @@ export class Plan extends Tables {
   }
 
   /** Now, or the usual time of the meal if it is ticked long after it. */
-  private eatenAt(meal: Meal): string {
-    const now = Date.now();
+  private eatenAt(meal: Meal, now = Date.now()): string {
     const time = (this.read('meal_time', meal.id) as MealTime | undefined)?.time ?? usualTime(meal.role);
     const usual = time ? swissTime(meal.date, time) : now;
     return new Date(now - usual > LATE_MS ? usual : now).toISOString();

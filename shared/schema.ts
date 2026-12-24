@@ -306,6 +306,14 @@ export const eatenSchema = eatenFields.superRefine(({ foods }, ctx) => {
   if (twice) fail(`key "${twice.key}" is used twice`);
   if (foods?.some((f) => !f.ingredient_id === !f.component_id)) fail('set either ingredient_id or component_id');
 });
+/** A meal ticked on the phone without internet and sent later. */
+export const tickedSchema = z.object({
+  id: z.string(),
+  status: z.enum(['eaten', 'skipped']),
+  at: moment.describe('when it was ticked'),
+  version: z.number().int().optional().describe('of the meal as the phone showed it'),
+  sure: z.boolean().default(false).describe('Marco saw what is different now and still wants it'),
+});
 /** Food that was eaten without being planned. It becomes a meal that is already eaten. */
 export const loggedSchema = z.object({
   id: z.string().regex(/^[\w-]+$/).optional().describe('set by the app'),

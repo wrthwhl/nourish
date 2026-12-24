@@ -70,6 +70,11 @@ export function createApp({ store, plan, reminders }: { store: Store; plan: Plan
     return c.json({ ok: true });
   });
   app.get('/api/often', (c) => c.json(plan.often()));
+  app.get('/api/stamp', (c) => c.json({ stamp: plan.stamp() }));
+  app.post('/api/ticked', async (c) => {
+    plan.ticked(await body(c));
+    return c.json({ ok: true });
+  });
   app.post('/api/logged', async (c) => c.json({ id: plan.logged(await body(c)) }));
   app.post('/api/plan', async (c) => {
     plan.change((await body(c)).changes);

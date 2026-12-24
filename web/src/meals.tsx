@@ -4,11 +4,15 @@ import { useRef, useState } from 'preact/hooks';
 import type { DayView, MealView } from '../../server/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
 import type { Task } from '../../shared/schema.ts';
-import { useConfirm } from './confirm.tsx';
+import { useConfirm, type Ticked } from './confirm.tsx';
+import { useNet } from './data.ts';
 import { Link } from './nav.tsx';
+import { forgetWaiting, isSending } from './waiting.ts';
 
 /** No steps, but enough ingredients to want the list open. Not for a coffee with milk. */
 export const makes = (m: MealView) => m.recipe.items.filter((i) => i.amount > 0).length > 2;
+
+export const ticked = (m: MealView): Ticked => ({ title: m.recipe.title, date: m.date, version: m.version });
 
 const FAR = 90; // px to swipe before it counts
 
@@ -28,8 +32,10 @@ export async function clearNotifications(start: string) {
 type Props = { entries: Entry[]; reload: string; confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren; add: ComponentChildren };
 
 export function MealList({ entries, reload, confirm, busy: moving, move, info, add }: Props) {
-  const { eat, skip, change, busy: saving, message, result } = useConfirm([reload], (id) => entries.find((m) => m.id === id)?.title ?? '');
+  const { eat, skip, change, busy: saving, message, result } = useConfirm([reload], (id) => ticked(entries.find((m) => m.id === id)!.meal!));
   const busy = saving || moving;
+  /** Without internet only meals can be ticked. */
+  const { offline } = useNet();
   const setTask = (t: Task, status: Task['status']) => {
     if (status !== 'open') void clearNotifications(`task/${t.id}/`).catch(() => {});
     return change({ kind: 'task', id: t.id, base_version: t.version, data: { status } });
@@ -40,7 +46,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
   const open = entries.flatMap((e) => (e.meal && !e.meal.eaten ? [e.meal] : []));
 
   const grab = (e: PointerEvent, from: number) => {
-    if (busy || e.button) return;
+    if (busy || offline || e.button) return;
     const rows = [...list.current!.children].slice(0, entries.length).map((li) => li.getBoundingClientRect());
     start.current = { y: e.clientY + scrollY, middles: rows.map((r) => r.top + scrollY + r.height / 2) };
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
@@ -80,12 +86,14 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
           const state = t ? { open: '', done: 'eaten', dropped: 'skipped' }[t.status] : m!.eaten?.status ?? '';
           const words = t ? ['Done', 'Not needed'] as const : ['Eaten', 'Skipped'] as const;
           const yes = () => (t ? setTask(t, 'done') : eat([e.id]));
-          const undo = () => (t ? setTask(t, 'open') : change({ kind: 'eaten', id: e.id, base_version: m!.eaten!.version, data: null }));
+          const unsent = m?.eaten?.version === 0;
+          const locked = busy || (unsent ? isSending(e.id) : offline && (!!t || !!state));
+          const undo = () => (unsent ? forgetWaiting(e.id) : t ? setTask(t, 'open') : change({ kind: 'eaten', id: e.id, base_version: m!.eaten!.version, data: null }));
           return (
             <li key={e.id} class={`${state} ${t ? 'task' : ''} ${drag?.from === i ? 'dragged' : drag ? 'giving-way' : ''}`} style={{ transform: shift(i) }}>
-              <Swipe on={(!!t || confirm) && !state && !busy} words={words} right={yes} left={() => (t ? setTask(t, 'dropped') : skip(e.id))}>
+              <Swipe on={(!!t || confirm) && !state && !locked} words={words} right={yes} left={() => (t ? setTask(t, 'dropped') : skip(e.id))}>
                 {(t || confirm) && (
-                  <button class="mark" disabled={busy} aria-label={state ? `${words[state === 'eaten' ? 0 : 1]}: ${e.title}. Tap to undo` : `${words[0]}: ${e.title}`}
+                  <button class="mark" disabled={locked} aria-label={state ? `${words[state === 'eaten' ? 0 : 1]}: ${e.title}. Tap to undo` : `${words[0]}: ${e.title}`}
                     onClick={state ? undo : yes}><span>{state === 'eaten' ? '✓' : state ? '–' : ''}</span></button>
                 )}
                 <Link to={t ? `/task/${e.id}` : `/meal/${e.id}`} draggable={false}>
@@ -102,7 +110,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
                       const to = i + (ev.key === 'ArrowUp' ? -1 : ev.key === 'ArrowDown' ? 1 : 0);
                       if (to === i) return;
                       ev.preventDefault();
-                      if (!busy && to >= 0 && to < entries.length) void move(i, to);
+                      if (!busy && !offline && to >= 0 && to < entries.length) void move(i, to);
                     }}><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
                 )}
               </Swipe>

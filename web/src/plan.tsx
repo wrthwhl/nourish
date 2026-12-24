@@ -7,10 +7,12 @@ import { formatAmount } from '../../shared/amounts.ts';
 import { TARGETS, addDays, today, type MealMacros, dayMacros } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
-import { post, useData, useDraft } from './data.ts';
+import { ApiError, NEEDS, isOffline, post, useData, useDraft, useNet } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
 import { ConfirmCard } from './confirm.tsx';
 import { MealList, entriesOf } from './meals.tsx';
+import { LoggedLater } from './offline.tsx';
+import { withWaiting } from './waiting.ts';
 import { TakeCard } from './supplements.tsx';
 import { LateTasks } from './task.tsx';
 import { NextMeal } from './today.tsx';
@@ -31,24 +33,36 @@ export const amountText = (m: MealView, key: string) => {
   return formatAmount(it.amount, it.unit) + (it.state === 'as_sold' ? '' : ` ${it.state}`);
 };
 
-/** Saves changes to the plan and says what went wrong. */
+/** Saves changes to the plan and says what went wrong. `busy` is also true without internet, `sending` is not.
+ * `later` keeps a change on the phone when there is no internet. Without it, the change needs internet. */
 export function useChange(...reload: string[]) {
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
-  const run = async (path: string, body: object) => {
+  const [sending, setBusy] = useState(false);
+  const { offline } = useNet();
+  const run = async (path: string, body: object, later?: () => void): Promise<boolean | 'later'> => {
     setBusy(true);
     setMessage('');
     try {
+      if (isOffline()) throw new ApiError(0, NEEDS);
       await post(path, body, reload);
       return true;
     } catch (e) {
-      setMessage((e as Error).message);
+      let problem = e as Error;
+      if (later && e instanceof ApiError && e.status === 0) {
+        try {
+          later();
+          return 'later';
+        } catch (x) {
+          problem = x as Error;
+        }
+      }
+      setMessage(problem.message);
       return false;
     } finally {
       setBusy(false);
     }
   };
-  return { message, busy, run, change: (...changes: PlanChangeInput[]) => run('plan', { changes }) };
+  return { message, busy: sending || offline, sending, run, change: async (...changes: PlanChangeInput[]) => (await run('plan', { changes })) === true };
 }
 
 const has = (m: MealMacros, n: Nutrient) => (m.gaps.some((g) => g.nutrients.includes(n)) ? '≥ ' : m.estimated ? '~ ' : '');
@@ -113,8 +127,9 @@ export const gapText = (c: DayView['checks'][number]) => (c.state === 'over' ? `
 
 export function DayPage({ date }: { date: string }) {
   const path = weekPath(date);
-  const { data: week, error } = useData<WeekView>(path);
-  const { message, busy, change } = useChange(path);
+  const { data: saved, error } = useData<WeekView>(path);
+  const week = saved && withWaiting(saved);
+  const { message, busy, sending, change } = useChange(path);
   const [retime, setRetime] = useState<{ from: number; to: number; time: string; hint: string }>();
   const askRef = useRef<HTMLFormElement>(null);
   useEffect(() => askRef.current?.scrollIntoView({ block: 'center' }), [retime?.from, retime?.to]);
@@ -169,10 +184,11 @@ export function DayPage({ date }: { date: string }) {
             <button class="primary" disabled={busy}>Move</button><button type="button" class="link" onClick={() => setRetime(undefined)}>Leave it</button></div>
         </form>
       )}
-      <MealList entries={entries} reload={path} confirm={date <= today()} busy={busy} move={move}
-        info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}</>}
+      <MealList entries={entries} reload={path} confirm={date <= today()} busy={sending} move={move}
+        info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'}{m.eaten.version === 0 && ', not sent yet'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}</>}
         add={<>{date <= today() && <Link to={`/day/${date}/ate`}>+ Ate something</Link>}<Link to={`/day/${date}/new`}>+ Meal</Link><Link to={`/day/${date}/task`}>+ Task</Link></>} />
-      {day.meals.length > 0 && <DayTotal day={day} />}
+      <LoggedLater date={date} />
+      {day.meals.length > 0 && <DayTotal day={saved.days.find((d) => d.date === date)!} />}
       <NoteCard field={`day/${date}`} title="Note for the day" value={day.note} save={(note) => set({ note })} />
       <div class="row"><Link to="/supplements" class="link">Supplements</Link><Link to="/reminders" class="link">Reminders</Link></div>
       <ByClaude key={date} page={`plan/${week.from}`} reload={path} date={date} />

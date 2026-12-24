@@ -211,3 +211,54 @@ test('often: snacks first, with the last amount, without recipes and deleted foo
   plan.logged({ date: D, time: '15:00', foods: [{ ingredient_id: 'bar', amount: 40 }] });
   assert.deepEqual(plan.often(), [{ ingredient_id: 'bar', name: 'Bar', amount: 40, unit: 'g' }, { ingredient_id: 'pepper', name: 'Black pepper', amount: 1, unit: 'g' }]);
 });
+
+const tapped = (at: string, more: object = {}) => ({ id: 'm', status: 'eaten', at, ...more });
+const eatenRow = () => plan.meal('m').eaten;
+
+test('a tick from the phone sent later counts once, from when it was tapped', () => {
+  const T = today();
+  plan.change([{ kind: 'stock', id: 'eggs', data: { ingredient_id: 'egg', amount: 10, unit: 'pc', place: 'fridge', counted_at: at(-1) } }]);
+  plan.change([{ kind: 'meal', id: 'm', base_version: null, data: { date: T, role: 'Bite', items: [{ key: 'e', ingredient_id: 'egg', amount: 2, unit: 'pc' }] } }]);
+  const when = new Date(Date.now() - 60_000).toISOString();
+  plan.ticked(tapped(when, { version: 1 }));
+  assert.deepEqual([eatenRow()!.at, eatenRow()!.version, left('egg')], [when, 1, 8]);
+  // The answer got lost, so it comes again.
+  plan.ticked(tapped(when, { version: 1 }));
+  assert.deepEqual([eatenRow()!.version, left('egg')], [1, 8]);
+  assert.throws(() => plan.ticked(tapped(when, { status: 'skipped' })), /already marked as eaten/);
+  plan.ticked(tapped(when, { status: 'skipped', sure: true }));
+  assert.deepEqual([eatenRow()!.status, left('egg')], ['skipped', 10]);
+});
+
+test('a late tick is refused when the meal changed, was undone since, is gone or still to come', () => {
+  const T = today();
+  const put = (id: string, date: string) => plan.change([{ kind: 'meal', id, base_version: null, data: { date, role: 'Bite', items: [{ key: 'e', ingredient_id: 'egg', amount: 2, unit: 'pc' }] } }]);
+  put('m', T);
+  put('next', addDays(T, 1));
+  const when = new Date(Date.now() - 60_000).toISOString();
+  plan.change([{ kind: 'meal', id: 'm', base_version: 1, data: { note: 'changed' } }]);
+  assert.throws(() => plan.ticked(tapped(when, { version: 1 })), /changed since/);
+  plan.ticked(tapped(when, { version: 1, sure: true }));
+  plan.change([{ kind: 'eaten', id: 'm', base_version: 1, data: null }]);
+  assert.throws(() => plan.ticked(tapped(when, { version: 2 })), /undone since/);
+  assert.equal(eatenRow(), null);
+  assert.throws(() => plan.ticked({ ...tapped(when), id: 'nope' }), /no longer in the plan/);
+  assert.throws(() => plan.ticked({ ...tapped(when, { sure: true }), id: 'next' }), /still to come/);
+});
+
+test('the stamp moves with every kind of change and stays otherwise', async () => {
+  const stamps = [plan.stamp()];
+  const step = async (change: () => unknown) => {
+    await new Promise((ok) => setTimeout(ok, 3));
+    change();
+    stamps.push(plan.stamp());
+  };
+  await step(() => plan.change([meal('m')]));
+  await step(() => plan.change([eaten('m')]));
+  await step(() => store.saveIngredient({ id: 'egg', name: 'Egg, large' }, 1));
+  await step(() => plan.change([{ kind: 'eaten', id: 'm', base_version: 1, data: null }]));
+  assert.equal(new Set(stamps).size, 5);
+  plan.week(D);
+  plan.kitchen();
+  assert.equal(plan.stamp(), stamps.at(-1));
+});

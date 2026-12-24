@@ -145,6 +145,11 @@ small { font-size: 0.85rem; }
 .cook-buttons button { min-height: 68px; border-radius: 18px; font-weight: 700; font-size: 1.2rem; }
 .cook-buttons button:not(.primary) { background: var(--card); border: 1px solid var(--line); }
 
+/* Without internet */
+.offline { position: sticky; top: 0; z-index: 4; margin: calc(-12px - env(safe-area-inset-top)) -16px 12px; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; background: var(--ink); color: var(--bg); font-size: 0.9rem; }
+.offline .link { color: inherit; text-decoration: underline; }
+.card.refused { border: 2px solid var(--bad); }
+
 /* Plan */
 .days a { align-items: flex-start; }
 .days .when { width: 3.6em; }

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { RemindersView } from '../../server/reminders.ts';
 import { load, useData } from './data.ts';
 import { Link } from './nav.tsx';
+import { CopiesCard } from './offline.tsx';
 import { Back, useChange } from './plan.tsx';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Europe/Zurich' });
@@ -54,7 +55,7 @@ export function RemindersPage() {
     setHere(null);
   };
 
-  if (!data) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
+  if (!data) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p><CopiesCard /></>;
   const on = !!here && data.phones.includes(here);
   const { test } = data;
   return (
@@ -103,6 +104,7 @@ export function RemindersPage() {
           )}
         </section>
       )}
+      <CopiesCard />
     </>
   );
 }

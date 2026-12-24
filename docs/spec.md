@@ -51,7 +51,7 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
 ## Tech
 **Decided:** TypeScript, Hono, SQLite, Preact with Vite. One container and one database file. Records are small and timestamped so syncing is easy later.
 
-**Hosting:** started on the NAS at home. Decided Dec 22 2026: move to Cloudflare's free plan, one address everywhere, data stored in the EU. Marco logs in with a passkey, Claude and the Mac each have their own key for the connector. Until offline use is built, there is no Nourish without internet.
+**Hosting:** started on the NAS at home. Decided Dec 22 2026: move to Cloudflare's free plan, one address everywhere, data stored in the EU. Marco logs in with a passkey, Claude and the Mac each have their own key for the connector. Without internet the phone shows its own copy (stage 6). That copy opens without the login, so the phone lock protects it.
 
 ## Stages
 Order and progress are in [roadmap.md](roadmap.md). Ask Marco before starting each next stage.
@@ -96,4 +96,4 @@ Shopping (later)
 
 General
 - Every piece of information lives in one place only.
-- It works on my phone with big tap targets and short text. It also works without internet. **Decided (Dec 23):** reading, ticking meals and logging food. Other changes need internet.
+- It works on my phone with big tap targets and short text. It also works without internet. **Decided (Dec 23):** reading, ticking meals and logging food. Other changes need internet. Ticks and food wait on the phone and are sent when the app is open and has internet. A teaspoon is a level one, 5 ml.
