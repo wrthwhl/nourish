@@ -24,7 +24,7 @@ export function NextMeal({ day, reload }: { day: DayView; reload: string }) {
       {result && <section class="card">{result}</section>}
       <section class="card next" aria-label="Next meal">
         <p class="quiet">Next{meal.role !== title && ` · ${meal.role}`}{meal.time && ` · ${timeText(meal.time)}`}</p>
-        <h2><Link to={`/meal/${meal.id}`}>{title}</Link></h2>
+        <h2><Link to={`/meal/${meal.id}`}>{title} <span aria-hidden="true">▸</span></Link></h2>
         <Parts key={meal.id} id={meal.id} version={`${meal.version}`} />
         {meal.note && <p class="quiet">{meal.note}</p>}
         {message && <p class="bad" role="alert">{message}</p>}

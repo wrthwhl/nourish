@@ -1,18 +1,20 @@
 // A prep session: what to cook ahead, all ingredients added up, and one list of steps. Only calculated, nothing is stored.
-import { scale } from './amounts.ts';
-import type { Lookup } from './macros.ts';
+import { formatAmount, formatFood, scale } from './amounts.ts';
+import { isDish, measure, type Lookup } from './macros.ts';
 import { addDays } from './plan.ts';
 import type { Batch, Item, Meal, Recipe, Unit } from './schema.ts';
 
 /** A recipe with the names of what goes in. */
 export type PrepRecipe = Recipe & { names: Record<string, string> };
-/** How much to cook, in dry or raw grams of the main ingredient. */
+/** How much to cook, in dry or raw grams of the main ingredient. A dish: in portions. */
 export type Pick = { id: string; g: number };
 
 /** What a planned meal needs and no box covers. Fields as in `ToCook`. */
-export type Lacking = Omit<ToCook, 'title' | 'basis' | 'meals' | 'with'> & { meal: { id: string; title: string; date: string } };
+export type Lacking = Omit<ToCook, 'title' | 'basis' | 'dish' | 'meals' | 'with'> & { meal: { id: string; title: string; date: string } };
 export type ToCook = {
   component_id: string; title: string; basis: 'dry' | 'raw';
+  /** A dish: `g` is a number of portions. */
+  dish: boolean;
   /** Dry or raw grams. null when only the cooked weight is known and it was never weighed before. */
   g: number | null;
   /** Worked out from the last batch, because the plan only says the cooked weight. The next batch will differ a little. */
@@ -43,9 +45,11 @@ function keeps(component_id: string, all: Lacking[], look: Lookup, cooked_on: st
   if (!c) return null;
   const uses = c.fridge_days === null ? all : all.filter((l) => l.meal.date <= addDays(cooked_on, c.fridge_days!));
   if (!uses.length) return null;
-  const g = uses.some((l) => l.g === null) ? null : Math.round(uses.reduce((n, l) => n + l.g!, 0));
+  const dish = isDish(recipe);
+  const sum = uses.reduce((n, l) => n + (l.g ?? 0), 0);
+  const g = uses.some((l) => l.g === null) ? null : dish ? +sum.toFixed(2) : Math.round(sum);
   const meals = [...new Map(uses.map((l) => [l.meal.id, l.meal])).values()];
-  return { component_id, title: recipe.title, basis: c.basis, g, about: uses.find((l) => l.about)?.about ?? null, cooked_g: uses.reduce((n, l) => n + l.cooked_g, 0), meals };
+  return { component_id, title: recipe.title, basis: c.basis, dish, g, about: uses.find((l) => l.about)?.about ?? null, cooked_g: uses.reduce((n, l) => n + l.cooked_g, 0), meals };
 }
 /** Food that later meals need cooked and that this meal cooks too. Decided in the plan (`set`), or only possible because it is the same food. `later`: what meals after this one lack. */
 export function cookAlong(meal: Meal, items: Item[], later: Lacking[], look: Lookup): Along[] {
@@ -53,15 +57,19 @@ export function cookAlong(meal: Meal, items: Item[], later: Lacking[], look: Loo
     const set = meal.also_cook.includes(component_id);
     const recipe = look.recipe(component_id);
     const main = recipe?.items.find((i) => i.key === recipe.component?.main_item);
-    const key = items.find((i) => i.amount > 0 && i.ingredient_id && i.ingredient_id === main?.ingredient_id && i.state === main.state)?.key ?? null;
+    // A dish is more than its main ingredient, so only the plan decides that.
+    const key = recipe && isDish(recipe) ? null : items.find((i) => i.amount > 0 && i.ingredient_id && i.ingredient_id === main?.ingredient_id && i.state === main.state)?.key ?? null;
     const one = (set || key) && keeps(component_id, all, look, meal.date);
     return one ? [{ ...one, key, set }] : [];
   });
 }
 
+/** "300 g", or of a dish "2 portions". */
+export const cookText = (t: { g: number | null; cooked_g: number; about: unknown; dish: boolean }) => (t.g === null ? `${formatAmount(t.cooked_g, 'g')} cooked` : `${t.about ? '~' : ''}${formatFood(t.g, t.dish ? 'pc' : 'g', true)}`);
+
 export const mainItem = (r: Recipe) => r.items.find((i) => i.key === r.component!.main_item)!;
-/** The number of servings that uses this much of the main ingredient. */
-export const servingsFor = (r: Recipe, g: number) => (g * r.base_servings) / mainItem(r).amount;
+/** The number of servings that uses this much of the main ingredient. Of a dish it is the number of portions. */
+export const servingsFor = (r: Recipe, g: number) => (g * r.base_servings) / measure(r)!.size;
 
 type Chosen = { recipe: PrepRecipe; g: number };
 export type Together = { key: string; food: string; name: string; amount: number; unit: Unit; state: string; for: string[] };

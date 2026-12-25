@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { IngredientView } from '../../server/db.ts';
 import type { KitchenView, OftenFood } from '../../server/plan.ts';
-import { formatAmount } from '../../shared/amounts.ts';
+import { formatAmount, formatPortions } from '../../shared/amounts.ts';
 import { today } from '../../shared/plan.ts';
 import { clockNow } from '../../shared/today.ts';
 import type { Nutrient, Unit } from '../../shared/schema.ts';
@@ -41,7 +41,9 @@ export function AtePage({ date }: { date: string }) {
 
   const boxes = (kitchen?.foods ?? []).filter((f) => f.component_id && f.cooked_left);
   const found = q ? [
-    ...boxes.filter((f) => f.name.toLowerCase().includes(q)).map((f) => ({ key: f.key, name: f.name, hint: `${formatAmount(f.cooked_left!, 'g')} cooked`, food: { component_id: f.component_id!, name: f.name, text: '', unit: 'g', units: ['g'] } as Chosen })),
+    ...boxes.filter((f) => f.name.toLowerCase().includes(q)).map((f) => ({ key: f.key, name: f.name, hint: `${f.component?.dish ? `${formatPortions(f.left!.amount)}, ` : ''}${formatAmount(f.cooked_left!, 'g')} cooked`,
+      // Of a dish one portion, in grams as on the scale.
+      food: { component_id: f.component_id!, name: f.name, text: f.component?.dish ? String(Math.round(f.cooked_left! / Math.max(1, f.left!.amount))) : '', unit: 'g', units: ['g'] } as Chosen })),
     ...(ingredients ?? []).filter((i) => i.name.toLowerCase().includes(q)).map((i) => ({ key: i.id, name: i.name, hint: '', food: chosen(i) })),
   ].slice(0, 8) : [];
   function chosen(i: IngredientView): Chosen {

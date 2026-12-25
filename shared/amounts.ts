@@ -40,6 +40,14 @@ export function formatAmount(q: number, unit: Unit): string {
   }
 }
 
+/** "1 portion", "2½ portions". */
+export function formatPortions(n: number): string {
+  const quarters = Math.abs(n * 4 - Math.round(n * 4)) < 0.05;
+  return `${quarters ? fraction(n, 0.25) : trim(n, 2)} ${n > 0 && n <= 1.005 ? 'portion' : 'portions'}`;
+}
+/** Of cooked dishes "pc" means portions. */
+export const formatFood = (q: number, unit: Unit, component: boolean) => (component && unit === 'pc' ? formatPortions(q) : formatAmount(q, unit));
+
 /** Grams for an amount, or null when the ingredient's weight per piece or teaspoon is unknown. */
 export function toGrams(q: number, unit: Unit, per: { g_per_pc: number | null; g_per_tsp: number | null }): number | null {
   if (unit === 'g') return q;

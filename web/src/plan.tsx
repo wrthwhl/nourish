@@ -3,7 +3,7 @@ import { Title, Turn } from './top.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeSummary } from '../../server/db.ts';
 import type { ChangeView, DayView, MealView, PlanningView, WeekView } from '../../server/plan.ts';
-import { formatAmount } from '../../shared/amounts.ts';
+import { formatFood } from '../../shared/amounts.ts';
 import { TARGETS, addDays, today, type MealMacros, dayMacros } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
@@ -30,7 +30,7 @@ const number = format({ day: 'numeric' });
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 export const amountText = (m: MealView, key: string) => {
   const it = m.recipe.items.find((i) => i.key === key)!;
-  return formatAmount(it.amount, it.unit) + (it.state === 'as_sold' ? '' : ` ${it.state}`);
+  return formatFood(it.amount, it.unit, !!it.component_id) + (it.state === 'as_sold' ? '' : ` ${it.state}`);
 };
 
 /** Saves changes to the plan and says what went wrong. `busy` is also true without internet, `sending` is not.

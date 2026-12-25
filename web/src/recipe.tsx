@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
 import type { MealView } from '../../server/plan.ts';
-import { formatAmount, scale, splitText, unscale } from '../../shared/amounts.ts';
+import { formatAmount, formatFood, scale, splitText, unscale } from '../../shared/amounts.ts';
+import { isDish } from '../../shared/macros.ts';
 import { isEnough } from '../../shared/prep.ts';
 import type { Component, Item, Phase } from '../../shared/schema.ts';
 import { Cook } from './cook.tsx';
@@ -25,8 +26,8 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
 
   const servings = progress.servings || recipe.base_servings;
   const update = (p: Partial<Progress>) => setProgress({ ...progress, ...p });
-  // A component is scaled by its main ingredient, also while cooking it.
-  const main = recipe.component?.main_item;
+  // A component is scaled by its main ingredient, also while cooking it. A dish by its portions.
+  const main = isDish(recipe) ? undefined : recipe.component?.main_item;
   if (cooking) return <Cook recipe={recipe} home={`/r/${id}`} servings={servings} progress={progress} update={update}
     amount={main ? (i) => (i.key !== main ? <b>{itemAmount(recipe, i, servings)}</b> : <label class="scale"><NumberInput label={`Amount of ${recipe.names[i.key]}`} value={+scale(i.amount, recipe.base_servings, servings).toFixed(1)}
       onSave={(g) => update({ servings: (g * recipe.base_servings) / i.amount })} /> {i.unit}</label>) : undefined} />;
@@ -72,9 +73,9 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
 
 function RecipeMacros({ recipe, servings }: { recipe: RecipeView; servings: number }) {
   const per = recipe.macros_per_serving;
-  const main = recipe.component && recipe.items.find((i) => i.key === recipe.component!.main_item);
+  const main = recipe.component && !isDish(recipe) && recipe.items.find((i) => i.key === recipe.component!.main_item);
   if (main) return <MacroCard perServing={per} title={`Per 100 g ${recipe.component!.basis}`} factor={(recipe.base_servings * 100) / main.amount} />;
-  return <MacroCard perServing={per} title="Per serving" note={servings === 1 ? undefined : `${+servings.toFixed(2)} servings: ${Math.round(per.totals.kcal * servings)} kcal`} />;
+  return <MacroCard perServing={per} title={recipe.component ? 'Per portion' : 'Per serving'} note={servings === 1 ? undefined : `${+servings.toFixed(2)} ${recipe.component ? 'portions' : 'servings'}: ${Math.round(per.totals.kcal * servings)} kcal`} />;
 }
 
 const BackButton = () => <button class="back" onClick={() => goUp('/recipes')}>‹ Back</button>;
@@ -83,7 +84,8 @@ const BackButton = () => <button class="back" onClick={() => goUp('/recipes')}>�
 function Scaling({ recipe, servings, onChange }: { recipe: RecipeView; servings: number; onChange: (s: number) => void }) {
   const main = recipe.component && recipe.items.find((i) => i.key === recipe.component!.main_item);
   const reset = servings !== recipe.base_servings && <button class="link" onClick={() => onChange(0)}>Reset</button>;
-  if (recipe.component && main) {
+  const dish = isDish(recipe);
+  if (recipe.component && main && !dish) {
     return (
       <div class="scaling">
         <label>Making <NumberInput value={+scale(main.amount, recipe.base_servings, servings).toFixed(1)}
@@ -95,7 +97,7 @@ function Scaling({ recipe, servings, onChange }: { recipe: RecipeView; servings:
   return (
     <div class="scaling">
       <button aria-label="Fewer servings" disabled={servings <= 1} onClick={() => onChange(Math.max(1, Math.ceil(servings) - 1))}>−</button>
-      <output>{+servings.toFixed(2)} {servings === 1 ? 'serving' : 'servings'}</output>
+      <output>{+servings.toFixed(2)} {dish ? 'portion' : 'serving'}{servings === 1 ? '' : 's'}</output>
       <button aria-label="More servings" onClick={() => onChange(Math.floor(servings) + 1)}>+</button>
       {reset}
     </div>
@@ -135,14 +137,18 @@ export const allThatIsLeft = (recipe: Cookable, item: Item) => {
 /** What a cooked amount was made from. */
 export const madeFrom = (recipe: Cookable, item: Item, basis?: string) => {
   const part = recipe.cooked?.[item.key];
+  // Of a dish the amount already says how many portions.
+  if (item.component_id && item.unit === 'pc') return allThatIsLeft(recipe, item) || null;
   return part ? [`${formatAmount(part.basis_g, 'g')} ${item.state === 'cooked' ? basis ?? 'before cooking' : STATE[item.state]}`, allThatIsLeft(recipe, item)].filter(Boolean).join(' · ') : null;
 };
 
 /** What to put on the scale: cooked grams from a box. A component is otherwise in dry or raw weight while you hold it cooked, so its amount always says which. */
 export const itemAmount = (recipe: Cookable, item: Item, servings: number) => {
   const part = cookedPart(recipe, item);
+  const amount = formatFood(scale(item.amount, recipe.base_servings, servings), item.unit, !!item.component_id);
+  if (item.component_id && item.unit === 'pc') return `${amount}${part ? ` (${formatAmount(part.cooked_g, 'g')}${part.rest ? `, ${formatFood(part.rest, 'pc', true)} to cook` : ''})` : ''}`;
   if (part) return `${formatAmount(part.cooked_g, 'g')} cooked${part.rest ? ` + ${formatAmount(part.rest, 'g')} ${STATE[item.state]} to cook` : ''}`;
-  return formatAmount(scale(item.amount, recipe.base_servings, servings), item.unit) + (item.component_id && STATE[item.state] ? ` (${STATE[item.state]})` : '');
+  return amount + (item.component_id && STATE[item.state] ? ` (${STATE[item.state]})` : '');
 };
 
 /** "Salmon fillets" instead of the whole product name, where only the food matters. */

@@ -3,13 +3,16 @@ import { useState } from 'preact/hooks';
 import type { RecipeSummary, RecipeView } from '../../server/db.ts';
 import type { PrepRecipe } from '../../shared/prep.ts';
 import type { KitchenView } from '../../server/plan.ts';
-import { formatAmount, scale } from '../../shared/amounts.ts';
+import type { IngredientView } from '../../server/db.ts';
+import { formatAmount, formatPortions, scale } from '../../shared/amounts.ts';
+import { isDish } from '../../shared/macros.ts';
 import { addDays, today } from '../../shared/plan.ts';
-import type { Place } from '../../shared/schema.ts';
+import type { Food, Place } from '../../shared/schema.ts';
 import { Left } from './confirm.tsx';
 import { parseNumber, useData, useDraft } from './data.ts';
 import { Link } from './nav.tsx';
 import { Back, newId, shortDate, useChange } from './plan.tsx';
+import { Pick } from './stock.tsx';
 
 const g = (n: number) => formatAmount(n, 'g');
 
@@ -20,7 +23,7 @@ export function WeighCard({ recipe, servings, open = false, ...extra }: { recipe
   const [shown, setShown] = useState(open);
   const main = recipe.items.find((i) => i.key === recipe.component!.main_item)!;
   if (!shown && !open) return <p class="add-row"><button onClick={() => setShown(true)}>Weigh what you cooked</button></p>;
-  return <Weigh recipe={recipe} basis={+scale(main.amount, recipe.base_servings, servings).toFixed(0)} {...extra} />;
+  return <Weigh recipe={recipe} basis={isDish(recipe) ? +servings.toFixed(2) : +scale(main.amount, recipe.base_servings, servings).toFixed(0)} {...extra} />;
 }
 
 function Weigh({ recipe, basis, draft = '', rest = false, onSaved }: { recipe: PrepRecipe; basis: number | null } & Extra) {
@@ -32,28 +35,33 @@ function Weigh({ recipe, basis, draft = '', rest = false, onSaved }: { recipe: P
   const [second, setSecond] = useDraft<string | undefined>(`${field}/second`, undefined);
   const [place, setPlace] = useState<Place>('fridge');
   const [useBy, setUseBy] = useDraft(`${field}/by`, c.fridge_days === null ? '' : addDays(today(), c.fridge_days));
+  const dish = isDish(recipe);
+  const pot = usePot(recipe, field);
   const [wrong, setWrong] = useState('');
   const [saved, setSaved] = useState<string>();
   const name = recipe.names[c.main_item];
-  if (saved) return <Weighed id={saved} recipe={recipe} again={() => { setCooked(''); setSecond(undefined); setSaved(undefined); }} />;
+  if (saved) return <Weighed id={saved} recipe={recipe} again={() => { pot.reset(); setCooked(''); setSecond(undefined); setSaved(undefined); }} />;
   const [a, b, two] = [into, cooked, second ?? ''].map(parseNumber);
   return (
     <form class="card weigh" onSubmit={async (e) => {
       e.preventDefault();
-      if (!a || !b) return setWrong('Give both weights.');
+      if (!a || !b) return setWrong(dish ? 'Give the portions and the weight.' : 'Give both weights.');
+      const items = dish && !rest ? pot.items(a) : null;
+      if (items === undefined) return setWrong('Give an amount for everything that went in.');
       if (second !== undefined && (!two || two >= b)) return setWrong('The second box must weigh less than everything together.');
       if (place === 'fridge' && !useBy) return setWrong('Give a use-by date.');
       setWrong('');
       const id = newId();
       const use_by = place === 'fridge' ? useBy : null;
       const boxes = (two ? [b - two, two] : [b]).map((cooked_g) => ({ cooked_g, place, use_by }));
-      if (await run('weighed', { id, component_id: recipe.id, basis_g: a, cooked_g: b, boxes })) (onSaved ?? setSaved)(id);
+      if (await run('weighed', { id, component_id: recipe.id, basis_g: a, cooked_g: b, boxes, items })) (onSaved ?? setSaved)(id);
     }}>
       <h2>{rest ? 'Weigh what you put away' : 'Weigh what you cooked'}</h2>
       <p class="quiet">{rest ? 'Only the rest, not what you eat now, and without the box.' : 'Before you eat from it, and without the box.'}</p>
-      <label class="field">{name}, {c.basis}{rest && ', this part'}<span><input class="number" inputMode="decimal" value={into} onInput={(e) => setInto(e.currentTarget.value)} /> g</span></label>
+      <label class="field">{dish ? 'Portions' : `${name}, ${c.basis}`}{rest && ', this part'}<span><input class="number" inputMode="decimal" value={into} onInput={(e) => setInto(e.currentTarget.value)} />{!dish && ' g'}</span></label>
       <label class="field">{rest ? 'Cooked, this part' : 'Cooked, all together'}<span><input class="number" inputMode="decimal" value={cooked} onInput={(e) => setCooked(e.currentTarget.value)} /> g</span></label>
       {second !== undefined && <label class="field">Of that in the second box<span><input class="number" inputMode="decimal" value={second} onInput={(e) => setSecond(e.currentTarget.value)} /> g</span></label>}
+      {dish && !rest && <Pot pot={pot} recipe={recipe} portions={a || recipe.base_servings} />}
       {c.freezer && <label class="field">Freeze it<input type="checkbox" checked={place === 'freezer'} onChange={(e) => setPlace(e.currentTarget.checked ? 'freezer' : 'fridge')} /></label>}
       {place === 'fridge' && <label class="field">Use by<input type="date" value={useBy} onChange={(e) => setUseBy(e.currentTarget.value)} /></label>}
       {place === 'fridge' && c.fridge_days === null && <p class="quiet">This recipe has no fridge days yet, so please choose a date.</p>}
@@ -61,6 +69,57 @@ function Weigh({ recipe, basis, draft = '', rest = false, onSaved }: { recipe: P
       <button class="primary" disabled={busy}>Save</button>{' '}
       <button type="button" class="link" onClick={() => setSecond(second === undefined ? '' : undefined)}>{second === undefined ? 'Split into 2 boxes' : 'Only one box'}</button>
     </form>
+  );
+}
+
+type Extras = { key: string; name: string; ingredient_id: string | null; component_id: string | null; text: string; unit: Food['unit']; state: Food['state']; /** Typed as cooked grams from its box. */ factor: number }[];
+/** What really went into the pot. Nothing is saved while it is as in the recipe. */
+function usePot(recipe: PrepRecipe, field: string) {
+  const [typed, setTyped] = useDraft<Record<string, string>>(`${field}/pot`, {});
+  const [extras, setExtras] = useDraft<Extras>(`${field}/extras`, []);
+  const amountOf = (key: string, portions: number) => +scale(recipe.items.find((i) => i.key === key)!.amount, recipe.base_servings, portions).toFixed(2);
+  return {
+    typed, setTyped, extras, setExtras, amountOf,
+    reset: () => { setTyped({}); setExtras([]); },
+    /** null: as in the recipe. undefined: an amount is missing. */
+    items: (portions: number): Omit<Food, 'batch_id'>[] | null | undefined => {
+      const all = [
+        ...recipe.items.map(({ group, note, ...i }) => ({ ...i, amount: typed[i.key] === undefined ? amountOf(i.key, portions) : parseNumber(typed[i.key]!) })),
+        ...extras.map(({ name, text, factor, ...x }) => { const n = parseNumber(text); return { ...x, amount: n ? +(n * factor).toFixed(4) : null }; }),
+      ];
+      if (all.some((i) => i.amount == null)) return undefined;
+      const same = !extras.length && recipe.items.every((i) => typed[i.key] === undefined || parseNumber(typed[i.key]!) === amountOf(i.key, portions));
+      return same ? null : (all as Omit<Food, 'batch_id'>[]).filter((i) => i.amount > 0);
+    },
+  };
+}
+
+function Pot({ pot, recipe, portions }: { pot: ReturnType<typeof usePot>; recipe: PrepRecipe; portions: number }) {
+  const { data: kitchen } = useData<KitchenView>('kitchen');
+  const [adding, setAdding] = useState(false);
+  const { typed, setTyped, extras, setExtras } = pot;
+  const changed = Object.keys(typed).length > 0 || extras.length > 0;
+  const add = (x: Omit<Extras[number], 'key' | 'text'>) => {
+    const base = (x.ingredient_id ?? x.component_id)!.replace(/\W/g, '_');
+    let key = base;
+    for (let n = 2; [...recipe.items, ...extras].some((i) => i.key === key); n++) key = `${base}_${n}`;
+    setExtras([...extras, { ...x, key, text: '' }]);
+    setAdding(false);
+  };
+  const boxes = (kitchen?.foods ?? []).filter((f) => f.component_id && f.component_id !== recipe.id && f.cooked_left && f.left?.amount).map((f) => ({
+    name: f.name, pick: () => add({ name: f.name, ingredient_id: null, component_id: f.component_id, unit: f.left!.unit, state: f.component!.dish ? 'as_sold' : f.component!.basis, factor: f.left!.amount / f.cooked_left! }),
+  }));
+  const pick = (i: IngredientView) => add({ name: i.name, ingredient_id: i.id, component_id: null, unit: 'g', state: i.values_state, factor: 1 });
+  return (
+    <details class="pot" open={changed}>
+      <summary>Something else than in the recipe?</summary>
+      <p class="quiet">For the whole pot. The recipe stays as it is.</p>
+      {recipe.items.map((i) => <label class="field" key={i.key}>{recipe.names[i.key]}<span><input class="number" inputMode="decimal" value={typed[i.key] ?? String(pot.amountOf(i.key, portions))} onFocus={(e) => e.currentTarget.select()} onInput={(e) => setTyped({ ...typed, [i.key]: e.currentTarget.value })} /> {i.unit}</span></label>)}
+      {extras.map((x) => <div class="field" key={x.key}><span>{x.name}{x.component_id && <small class="note">cooked weight</small>} <button type="button" class="link" aria-label={`Remove ${x.name}`} onClick={() => setExtras(extras.filter((y) => y.key !== x.key))}>Remove</button></span>
+        <span><input class="number" inputMode="decimal" aria-label={`Amount of ${x.name}`} value={x.text} onInput={(e) => setExtras(extras.map((y) => (y.key === x.key ? { ...y, text: e.currentTarget.value } : y)))} /> {x.component_id ? 'g' : x.unit}</span></div>)}
+      {adding ? <><Pick placeholder="What else went in?" pick={pick} boxes={boxes} /><button type="button" class="link" onClick={() => setAdding(false)}>Cancel</button></>
+        : <button type="button" class="link" onClick={() => setAdding(true)}>+ Something else</button>}
+    </details>
   );
 }
 
@@ -74,7 +133,7 @@ export function Weighed({ id, recipe, again }: { id: string; recipe: PrepRecipe;
   return (
     <section class="card" role="status">
       <h2>Saved</h2>
-      {batch && <p>{g(batch.basis_g)} {recipe.component!.basis} gave <b>{g(batch.cooked_g)}</b> cooked.</p>}
+      {batch && <p>{isDish(recipe) ? formatPortions(batch.basis_g) : `${g(batch.basis_g)} ${recipe.component!.basis}`} gave <b>{g(batch.cooked_g)}</b> cooked.</p>}
       {[...meals.values()].map((n) => <p key={n[0]!.meal_id}><Link to={`/meal/${n[0]!.meal_id}`}>{n[0]!.title}</Link>, {n[0]!.date === today() ? 'today' : shortDate(n[0]!.date)}: <b>{g(n.reduce((s, x) => s + x.g, 0))}</b></p>)}
       {batch && !meals.size && <p class="quiet">No planned meal uses it yet.</p>}
       {checking && <Left ids={[id]} title="Taken out of your pantry" reload={[]} close={() => setChecking(false)} />}

@@ -1,7 +1,7 @@
 // Marks planned meals as eaten or skipped. Only then do they come off the stock.
 import { useEffect, useState } from 'preact/hooks';
 import type { AfterMeal, MealView } from '../../server/plan.ts';
-import { formatAmount } from '../../shared/amounts.ts';
+import { formatAmount, formatFood } from '../../shared/amounts.ts';
 import { today } from '../../shared/plan.ts';
 import type { PlanChangeInput } from '../../shared/schema.ts';
 import type { LeftNow, LessInBox, OpenMeal } from '../../shared/stock.ts';
@@ -77,7 +77,7 @@ export function Left({ ids, title, link = false, reload, close }: { ids: string[
   const pick = async (f: LeftNow) => {
     if (await change(...f.fix.map(({ id, base_version, amount }): PlanChangeInput => ({ kind: 'stock', id, base_version, data: { amount } })))) setPicked([...picked, f.key]);
   };
-  const text = (a: LeftNow['left']) => formatAmount(a.amount, a.unit);
+  const text = (a: LeftNow['left'], key: string) => formatFood(a.amount, a.unit, key.startsWith('c/'));
   return (
     <div class="ask" role="status">
       {less?.length ? <><p><b>{title}.</b></p>{less}<p>Is this what is left now?</p></> : <p><b>{title}.</b> Is this what is left now?</p>}
@@ -88,8 +88,8 @@ export function Left({ ids, title, link = false, reload, close }: { ids: string[
         return (
           <div class="confirm" key={f.key}>
             <span class="name">{f.name}{f.cooked && !/^cooked/i.test(f.name) && <small> cooked</small>}</span>
-            <button aria-pressed={!other} disabled={busy || other}>{text(f.left)}</button>
-            <button aria-pressed={other} disabled={busy || other} onClick={() => pick(f)}>{text(f.other)}</button>
+            <button aria-pressed={!other} disabled={busy || other}>{text(f.left, f.key)}</button>
+            <button aria-pressed={other} disabled={busy || other} onClick={() => pick(f)}>{text(f.other, f.key)}</button>
           </div>
         );
       })}

@@ -2,7 +2,8 @@
 import { useState } from 'preact/hooks';
 import type { IngredientView, RecipeSummary, RecipeView } from '../../server/db.ts';
 import type { KitchenView, MealView } from '../../server/plan.ts';
-import { formatAmount } from '../../shared/amounts.ts';
+import { formatFood } from '../../shared/amounts.ts';
+import { measure } from '../../shared/macros.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
 import { AlongCard } from './along.tsx';
 import { BoxRest, MealAmount, plainKey, useMealEdit } from './amount.tsx';
@@ -104,7 +105,7 @@ function Row({ meal, item, busy, save }: { meal: MealView; item: Item; busy: boo
         {out ? <s>{name}</s> : item.component_id ? <Link to={`/r/${item.component_id}`}>{name}</Link> : name}
         {!out && madeFrom(meal.recipe, item) && <small class="note">{madeFrom(meal.recipe, item)}</small>}
         {item.note && <small class="note">{item.note}</small>}
-        {original !== undefined && <small class="note">Recipe: {formatAmount(original, item.unit)}</small>}
+        {original !== undefined && <small class="note">Recipe: {formatFood(original, item.unit, !!item.component_id)}</small>}
         <BoxRest meal={meal} item={item} busy={busy} save={save} />
       </div>
       <MealAmount meal={meal} item={item} save={save} />
@@ -129,7 +130,9 @@ function AddFood({ meal, save, close }: { meal: MealView; save: (item: MealData[
   ];
   const q = search.trim().toLowerCase();
   const found = q ? all.filter((f) => f.name.toLowerCase().includes(q)).slice(0, 8) : [];
-  const [basis, setBasis] = useState<'dry' | 'raw'>();
+  /** How the component is measured: dry or raw grams, or portions. */
+  const [by, setBy] = useState<ReturnType<typeof measure>>(null);
+  const dish = by?.unit === 'pc';
   const [cooked, setCooked] = useState(false);
   const { data: kitchen } = useData<KitchenView>('kitchen');
   const inBox = (f: Food) => f.component && !!kitchen?.foods.find((x) => x.component_id === f.id)?.cooked_left;
@@ -137,16 +140,25 @@ function AddFood({ meal, save, close }: { meal: MealView; save: (item: MealData[
     setFood(f);
     setUnit(f.units[0]!);
     setCooked(inBox(f));
-    if (f.component) setBasis((await load<RecipeView>(`recipes/${f.id}`).catch(() => null))?.component?.basis);
+    setBy(null);
+    if (!f.component) return;
+    const recipe = await load<RecipeView>(`recipes/${f.id}`).catch(() => null);
+    const now = recipe && measure(recipe);
+    setBy(now);
+    if (now?.unit === 'pc') {
+      setCooked(false);
+      setUnit('pc');
+      setAmount('1');
+    }
   };
   const submit = async (e: Event) => {
     e.preventDefault();
     const n = parseNumber(amount);
     if (!food || !n) return setMessage('Give an amount.');
-    if (food.component && !basis) return setMessage('No connection to Nourish');
+    if (food.component && !by) return setMessage('No connection to Nourish');
     let key = food.id.replace(/\W/g, '_');
     while ([...meal.items, ...meal.recipe.items].some((i) => plainKey(i.key) === key)) key += '_2';
-    const state = food.component ? (cooked ? 'cooked' : basis!) : ingredients!.find((i) => i.id === food.id)!.values_state;
+    const state = food.component ? (cooked ? 'cooked' : by!.state) : ingredients!.find((i) => i.id === food.id)!.values_state;
     if (await save({ key, ingredient_id: food.component ? null : food.id, component_id: food.component ? food.id : null, amount: n, unit, state, note: '' })) close();
   };
   return (
@@ -154,11 +166,11 @@ function AddFood({ meal, save, close }: { meal: MealView; save: (item: MealData[
       <h2>Add an ingredient</h2>
       {food ? (
         <form onSubmit={submit}>
-          <p><b>{food.name}</b>{food.component && basis && !inBox(food) && <span class="quiet"> · {basis} weight</span>} <button type="button" class="link" onClick={() => setFood(undefined)}>Other</button></p>
-          {inBox(food) && basis && <div class="choice" role="group" aria-label="Weighed"><button type="button" aria-pressed={cooked} onClick={() => setCooked(true)}>Cooked weight</button><button type="button" aria-pressed={!cooked} onClick={() => setCooked(false)}>{basis === 'dry' ? 'Dry' : 'Raw'} weight</button></div>}
+          <p><b>{food.name}</b>{food.component && by && !dish && !inBox(food) && <span class="quiet"> · {by.state} weight</span>} <button type="button" class="link" onClick={() => setFood(undefined)}>Other</button></p>
+          {inBox(food) && by && !dish && <div class="choice" role="group" aria-label="Weighed"><button type="button" aria-pressed={cooked} onClick={() => setCooked(true)}>Cooked weight</button><button type="button" aria-pressed={!cooked} onClick={() => setCooked(false)}>{by.state === 'dry' ? 'Dry' : 'Raw'} weight</button></div>}
           <div class="row">
             <input class="number" inputMode="decimal" aria-label="Amount" autoFocus value={amount} onInput={(e) => setAmount(e.currentTarget.value)} />
-            <select aria-label="Unit" value={unit} onChange={(e) => setUnit(e.currentTarget.value as Unit)}>{food.units.map((u) => <option key={u}>{u}</option>)}</select>
+            {dish ? 'portions' : <select aria-label="Unit" value={unit} onChange={(e) => setUnit(e.currentTarget.value as Unit)}>{food.units.map((u) => <option key={u}>{u}</option>)}</select>}
             <button class="primary">Add</button><button type="button" class="link" onClick={close}>Cancel</button>
           </div>
           {message && <p class="bad">{message}</p>}

@@ -1,7 +1,7 @@
 // Macros are calculated here every time and never stored.
 // Whatever cannot be counted is named, never treated as zero.
 import { toGrams } from './amounts.ts';
-import { NUTRIENTS, type Batch, type Ingredient, type Item, type Nutrient, type RecipeData, type State } from './schema.ts';
+import { NUTRIENTS, type Batch, type Ingredient, type Item, type Nutrient, type Food, type RecipeData, type State } from './schema.ts';
 
 export type Totals = Record<Nutrient, number>;
 export type Gap = { name: string; reason: string; nutrients: Nutrient[] };
@@ -11,7 +11,18 @@ export type Lookup = {
   recipe(id: string): RecipeData | undefined;
   /** Weighed batches, newest first. */
   batches?(): Batch[];
+  /** The batch a planned meal takes this item from, if something else than the recipe went into a batch of it. */
+  boxFor?(meal_id: string, item: Item): string | undefined;
 };
+
+/** A mixed dish such as chili: stored, planned and eaten in portions. Other components are measured by the dry or raw weight of their main ingredient. */
+export const isDish = (r: Pick<RecipeData, 'component'>) => !!r.component?.dish;
+/** How a component is measured, and how much of that its recipe makes. */
+export function measure(r: RecipeData): { size: number; unit: 'g' | 'pc'; state: State } | null {
+  if (isDish(r)) return { size: r.base_servings, unit: 'pc', state: 'as_sold' };
+  const main = r.component && r.items.find((i) => i.key === r.component!.main_item);
+  return main ? { size: main.amount, unit: 'g', state: r.component!.basis } : null;
+}
 
 export const zero = (): Totals => ({ kcal: 0, protein_g: 0, fat_g: 0, carbs_g: 0, fibre_g: 0, sodium_mg: 0 });
 const ALL = [...NUTRIENTS];
@@ -45,21 +56,22 @@ function times(t: Totals, f: number): Totals {
   return out;
 }
 
-/** Totals for one item as written. */
-export function itemMacros(item: Item, look: Lookup, path: string[] = []): Macros {
+/** Totals for one item as written. `batch`: where it comes from, because something else than the recipe may have gone into it. */
+export function itemMacros(item: Item, look: Lookup, path: string[] = [], batch?: Batch): Macros {
   const gap = (name: string, reason: string, nutrients = ALL): Macros => ({ totals: zero(), gaps: [{ name, reason, nutrients }] });
 
   if (item.component_id) {
     const comp = look.recipe(item.component_id);
     if (!comp?.component) return gap(item.component_id, 'component not found');
     if (path.includes(comp.id)) return gap(comp.title, 'contains itself');
-    if (item.unit !== 'g') return gap(comp.title, 'amount is not in g');
     if (item.state === 'cooked') return gap(comp.title, 'cooked weight, needs a weighed batch');
-    if (item.state !== comp.component.basis) return gap(comp.title, `amount is not in ${comp.component.basis} weight`);
-    const main = comp.items.find((i) => i.key === comp.component!.main_item);
-    if (!main) return gap(comp.title, 'main item not found');
-    const whole = recipeMacros(comp, look, path);
-    return { totals: times(whole.totals, item.amount / main.amount), gaps: whole.gaps };
+    const by = measure(comp);
+    if (!by) return gap(comp.title, 'main item not found');
+    if (item.unit !== by.unit) return gap(comp.title, `amount is not in ${by.unit === 'g' ? 'g' : 'portions'}`);
+    if (item.state !== by.state) return gap(comp.title, `amount is not in ${by.unit === 'g' ? `${by.state} weight` : 'portions'}`);
+    const made = batch?.component_id === comp.id && batch.items ? { items: contents(batch.items), size: batch.basis_g } : { items: comp.items, size: by.size };
+    const whole = recipeMacros({ ...comp, items: made.items }, look, path);
+    return { totals: times(whole.totals, item.amount / made.size), gaps: whole.gaps };
   }
 
   const ing = look.ingredient(item.ingredient_id!);
@@ -73,3 +85,6 @@ export function itemMacros(item: Item, look: Lookup, path: string[] = []): Macro
   for (const n of NUTRIENTS) totals[n] = ((ing[n] ?? 0) * grams) / 100;
   return { totals, gaps: missing.length ? [{ name: ing.name, reason: 'value missing', nutrients: missing }] : [] };
 }
+
+/** What went into a batch, as recipe items. */
+export const contents = (foods: Food[]): Item[] => foods.map((f) => ({ group: '', note: '', ...f }));

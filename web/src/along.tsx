@@ -2,14 +2,13 @@
 import type { RecipeView } from '../../server/db.ts';
 import type { MealView } from '../../server/plan.ts';
 import { formatAmount, scale } from '../../shared/amounts.ts';
-import { servingsFor, type Along } from '../../shared/prep.ts';
+import { cookText as howMuch, servingsFor, type Along } from '../../shared/prep.ts';
 import { useData } from './data.ts';
 import { shortDate } from './plan.tsx';
 import { StepText, shortName, type Cookable } from './recipe.tsx';
 import { WeighCard } from './weigh.tsx';
 
 const g = (n: number) => formatAmount(n, 'g');
-const howMuch = (a: Along) => (a.g === null ? `${g(a.cooked_g)} cooked` : `${a.about ? '~' : ''}${g(a.g)}`);
 const forWhom = (a: Along) => a.meals.map((m) => `${m.title}, ${shortDate(m.date)}`).join(' and ');
 
 /** "300 g in all: 150 g of it for egg salad, Sat 26 Dec" */

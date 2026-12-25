@@ -66,6 +66,7 @@ export const componentSchema = z.object({
   main_item: z.string().describe('key of the item whose weight the component is measured by'),
   fridge_days: z.number().int().positive().nullable().default(null),
   freezer: z.boolean().default(false),
+  dish: z.boolean().default(false).describe('true for a mixed dish such as chili: stored, planned and eaten in portions (unit "pc"), base_servings is the number of portions it makes. Leave out of it what is added fresh when serving. false for food measured by weight, such as lentils'),
   thaw: text,
   reheat: text,
 });
@@ -76,7 +77,7 @@ const recipeFields = z.object({
   concept: z.string().describe('the idea and preferences behind the dish'),
   notes: z.string(),
   base_servings: z.number().positive().describe('the servings all amounts are written for'),
-  component: componentSchema.nullable().describe('set when this recipe makes storable food'),
+  component: componentSchema.nullable().describe('set when this recipe makes storable food.'),
   items: z.array(itemSchema).describe('replaces the whole list'),
   steps: z.array(stepSchema).describe('replaces the whole list'),
 });
@@ -267,31 +268,38 @@ export const stockSchema = stockFields.superRefine((s, ctx) => {
   const fail = (message: string) => ctx.addIssue({ code: 'custom', message, path: [] });
   if (!s.ingredient_id === !s.component_id) fail('set either ingredient_id or component_id');
   if ((s.amount === null) === (s.level === null)) fail('give either an amount or a level');
-  if (s.component_id && (s.unit !== 'g' || s.level)) fail('cooked food needs an amount in g');
+  if (s.component_id && s.level) fail('cooked food needs an amount');
   if (s.batch_id && !s.component_id) fail('only cooked food comes from a batch');
   if (s.best_before && s.component_id) fail('cooked food has a use-by date, not a best-before date');
 });
+
+/** One food that was eaten or cooked. `key` is that of the recipe item it was planned as. */
+const plainFood = itemSchema.omit({ group: true, note: true });
+const foodSchema = plainFood.extend({ batch_id: z.string().optional().describe('set by the app: the pot it came from, when something else than the recipe went into it') });
+export type Food = z.output<typeof foodSchema>;
 
 /** Cooked food that was weighed. What went in is the weight of the component's main item. */
 const batchFields = z.object({
   id: z.string(),
   component_id: z.string(),
-  basis_g: z.number().positive().describe('dry or raw weight of the main ingredient that went in'),
+  basis_g: z.number().positive().describe('dry or raw weight of the main ingredient that went in. For a dish: the number of portions, for example 2'),
   cooked_g: z.number().positive().describe('weight after cooking, before anything was eaten'),
   cooked_at: moment.describe('when it was weighed'),
   note: z.string(),
+  items: z.array(plainFood).min(1).nullable().describe('only when something else than the recipe went in: everything that did, for the whole batch, also food from a box (component_id). null: as in the recipe, scaled'),
 });
-export const batchSchema = batchFields;
-export const weighedSchema = batchFields.partial({ id: true, cooked_at: true, note: true }).extend({
+export const batchSchema = batchFields.superRefine(({ items }, ctx) => {
+  const fail = (message: string) => ctx.addIssue({ code: 'custom', message, path: ['items'] });
+  const twice = items?.find((f, i) => items.findIndex((g) => g.key === f.key) !== i);
+  if (twice) fail(`key "${twice.key}" is used twice`);
+  if (items?.some((f) => !f.ingredient_id === !f.component_id)) fail('set either ingredient_id or component_id');
+});
+export const weighedSchema = batchFields.partial({ id: true, cooked_at: true, note: true, items: true }).extend({
   boxes: z.array(z.object({
     cooked_g: z.number().positive(), place: z.enum(PLACES).default('fridge'),
     use_by: date.nullable().default(null).describe('leave out to use the fridge days of the recipe'),
   })).default([]).describe('leave out for one box with everything'),
 });
-
-/** One food that was eaten. `key` is that of the recipe item it was planned as. */
-const foodSchema = itemSchema.omit({ group: true, note: true });
-export type Food = z.output<typeof foodSchema>;
 
 /** What Marco did with a planned meal. Only an eaten meal comes off the stock. */
 const eatenFields = z.object({

@@ -18,10 +18,10 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
 - Ingredient: name, label values per 100 g (kcal, protein, fat, carbs, fibre, sodium), source (e.g. Migros product), cooking-loss notes.
 - Recipe (base): title, concept and preferences, ingredient amounts, steps. A step has a phase (batch, store, reheat, cook now, finish), an optional timer and optional component links. Acid (yuzu, lime) is added per serving and never batched. Greens, spinach, avocado and quark dollop are added at reheat or serving. Mushrooms are seared dry first.
   - **Decided:** amounts are stored for the servings the recipe is written for, and calculated for any other number.
-- Component: a recipe that makes storable food. Basis (dry or raw), storage (fridge days, freezer yes or no, thaw, reheat). Cooked lentils and chicken keep about 4 days in the fridge.
+- Component: a recipe that makes storable food. Basis (dry or raw, or portions for a mixed dish such as chili), storage (fridge days, freezer yes or no, thaw, reheat). Cooked lentils and chicken keep about 4 days in the fridge.
 - Plan: week of meal slots. A slot has a day, a role (e.g. post-gym, dinner), recipes plus deviations, and parts. Each part is sourced from a box (take out, reheat) or cooked fresh (cook now), or added at serving.
 - Prep session: any time, not only Sunday (e.g. a new lentil batch on Wednesday noon). It has an ordered task list across recipes, combined amounts, timers, ticks. Its output is Batches.
-- Batch: component, dry or raw grams in, cooked grams out (weighed), factor, cooked-on date.
+- Batch: component, dry or raw grams in (a dish: number of portions), cooked grams out (weighed), factor, cooked-on date, and what went in if that was not the recipe.
 - Box: batch, cooked grams, place (fridge or freezer), use-by, remaining grams.
 - Stock: other perishables and opened items, with amounts.
   - **Decided:** use-by dates belong to stock and boxes. An ingredient only holds the general rule ("use within 2 days of opening").

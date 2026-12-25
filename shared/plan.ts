@@ -1,6 +1,6 @@
 // The weekly plan: turns a meal into what is really eaten, adds up days and compares them with the targets.
 // Everything here is calculated every time and never stored.
-import { itemMacros, zero, type Gap, type Lookup, type Macros, type Totals } from './macros.ts';
+import { itemMacros, measure, zero, type Gap, type Lookup, type Macros, type Totals } from './macros.ts';
 import { NUTRIENTS, type Batch, type DayType, type Food, type Item, type MealData, type RecipeData, type Target } from './schema.ts';
 
 /** Today's date where Marco lives. Cloudflare's own clock runs on UTC. */
@@ -42,11 +42,17 @@ export function batchFor(look: Lookup, component_id: string, date: string): Batc
   });
 }
 /** Cooked grams as the dry or raw weight they were made from, if a weighed batch is known. */
-function inBasis(item: Item, look: Lookup, date: string): Item {
+function inBasis(item: Item, look: Lookup, b: Batch | undefined): Item {
   if (item.state !== 'cooked' || !item.component_id || item.unit !== 'g') return item;
-  const b = batchFor(look, item.component_id, date);
-  const basis = look.recipe(item.component_id)?.component?.basis;
-  return b && basis ? { ...item, amount: (item.amount * b.basis_g) / b.cooked_g, state: basis } : item;
+  const recipe = look.recipe(item.component_id);
+  const by = recipe && measure(recipe);
+  return b && by ? { ...item, amount: (item.amount * b.basis_g) / b.cooked_g, unit: by.unit, state: by.state } : item;
+}
+/** The batch an item comes from, as far as that matters for its values: for a cooked weight, or when something else than the recipe went in. */
+function batchOf(item: Item & Pick<Food, 'batch_id'>, look: Lookup, meal: MealData, eaten: boolean): Batch | undefined {
+  if (!item.component_id) return undefined;
+  const id = eaten ? item.batch_id : look.boxFor?.(meal.id, item);
+  return (id && look.batches?.().find((b) => b.id === id)) || (item.state === 'cooked' ? batchFor(look, item.component_id, meal.date) : undefined);
 }
 
 /** Items added to a meal get their own names, so they never clash with those of the recipe. */
@@ -83,7 +89,8 @@ export function mealMacros(meal: MealData, look: Lookup, foods?: Food[] | null, 
   const sodium: Source[] = [];
   for (const item of recipe.items) {
     if (item.amount === 0) continue;
-    const part = itemMacros(inBasis(item, look, meal.date), look, meal.recipe_id ? [meal.recipe_id] : []);
+    const batch = batchOf(item, look, meal, !!foods);
+    const part = itemMacros(inBasis(item, look, batch), look, meal.recipe_id ? [meal.recipe_id] : [], batch);
     for (const n of NUTRIENTS) totals[n] += part.totals[n];
     gaps.push(...part.gaps);
     const name = item.component_id ? look.recipe(item.component_id)?.title : look.ingredient(item.ingredient_id!)?.name;

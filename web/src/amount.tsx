@@ -18,7 +18,7 @@ export function useMealEdit(meal: MealView) {
   const set = (d: Partial<MealData>) => change({ kind: 'meal', id: meal.id, base_version: meal.version, data: d });
   // Once eaten, amounts are what was eaten. The plan stays as it was.
   const eaten = meal.eaten?.status === 'eaten' ? meal.eaten : null;
-  const setFoods = (items: Omit<Item, 'group' | 'note'>[]) => change({ kind: 'eaten', id: meal.id, base_version: eaten!.version, data: { foods: items.map(({ key, ingredient_id, component_id, amount, unit, state }) => ({ key, ingredient_id, component_id, amount, unit, state })) } });
+  const setFoods = (items: (Omit<Item, 'group' | 'note'> & Partial<Item>)[]) => change({ kind: 'eaten', id: meal.id, base_version: eaten!.version, data: { foods: items.map(({ group, note, ...f }) => f) } });
   /** null goes back to the amount in the recipe. */
   const setAmount = (key: string, amount: number | null) => {
     if (eaten) return setFoods(recipe.items.flatMap((i) => (i.key !== key ? [i] : isAdded(key) && !amount ? [] : [{ ...i, amount: amount ?? meal.from_recipe[key]! }])));
@@ -39,16 +39,18 @@ export function MealAmount({ meal, item, save }: { meal: MealView; item: Item; s
   const out = item.amount === 0;
   // Typed as it is on the scale: cooked grams, if all of it comes from a weighed box.
   const part = meal.recipe.cooked?.[item.key];
-  const factor = part && item.state !== 'cooked' && isEnough(item.amount - part.basis_g, item.amount) ? part.cooked_g / part.basis_g : 1;
+  const dish = !!item.component_id && item.unit === 'pc';
+  const unit = dish ? 'portions' : item.unit;
+  const factor = part && !dish && item.state !== 'cooked' && isEnough(item.amount - part.basis_g, item.amount) ? part.cooked_g / part.basis_g : 1;
   const done = async (amount: number | null) => (await save(item.key, amount)) && setDraft(undefined);
   if (draft === undefined) return <button class="amount" aria-label={`Change amount of ${meal.recipe.names[item.key]}`} onClick={() => setDraft(String(+(out ? original ?? 0 : item.amount * factor).toFixed(factor === 1 ? 2 : 0)))}>{out ? 'left out' : part ? itemAmount(meal.recipe, item, meal.servings) : amountText(meal, item.key)}</button>;
   return (
     <form class="amount-form" onSubmit={(e) => {
       e.preventDefault();
       const n = parseNumber(draft);
-      if (n !== null && n !== undefined) void done(n === +(item.amount * factor).toFixed(0) ? item.amount : +(n / factor).toFixed(2));
+      if (n !== null && n !== undefined) void done(factor !== 1 && n === +(item.amount * factor).toFixed(0) ? item.amount : +(n / factor).toFixed(2));
     }}>
-      <input class="number" inputMode="decimal" ref={input} aria-label={`Amount in ${item.unit}${factor === 1 ? '' : ' cooked'}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {item.unit}{factor === 1 ? '' : ' cooked'}
+      <input class="number" inputMode="decimal" ref={input} aria-label={`Amount in ${unit}${factor === 1 ? '' : ' cooked'}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {unit}{factor === 1 ? '' : ' cooked'}
       <button class="primary">Save</button>
       {!out && <button type="button" class="link" onClick={() => done(0)}>{isAdded(item.key) ? 'Remove' : 'Leave out'}</button>}
       {original !== undefined && <button type="button" class="link" onClick={() => done(null)}>As in recipe</button>}

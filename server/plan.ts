@@ -1,8 +1,8 @@
 // Reads and changes the weekly plan. Every change goes through apply(), so Claude's can be undone.
 import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, tickedSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit } from '../shared/schema.ts';
-import type { Lookup } from '../shared/macros.ts';
+import { isDish, measure, type Lookup } from '../shared/macros.ts';
 import { addDays, batchFor, checkDay, dayMacros, mealMacros, mealRecipe, monday, placeFor, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
-import { formatAmount } from '../shared/amounts.ts';
+import { formatAmount, formatFood } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
 import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
@@ -59,7 +59,7 @@ export type SupplementsView = { today: string; supplements: SupplementView[]; ch
 const TABLE = { meal: 'meals', day: 'plan_days', target: 'day_targets', rules: 'planning_rules', eaten: 'meals_eaten', task: 'tasks', meal_time: 'meal_times', supplement: 'supplements', intake: 'intakes', stock: 'stock', shopping: 'shopping', batch: 'batches' } as const;
 const SCHEMA = { meal: mealSchema, day: daySchema, target: targetSchema, rules: rulesSchema, eaten: eatenSchema, task: taskSchema, meal_time: mealTimeSchema, supplement: supplementSchema, intake: intakeSchema, stock: stockSchema, shopping: shoppingSchema, batch: batchSchema };
 /** Everything a phone keeps a copy of. A deleted row has a new updated_at too. */
-const COPIED = [...Object.values(TABLE), 'ingredients', 'recipes', 'components', 'recipe_items', 'steps', 'step_components', 'meal_changes', 'meal_items', 'meal_cooks', 'boxes', 'best_before', 'food_log', 'plan_changes'];
+const COPIED = [...Object.values(TABLE), 'ingredients', 'recipes', 'components', 'dishes', 'recipe_items', 'steps', 'step_components', 'meal_changes', 'meal_items', 'meal_cooks', 'batch_items', 'boxes', 'best_before', 'food_log', 'plan_changes'];
 /** SQLite has no true and false, only 1 and 0. */
 const YES_NO = ['rough', 'best_before', 'reserve', 'wanted', 'exact', 'important', 'medicine', 'prescribed', 'remind'];
 /** How far back the history of a supplement is shown. */
@@ -202,7 +202,7 @@ export class Plan extends Tables {
     };
   }
   private batches(): Batch[] {
-    return this.all('SELECT * FROM batches WHERE deleted_at IS NULL ORDER BY cooked_at DESC, id').map((r) => flat<Batch>(r));
+    return this.all(`${from('batch')} WHERE t.deleted_at IS NULL ORDER BY t.cooked_at DESC, t.id`).map((r) => flat<Batch>(r));
   }
 
   private eatenBetween(from: string, to: string): Map<string, Eaten> {
@@ -420,7 +420,7 @@ export class Plan extends Tables {
   private portionsOf(meal: Meal, eaten: Item[], look: Look, { cooked: all } = this.calculate(look, [])): Record<string, Portion> {
     const cooked = { ...all[meal.id] };
     for (const i of eaten) {
-      const b = i.component_id && i.amount && i.unit === 'g' && !cooked[i.key] ? batchFor(look, i.component_id, meal.date) : undefined;
+      const b = i.component_id && i.amount && (i.unit === 'g' || i.unit === 'pc') && !cooked[i.key] ? batchFor(look, i.component_id, meal.date) : undefined;
       if (b) cooked[i.key] = i.state === 'cooked' ? { cooked_g: i.amount, basis_g: (i.amount * b.basis_g) / b.cooked_g } : { basis_g: i.amount, cooked_g: (i.amount * b.cooked_g) / b.basis_g };
     }
     return cooked;
@@ -472,6 +472,7 @@ export class Plan extends Tables {
     };
     for (const m of this.all('SELECT DISTINCT recipe_id FROM meals WHERE deleted_at IS NULL')) visit(null, m.recipe_id);
     for (const b of this.all('SELECT DISTINCT component_id FROM batches WHERE deleted_at IS NULL')) visit(null, b.component_id);
+    for (const b of this.all('SELECT items FROM batch_items WHERE deleted_at IS NULL')) for (const i of JSON.parse(b.items) as Food[]) visit(i.ingredient_id, i.component_id);
     for (const k of this.all('SELECT DISTINCT component_id FROM meal_cooks WHERE deleted_at IS NULL')) visit(null, k.component_id);
     for (const i of this.all('SELECT DISTINCT ingredient_id, component_id FROM meal_items WHERE deleted_at IS NULL')) visit(i.ingredient_id, i.component_id);
     for (const f of this.all('SELECT foods FROM food_log WHERE deleted_at IS NULL')) for (const i of JSON.parse(f.foods) as Food[]) visit(i.ingredient_id, i.component_id);
@@ -587,7 +588,7 @@ export class Plan extends Tables {
   }, today);
 
   private weighing(input: unknown): { id: string; changes: PlanChangeInput[] } {
-    const { boxes, id = newId(), cooked_at = new Date().toISOString(), note = '', ...b } = parse(weighedSchema, input);
+    const { boxes, id = newId(), cooked_at = new Date().toISOString(), note = '', items = null, ...b } = parse(weighedSchema, input);
     const recipe = this.store.getRecipe(b.component_id);
     if (!recipe?.component) throw new StoreError(400, `"${b.component_id}" is not a component. Save it first.`);
     const { fridge_days } = recipe.component;
@@ -597,9 +598,9 @@ export class Plan extends Tables {
     const by = fridge_days === null ? null : addDays(today(new Date(cooked_at)), fridge_days);
     if (!by && all.some((x) => x.place === 'fridge' && !x.use_by)) throw new StoreError(400, `Give a use-by date: ${recipe.title} has no fridge days yet`);
     return { id, changes: [
-      { kind: 'batch', id, data: { ...b, cooked_at, note } },
+      { kind: 'batch', id, data: { ...b, cooked_at, note, items } },
       ...all.map((x): PlanChangeInput => ({ kind: 'stock', data: {
-        component_id: b.component_id, batch_id: id, amount: +((x.cooked_g * b.basis_g) / b.cooked_g).toFixed(4), place: x.place, use_by: x.use_by ?? (x.place === 'fridge' ? by : null), counted_at: cooked_at,
+        component_id: b.component_id, batch_id: id, unit: measure(recipe)!.unit, amount: +((x.cooked_g * b.basis_g) / b.cooked_g).toFixed(4), place: x.place, use_by: x.use_by ?? (x.place === 'fridge' ? by : null), counted_at: cooked_at,
       } })),
     ] };
   }
@@ -772,8 +773,12 @@ export class Plan extends Tables {
       return next;
     }
     if (c.kind === 'batch') {
-      const next = parse(SCHEMA.batch, { note: '', cooked_at: now, ...old, ...data, id: c.id });
+      const next = parse(SCHEMA.batch, { note: '', items: null, cooked_at: now, ...old, ...data, id: c.id });
       if (!this.store.getRecipe(next.component_id, true)?.component) throw new StoreError(400, `"${next.component_id}" is not a component. Save it first.`);
+      for (const f of next.items ?? []) {
+        if (f.ingredient_id && !this.store.getIngredient(f.ingredient_id, true)) throw new StoreError(400, `No ingredient "${f.ingredient_id}". Save it first.`);
+        if (f.component_id && (f.component_id === next.component_id || !this.store.getRecipe(f.component_id, true)?.component)) throw new StoreError(400, `"${f.component_id}" is not a component that can go in here`);
+      }
       if (day(next.cooked_at) > today()) throw new StoreError(400, 'This day is still to come');
       return next;
     }
@@ -784,7 +789,9 @@ export class Plan extends Tables {
       const counted = data.amount !== undefined || data.level !== undefined;
       const next = parse(SCHEMA.stock, { ...STOCK_DEFAULTS, ...old, ...(counted && { rough: false }), ...data, counted_at: data.counted_at ?? (counted || !old ? now : old.counted_at), id: c.id });
       if (next.ingredient_id && !this.store.getIngredient(next.ingredient_id)) throw new StoreError(400, `No ingredient "${next.ingredient_id}". Save it first.`);
-      if (next.component_id && !this.store.getRecipe(next.component_id)?.component) throw new StoreError(400, `"${next.component_id}" is not a component. Save it first.`);
+      const cooked = next.component_id ? this.store.getRecipe(next.component_id) : undefined;
+      if (next.component_id && !cooked?.component) throw new StoreError(400, `"${next.component_id}" is not a component. Save it first.`);
+      if (cooked && next.unit !== measure(cooked)!.unit) throw new StoreError(400, `${cooked.title} is counted in ${isDish(cooked) ? 'portions (unit "pc")' : `g ${cooked.component!.basis}`}`);
       const batch = next.batch_id && next.batch_id !== old?.batch_id && this.one('SELECT component_id FROM batches WHERE id = ? AND deleted_at IS NULL', next.batch_id);
       if (batch === undefined || (batch && batch.component_id !== next.component_id)) throw new StoreError(400, `No batch "${next.batch_id}" of this food. Save it first.`);
       return next;
@@ -819,7 +826,8 @@ export class Plan extends Tables {
       // The box held less than planned: that is all there was to eat.
       const p = took[f.key];
       const there = p && (f.state === 'cooked' ? p.cooked_g : p.basis_g);
-      return there && there < f.amount ? { ...f, amount: +there.toFixed(4) } : f;
+      const food = p?.batch_id ? { ...f, batch_id: p.batch_id } : f;
+      return there && there < f.amount ? { ...food, amount: +there.toFixed(4) } : food;
     });
     for (const { key, amount, cooked_g } of amounts) {
       const food = foods.find((f) => f.key === key);
@@ -876,7 +884,7 @@ export class Plan extends Tables {
   private write(kind: Kind, data: Row, version: number) {
     if (kind !== 'meal') {
       // Older undo steps know no batches, no kinds of dates and no foods.
-      const { batch_id, best_before, foods, ...row }: Row = { ...parse(SCHEMA[kind], kind === 'stock' ? { batch_id: null, best_before: false, ...data } : kind === 'eaten' ? { foods: null, ...data } : data), version };
+      const { batch_id, best_before, foods, items, ...row }: Row = { ...parse(SCHEMA[kind], kind === 'stock' ? { batch_id: null, best_before: false, ...data } : kind === 'eaten' ? { foods: null, ...data } : kind === 'batch' ? { items: null, ...data } : data), version };
       for (const k of YES_NO) if (k in row) row[k] = row[k] ? 1 : 0;
       // The first version of this table needs a value here. There is no migration step yet.
       if (kind === 'eaten') row.counted = 0;
@@ -886,6 +894,10 @@ export class Plan extends Tables {
         else this.markDeleted('boxes', row.id);
         if (best_before) this.put('best_before', { id: row.id });
         else this.markDeleted('best_before', row.id);
+      }
+      if (kind === 'batch') {
+        if (items) this.put('batch_items', { id: row.id, items: JSON.stringify(items) });
+        else this.markDeleted('batch_items', row.id);
       }
       if (kind === 'eaten') {
         if (foods) this.put('food_log', { id: row.id, foods: JSON.stringify(foods) });
@@ -904,6 +916,7 @@ export class Plan extends Tables {
   private remove(kind: Kind, id: string) {
     this.markDeleted(TABLE[kind], id);
     if (kind === 'eaten') this.markDeleted('food_log', id);
+    if (kind === 'batch') this.markDeleted('batch_items', id);
     this.sql.all(`UPDATE ${TABLE[kind]} SET version = version + 1 WHERE id = ?`, id);
   }
 
@@ -1008,8 +1021,7 @@ export class Plan extends Tables {
         view.other.push(`${this.read('supplement', id)?.name ?? id}: ${(now as Intake | null)?.status ?? 'not ticked'}`);
       } else if (c.kind === 'batch') {
         const b = ((c.data === null ? old : now ?? old) ?? {}) as Partial<Batch>;
-        const basis = b.component_id && look.recipe(b.component_id)?.component?.basis;
-        view.other.push(`${(b.component_id && look.recipe(b.component_id)?.title) ?? c.id}: ${c.data === null ? 'batch removed' : `${formatAmount(b.basis_g!, 'g')} ${basis} → ${formatAmount(b.cooked_g!, 'g')} cooked`}`);
+        view.other.push(`${(b.component_id && look.recipe(b.component_id)?.title) ?? c.id}: ${c.data === null ? 'batch removed' : `${madeOf(b as Batch, look)} → ${formatAmount(b.cooked_g!, 'g')} cooked${c.data.items ? ', not as in the recipe' : ''}`}`);
       } else {
         const what = ((c.data === null ? old : now ?? old) ?? {}) as Partial<Lot & ShoppingItem>;
         const name = (what.ingredient_id && look.ingredient(what.ingredient_id)?.name) || (what.component_id && look.recipe(what.component_id)?.title) || what.name || c.id!;
@@ -1032,8 +1044,8 @@ export class Plan extends Tables {
   private lotText(l: Partial<Lot>, look: Look): string {
     const b = l.batch_id && look.batches!().find((x) => x.id === l.batch_id);
     if (b) return `${formatAmount((l.amount! * b.cooked_g) / b.basis_g, 'g')} cooked`;
-    const basis = l.component_id && look.recipe(l.component_id)?.component?.basis;
-    return `${formatAmount(l.amount!, l.unit!)}${basis ? ` ${basis}` : ''}`;
+    const basis = l.component_id && l.unit === 'g' && look.recipe(l.component_id)?.component?.basis;
+    return `${formatFood(l.amount!, l.unit!, !!l.component_id)}${basis ? ` ${basis}` : ''}`;
   }
 
   /** Remembers what it read, and also finds deleted records: past meals still need them. */
@@ -1041,7 +1053,13 @@ export class Plan extends Tables {
     let ingredients: Map<string, Ingredient> | undefined;
     let recipes: Map<string, Recipe> | undefined;
     let batches: Batch[] | undefined;
-    return { batches: () => (batches ??= this.batches()), ingredient: (id) => (ingredients ??= this.store.everyIngredient()).get(id), recipe: (id) => (recipes ??= this.store.everyRecipe()).get(id) };
+    let boxes: Kitchen['boxes'] | undefined;
+    const look: Look = {
+      // Only asked when it can matter, because it needs the whole stock.
+      boxFor: (meal_id, { key, component_id }) => (look.batches!().some((b) => b.items && b.component_id === component_id) ? (boxes ??= this.calculate(look, []).boxes)[meal_id]?.[key]?.batch_id ?? undefined : undefined),
+      batches: () => (batches ??= this.batches()), ingredient: (id) => (ingredients ??= this.store.everyIngredient()).get(id), recipe: (id) => (recipes ??= this.store.everyRecipe()).get(id),
+    };
+    return look;
   }
 }
 
@@ -1063,7 +1081,7 @@ const mealFat = (m: Meal, title: string, macros: MealMacros, eaten?: Pick<Eaten,
 
 function eatenText(data: Extract<PlanChange, { kind: 'eaten' }>['data'], foods: Food[], look: Look): string {
   if (!data) return 'open again';
-  const changed = foods.filter((f) => data.amounts?.some((a) => a.key === f.key)).map((f) => `${f.amount ? formatAmount(f.amount, f.unit) : 'no'} ${(f.component_id ? look.recipe(f.component_id)?.title : look.ingredient(f.ingredient_id!)?.name) ?? f.key}${f.component_id && f.amount ? ` (${f.state})` : ''}`);
+  const changed = foods.filter((f) => data.amounts?.some((a) => a.key === f.key)).map((f) => `${f.amount ? formatFood(f.amount, f.unit, !!f.component_id) : 'no'} ${(f.component_id ? look.recipe(f.component_id)?.title : look.ingredient(f.ingredient_id!)?.name) ?? f.key}${f.component_id && f.amount && f.state !== 'as_sold' ? ` (${f.state})` : ''}`);
   return [data.status ?? 'eaten', ...(data.foods && !data.status ? ['foods changed'] : changed)].join(', ');
 }
 
@@ -1079,18 +1097,25 @@ function flat<T>(row: Row): T {
   for (const k of YES_NO) if (k in out) out[k] = !!out[k];
   delete out.counted; // see Plan.write
   if (typeof out.foods === 'string') out.foods = JSON.parse(out.foods);
+  if (typeof out.items === 'string') out.items = JSON.parse(out.items);
   return out as T;
 }
 /** Boxes know their batch, packs which kind of date they have. */
 const STOCK = 'SELECT s.*, b.batch_id, d.id IS NOT NULL AS best_before FROM stock s LEFT JOIN boxes b ON b.id = s.id AND b.deleted_at IS NULL LEFT JOIN best_before d ON d.id = s.id AND d.deleted_at IS NULL WHERE s.deleted_at IS NULL';
 const from = (kind: Kind) =>
   kind === 'stock' ? 'SELECT t.*, b.batch_id, d.id IS NOT NULL AS best_before FROM stock t LEFT JOIN boxes b ON b.id = t.id AND b.deleted_at IS NULL LEFT JOIN best_before d ON d.id = t.id AND d.deleted_at IS NULL'
-  : kind === 'eaten' ? 'SELECT t.*, f.foods FROM meals_eaten t LEFT JOIN food_log f ON f.id = t.id AND f.deleted_at IS NULL' : `SELECT t.* FROM ${TABLE[kind]} t`;
+  : kind === 'eaten' ? 'SELECT t.*, f.foods FROM meals_eaten t LEFT JOIN food_log f ON f.id = t.id AND f.deleted_at IS NULL'
+  : kind === 'batch' ? 'SELECT t.*, i.items FROM batches t LEFT JOIN batch_items i ON i.id = t.id AND i.deleted_at IS NULL' : `SELECT t.* FROM ${TABLE[kind]} t`;
 const MEAL_LIST = {
   meal_changes: (which: string) => `SELECT * FROM meal_changes WHERE meal_id ${which} AND deleted_at IS NULL ORDER BY key`,
   meal_items: (which: string) => `SELECT * FROM meal_items WHERE meal_id ${which} AND deleted_at IS NULL ORDER BY position`,
   meal_cooks: (which: string) => `SELECT * FROM meal_cooks WHERE meal_id ${which} AND deleted_at IS NULL ORDER BY position`,
 };
+/** "300 g raw", of a dish "2 portions". */
+function madeOf(b: Batch, look: Look): string {
+  const r = look.recipe(b.component_id);
+  return r && isDish(r) ? formatFood(b.basis_g, 'pc', true) : `${formatAmount(b.basis_g, 'g')} ${r?.component?.basis}`;
+}
 /** The amount of a food if the rest of its box was eaten too. */
 const withRest = (i: Item, r: BoxRest) => +(i.amount + (i.state === 'cooked' ? r.cooked_g ?? 0 : r.basis_g)).toFixed(4);
 const day = (at: string) => today(new Date(at));

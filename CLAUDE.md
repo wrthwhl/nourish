@@ -24,6 +24,7 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What
 - `shared/stock.ts`: what is left, needed and to buy. Only counts and purchases are stored. A meal comes off the stock only when Marco confirms it as eaten, never by itself. A new count replaces the calculated amount.
 - Dates in the stock: `use_by` holds the date, `best_before` (table `best_before`) says it is only a best-before date. Then the food still counts after it. Cooked food always has a use-by date.
 - Cooked food: a `batch` holds what went in and what came out, a box is a stock entry with a `batch_id`. Boxes are stored in dry or raw weight, cooked grams are calculated from their batch. Weighing goes through `Plan.weighed`.
+- Mixed dishes such as chili: a component with `dish` (table `dishes`) is measured in portions (`pc`), all others in dry or raw grams. Always ask `measure` in `shared/macros.ts`, never the main item. `items` of a batch (table `batch_items`) is what really went into that pot, null means as in the recipe. An eaten food keeps the `batch_id` of such a pot, so its values stay.
 - Cooked for later: `also_cook` on a meal (table `meal_cooks`) only names the component. `cookAlong` in `shared/prep.ts` works out how much from later meals, `web/src/along.tsx` shows it. Never put this only into a day note.
 - `rest` in `Kitchen`: a few grams left on paper after the last planned meal. Only for asking (`BoxRest`, `Plan.after`), never assumed.
 - Amounts of a meal are changed through `web/src/amount.tsx`, on its page and in cook mode.

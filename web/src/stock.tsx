@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import type { IngredientView } from '../../server/db.ts';
 import type { KitchenView } from '../../server/plan.ts';
-import { formatAmount } from '../../shared/amounts.ts';
+import { formatAmount, formatFood, formatPortions } from '../../shared/amounts.ts';
 import { addDays, today } from '../../shared/plan.ts';
 import { LEVELS, PLACES, type Place } from '../../shared/schema.ts';
 import type { Amount, Food, LotView } from '../../shared/stock.ts';
@@ -17,7 +17,9 @@ export const PLACE: Record<Place, string> = { fridge: 'Fridge', freezer: 'Freeze
 export const LEVEL = { have: 'Have it', low: 'Running low', empty: 'Empty' } as const;
 const g = (n: number) => formatAmount(n, 'g');
 const inexact = (l: LotView) => l.rough || !l.counted;
-const lotText = (l: LotView) => (l.level ? LEVEL[l.level] : `${inexact(l) ? '~' : ''}${l.cooked_left !== null ? `${g(l.cooked_left)} cooked` : formatAmount(l.left!, l.unit)}`);
+const lotText = (l: LotView) => (l.level ? LEVEL[l.level] : `${inexact(l) ? '~' : ''}${l.cooked_left !== null ? `${isDish(l) ? `${formatPortions(l.left!)}, ` : ''}${g(l.cooked_left)} cooked` : formatFood(l.left!, l.unit, !!l.component_id)}`);
+/** Cooked food in portions, such as chili. */
+const isDish = (l: LotView) => !!l.component_id && l.unit === 'pc';
 /** "late/2026-12-26" as words. */
 export const mealText = (w: string) => w.replace(/\/(\d{4}-\d\d-\d\d)$/, (_, d) => `, ${shortDate(d)}`);
 export const swissDay = (at: string) => shortDate(today(new Date(at)));
@@ -108,7 +110,8 @@ function BoxRow({ food: f, lot, today: now }: { food: Food; lot: LotView; today:
           {(f.short || f.unclear.length > 0) && <small class="bad">please count again</small>}
         </span>
         <span class="end">
-          {lot.cooked_left !== null ? `${inexact(lot) ? '~' : ''}${g(lot.cooked_left)}` : <>{lotText(lot)}<small class="quiet">before cooking</small></>}
+          {isDish(lot) ? <>{inexact(lot) ? '~' : ''}{formatPortions(lot.left!)}{lot.cooked_left !== null && <small class="quiet">{g(lot.cooked_left)}</small>}</>
+            : lot.cooked_left !== null ? `${inexact(lot) ? '~' : ''}${g(lot.cooked_left)}` : <>{lotText(lot)}<small class="quiet">before cooking</small></>}
           {next && <small class="quiet">{g(next.g)} {next.date === now ? 'today' : shortDate(next.date)}{lot.needed_by.length > 1 && ` + ${lot.needed_by.length - 1} more`}</small>}
         </span>
       </Link>
@@ -154,7 +157,7 @@ export function FoodPage({ id }: { id: string }) {
     <>
       <Back to="/stock" />
       <h1>{food.name}</h1>
-      {food.component_id && food.lots.some((l) => !l.batch) && <p class="quiet">Not weighed after cooking: the amount is the dry or raw weight it was made from.</p>}
+      {food.component_id && food.lots.some((l) => !l.batch && !isDish(l)) && <p class="quiet">Not weighed after cooking: the amount is the dry or raw weight it was made from.</p>}
       {food.needed.length > 0 && !food.component_id && <p>Your plan needs {food.needed.map(amount).join(' + ')}.</p>}
       {food.if_eaten && !food.component_id && <p>If you ate the meals that are not confirmed yet, {amount(food.if_eaten)} would be left.</p>}
       {food.short && <p class="bad">Your meals used more than was there. Please count again.</p>}
@@ -199,8 +202,9 @@ function Pack({ lot, component }: { lot: LotView; component: Food['component'] }
           <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
         </form>
       )}
-      {batch && <Batch batch={batch} basis={component?.basis ?? 'before cooking'} />}
-      {lot.component_id && lot.needed_by.map((n) => <p key={n.meal_id}><Link to={`/meal/${n.meal_id}`}>{n.title}</Link>, {shortDate(n.date)}: <b>{g(n.g)}{batch ? '' : ' before cooking'}</b></p>)}
+      {batch && <Batch batch={batch} made={component?.dish ? formatPortions(batch.basis_g) : `${g(batch.basis_g)} ${component?.basis ?? 'before cooking'}`} />}
+      {lot.went_in.length > 0 && <p class="quiet">Not as in the recipe. In it: {lot.went_in.join(', ')}.</p>}
+      {lot.component_id && lot.needed_by.map((n) => <p key={n.meal_id}><Link to={`/meal/${n.meal_id}`}>{n.title}</Link>, {shortDate(n.date)}: <b>{batch ? g(n.g) : isDish(lot) ? formatPortions(n.g) : `${g(n.g)} before cooking`}</b></p>)}
       {lot.component_id && lot.left !== 0 && warn.text && <p class={warn.bad ? 'bad' : 'quiet'}>{warn.text.replace(/^./, (x) => x.toUpperCase())}</p>}
       {lot.too_late_for.length > 0 && <p class="bad">Not used for {lot.too_late_for.map(mealText).join('; ')}: that is after the use-by date.</p>}
       {lot.component_id ? <label class="field">Use by<input type="date" value={lot.use_by ?? ''} disabled={busy} onChange={(e) => set({ use_by: e.currentTarget.value || null })} /></label>
@@ -218,17 +222,17 @@ function Pack({ lot, component }: { lot: LotView; component: Food['component'] }
 }
 
 /** What went in and came out. The cooked weight can be corrected, then all boxes and meals follow. */
-function Batch({ batch: b, basis }: { batch: NonNullable<LotView['batch']>; basis: string }) {
+function Batch({ batch: b, made }: { batch: NonNullable<LotView['batch']>; made: string }) {
   const { message, busy, change } = useChange('kitchen');
   const [draft, setDraft] = useDraft<string | undefined>(`batch/${b.id}`, undefined);
-  if (draft === undefined) return <p>{g(b.basis_g)} {basis} gave {g(b.cooked_g)} cooked on {swissDay(b.cooked_at)}. <button class="link" onClick={() => setDraft(String(b.cooked_g))}>Correct</button></p>;
+  if (draft === undefined) return <p>{made} gave {g(b.cooked_g)} cooked on {swissDay(b.cooked_at)}. <button class="link" onClick={() => setDraft(String(b.cooked_g))}>Correct</button></p>;
   return (
     <form class="amount-form" onSubmit={async (e) => {
       e.preventDefault();
       const n = parseNumber(draft);
       if (n && (await change({ kind: 'batch', id: b.id, base_version: b.version, data: { cooked_g: n } }))) setDraft(undefined);
     }}>
-      {g(b.basis_g)} {basis} gave <input class="number" inputMode="decimal" autoFocus aria-label="Cooked weight in g" value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> g cooked
+      {made} gave <input class="number" inputMode="decimal" autoFocus aria-label="Cooked weight in g" value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> g cooked
       <button class="primary" disabled={busy}>Save</button>
       <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
       {message && <p class="bad" role="alert">{message}</p>}
@@ -289,21 +293,23 @@ export function NewFood() {
   );
 }
 
-export function Pick({ placeholder, pick, other }: { placeholder: string; pick: (i: IngredientView) => void; other?: (name: string) => void }) {
+export function Pick({ placeholder, pick, other, boxes = [] }: { placeholder: string; /** Cooked food that can be picked too. */ boxes?: { name: string; pick: () => void }[]; pick: (i: IngredientView) => void; other?: (name: string) => void }) {
   const { data } = useData<IngredientView[]>('ingredients');
   const [search, setSearch] = useState('');
   const q = search.trim().toLowerCase();
   const found = q ? (data ?? []).filter((i) => i.name.toLowerCase().includes(q)).slice(0, 8) : [];
+  const cooked = q ? boxes.filter((b) => b.name.toLowerCase().includes(q)) : [];
   return (
     <>
       <input class="search" type="search" placeholder={placeholder} aria-label={placeholder} autoFocus value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
-      {(found.length > 0 || (q && other)) && (
+      {(found.length > 0 || cooked.length > 0 || (q && other)) && (
         <ul class="rows pick">
-          {found.map((i) => <li key={i.id}><button onClick={() => pick(i)}>{i.name}</button></li>)}
+          {cooked.map((b) => <li key={b.name}><button type="button" onClick={b.pick}>{b.name} <small class="quiet">cooked</small></button></li>)}
+          {found.map((i) => <li key={i.id}><button type="button" onClick={() => pick(i)}>{i.name}</button></li>)}
           {q && other && <li><button onClick={() => other(search.trim())}>“{search.trim()}” <small class="quiet">not food</small></button></li>}
         </ul>
       )}
-      {q && !found.length && !other && <p class="quiet">Nothing found. Ask Claude to add it as an ingredient.</p>}
+      {q && !found.length && !cooked.length && !other && <p class="quiet">Nothing found. Ask Claude to add it as an ingredient.</p>}
     </>
   );
 }

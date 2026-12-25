@@ -1,8 +1,9 @@
 // A prep session: choose what to cook ahead, then one list for all of it. Where you are is kept on this phone only.
 import { useState } from 'preact/hooks';
 import type { PrepView } from '../../server/plan.ts';
-import { formatAmount } from '../../shared/amounts.ts';
-import { inOrder, mainItem, servingsFor, together, type Pick, type PrepRecipe, type ToCook } from '../../shared/prep.ts';
+import { formatAmount, formatFood } from '../../shared/amounts.ts';
+import { isDish, measure } from '../../shared/macros.ts';
+import { cookText, inOrder, mainItem, servingsFor, together, type Pick, type PrepRecipe, type ToCook } from '../../shared/prep.ts';
 import type { Task } from '../../shared/schema.ts';
 import { Awake, CookButtons, useScreenOn } from './cook.tsx';
 import { ApiError, load, parseNumber, useData, useDraft, useLocal } from './data.ts';
@@ -74,12 +75,12 @@ function Choose({ data, task }: { data: PrepView; task?: Task }) {
         <button role="checkbox" aria-checked={on} onClick={() => toggle(c)}>
           <span class="box">{on && '✓'}</span>
           <span class="name">{c.title}{need && <small class="note">for {need.meals.map((m) => `${m.title}, ${shortDate(m.date)}`).join(' · ')}{need.with?.set && <>. Planned together with {need.with.title}, {shortDate(need.with.date)}</>}</small>}</span>
-          {need && !on && <b>{need.g === null ? `${g(need.cooked_g)} cooked` : `${need.about ? '~' : ''}${g(need.g)} ${need.basis}`}</b>}
+          {need && !on && <b>{cookText(need)}{need.g !== null && !need.dish && ` ${need.basis}`}</b>}
         </button>
         {on && <div class="how-much">
-          <label class="field">{c.names[mainItem(c).key]}, {c.component!.basis}<span><input class="number" inputMode="decimal" value={picked[c.id]} onInput={(e) => setPicked({ ...picked, [c.id]: e.currentTarget.value })} /> g</span></label>
-          {need?.about && <p class="quiet">About, for {g(need.cooked_g)} cooked. Your last batch: {g(need.about.basis_g)} {need.basis} gave {g(need.about.cooked_g)}.</p>}
-          {need?.g === null && <p class="quiet">Your plan needs {g(need.cooked_g)} cooked. You never weighed this food, so please choose the {need.basis} amount.</p>}
+          <label class="field">{isDish(c) ? 'Portions' : `${c.names[mainItem(c).key]}, ${c.component!.basis}`}<span><input class="number" inputMode="decimal" value={picked[c.id]} onInput={(e) => setPicked({ ...picked, [c.id]: e.currentTarget.value })} />{!isDish(c) && ' g'}</span></label>
+          {need?.about && <p class="quiet">About, for {g(need.cooked_g)} cooked. Your last batch: {need.dish ? formatFood(need.about.basis_g, 'pc', true) : `${g(need.about.basis_g)} ${need.basis}`} gave {g(need.about.cooked_g)}.</p>}
+          {need?.g === null && <p class="quiet">Your plan needs {g(need.cooked_g)} cooked. You never weighed this food, so please choose {need.dish ? 'how many portions to cook' : `the ${need.basis} amount`}.</p>}
         </div>}
       </li>
     );
@@ -107,7 +108,7 @@ function Choose({ data, task }: { data: PrepView; task?: Task }) {
     </>
   );
 }
-const amountFor = (c: PrepRecipe, need?: ToCook) => (need ? (need.g === null ? '' : String(need.g)) : String(mainItem(c).amount));
+const amountFor = (c: PrepRecipe, need?: ToCook) => (need ? (need.g === null ? '' : String(need.g)) : String(measure(c)!.size));
 
 export function PrepCook() {
   const { data, error } = useData<PrepView>('prep');

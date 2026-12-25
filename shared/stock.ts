@@ -1,6 +1,6 @@
 // Stock and shopping list. Stored is only what was counted or bought. What is left, needed and missing is calculated here.
-import { formatAmount, toGrams } from './amounts.ts';
-import type { Lookup } from './macros.ts';
+import { formatAmount, formatFood, toGrams } from './amounts.ts';
+import { contents, isDish, measure, type Lookup } from './macros.ts';
 import { mealRecipe, today } from './plan.ts';
 import { cookAlong, isEnough, toCook, type Along, type Lacking, type ToCook } from './prep.ts';
 import type { Batch, Eaten, Ingredient, Item, Lot, Meal, Place, PlanChangeInput, ShoppingItem, Unit } from './schema.ts';
@@ -17,6 +17,8 @@ export type LotView = Lot & {
   /** For a box from a weighed batch: cooked grams left. */
   cooked_left: number | null;
   batch: Batch | null;
+  /** What went into the batch, when it was not what the recipe says. */
+  went_in: string[];
   /** Planned meals that use it, in cooked grams if known. */
   needed_by: { meal_id: string; title: string; date: string; g: number }[];
   /** What no planned meal uses. */
@@ -25,7 +27,7 @@ export type LotView = Lot & {
 export type Food = {
   key: string; ingredient_id: string | null; component_id: string | null; name: string; lots: LotView[];
   /** For cooked food: what its weight before cooking is called, and whether it may be frozen. */
-  component: { basis: 'dry' | 'raw'; freezer: boolean } | null;
+  component: { basis: 'dry' | 'raw'; freezer: boolean; dish: boolean } | null;
   /** Cooked grams, when every box comes from a weighed batch. */
   cooked_left: number | null;
   /** Without emergency packs. null when there is only a level. */
@@ -51,6 +53,8 @@ export type Line = {
   sent: { packs: number; at: string } | null;
 };
 export type Portion = { basis_g: number; cooked_g: number };
+/** `batch_id` only if something else than the recipe went into it. */
+type Took = Portion & { batch_id?: string };
 /** `cooked_g` is null for a box without a weighed batch. */
 export type BoxRest = { basis_g: number; cooked_g: number | null };
 /** Food counted on the day of a meal: what is probably left now, and what it would be if the count was on the other side of the meal. */
@@ -66,7 +70,7 @@ export type Kitchen = {
   /** What each meal takes out of weighed boxes, by meal and item key: the dry or raw weight, and the same cooked. */
   cooked: Record<string, Record<string, Portion>>;
   /** Where the box for a meal is, by meal and item key. */
-  boxes: Record<string, Record<string, { place: Place; use_by: string | null }>>;
+  boxes: Record<string, Record<string, { place: Place; use_by: string | null; batch_id: string | null }>>;
   /** What a meal leaves in a box when it is so little that it is probably all gone, by meal and item key. Only for asking: nothing is assumed. */
   rest: Record<string, Record<string, BoxRest>>;
   /** What is or could be cooked together with a meal for later ones, by meal. */
@@ -159,30 +163,31 @@ function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, batches: Batches
     if (item.amount <= EPS / 10) return;
     if (item.component_id) {
       const comp = look.recipe(item.component_id);
-      const main = comp?.component && comp.items.find((i) => i.key === comp.component!.main_item);
+      const by = comp && measure(comp);
       const key = `c/${item.component_id}`;
-      if (!comp || !main || path.includes(comp.id)) return void unclear(key, comp?.title ?? item.component_id, item, 'recipe not found');
+      if (!comp || !by || path.includes(comp.id)) return void unclear(key, comp?.title ?? item.component_id, item, 'recipe not found');
       const from: { lot: Lot; g: number; meal: Meal }[] = [];
       /** What is not there cooked is cooked from its ingredients. */
       const cook = (g: number, cooked_g = 0, last?: Batch) => {
         if (!path.length) pass.lacking.push({ component_id: comp.id, g, cooked_g, about: last ?? null, meal: { id: meal.id, title: mealTitle(meal, look), date: meal.date } });
-        for (const i of comp.items) use({ ...i, amount: (i.amount * g) / main.amount }, [...path, comp.id], about || !!last);
+        for (const i of comp.items) use({ ...i, amount: (i.amount * g) / by.size }, [...path, comp.id], about || !!last);
       };
       if (!path.length) pass.boxes.set(`${meal.id}/${item.key}`, from);
       if (item.state === 'cooked' && item.unit === 'g') {
         const rest = drawCooked(key, item.amount, from);
         const basis = from.reduce((n, f) => n + f.g, 0);
-        if (basis > EPS) note(pass.needs, key, basis, 'g');
+        if (basis > EPS) note(pass.needs, key, basis, by.unit);
         if (hadBox(key, from) || isEnough(rest, item.amount)) return;
         // Only planning may guess the weight before cooking. What was eaten needs a real one.
         const last = there ? undefined : [...batches.values()].find((b) => b.component_id === comp.id);
-        if (last) return cook(Math.ceil((rest * last.basis_g) / last.cooked_g / 5) * 5, rest, last);
+        const step = by.unit === 'g' ? 5 : 0.25;
+        if (last) return cook(Math.ceil((rest * last.basis_g) / last.cooked_g / step) * step, rest, last);
         if (!path.length) pass.lacking.push({ component_id: comp.id, g: null, cooked_g: rest, about: null, meal: { id: meal.id, title: mealTitle(meal, look), date: meal.date } });
-        return void unclear(key, comp.title, { amount: rest, unit: 'g' }, `${comp.component!.basis} weight unknown`);
+        return void unclear(key, comp.title, { amount: rest, unit: 'g' }, by.unit === 'g' ? `${by.state} weight unknown` : 'weight of a portion unknown');
       }
-      if (item.state !== comp.component!.basis || item.unit !== 'g') return void unclear(key, comp.title, item, `amount is not in ${comp.component!.basis} weight`);
-      const rest = draw(key, item.amount, 'g', undefined, from);
-      if (item.amount - rest > EPS) note(pass.needs, key, item.amount - rest, 'g');
+      if (item.state !== by.state || item.unit !== by.unit) return void unclear(key, comp.title, item, by.unit === 'g' ? `amount is not in ${by.state} weight` : 'amount is not in portions');
+      const rest = draw(key, item.amount, by.unit, undefined, from);
+      if (item.amount - rest > EPS) note(pass.needs, key, item.amount - rest, by.unit);
       if (!hadBox(key, from) && !isEnough(rest, item.amount)) cook(rest);
       return;
     }
@@ -215,13 +220,13 @@ function comesOff(lot: Lot, e: Done, batches: Batches, flip?: Set<string>) {
 /** Cooking a batch uses up its ingredients, just like a meal. */
 function cooking(b: Batch, look: Lookup): Done[] {
   const comp = look.recipe(b.component_id);
-  const main = comp?.items.find((i) => i.key === comp.component?.main_item);
-  if (!comp || !main) return [];
+  const by = comp && measure(comp);
+  if (!comp || !by) return [];
   const { version, created_at, updated_at } = b;
   const date = day(b.cooked_at);
   return [{ id: b.id, date, at: b.cooked_at, meal: {
     id: b.id, date, position: 0, role: 'Cooking', title: comp.title, recipe_id: null, servings: 1, changes: [], estimate: null, also_cook: [], note: '', version, created_at, updated_at,
-    items: comp.items.map((i) => ({ ...i, amount: (i.amount * b.basis_g) / main.amount })),
+    items: b.items ? contents(b.items) : comp.items.map((i) => ({ ...i, amount: (i.amount * b.basis_g) / by.size })),
   } }];
 }
 
@@ -257,16 +262,17 @@ function settle({ lots: all, meals, eaten, batches: weighed, look }: KitchenInpu
 }
 
 /** What a meal took out of the boxes, if it was eaten like this, by item key. Boxes without a batch have no cooked weight. */
-export function tookFrom(input: KitchenInput, meal: Meal, at: string, foods: Eaten['foods']): Record<string, Portion> {
+export function tookFrom(input: KitchenInput, meal: Meal, at: string, foods: Eaten['foods']): Record<string, Took> {
   const eaten = new Map(input.eaten).set(meal.id, { ...input.eaten.get(meal.id), id: meal.id, status: 'eaten', at, foods } as Eaten);
   const { past, batches } = settle({ ...input, meals: [...input.meals.filter((m) => m.id !== meal.id), meal], eaten });
-  const out: Record<string, Portion> = {};
+  const out: Record<string, Took> = {};
   for (const [k, from] of past.boxes) for (const { lot, g, meal: m } of from) {
     if (m.id !== meal.id) continue;
     const b = lot.batch_id ? batches.get(lot.batch_id) : undefined;
     const p = (out[k.slice(m.id.length + 1)] ??= { basis_g: 0, cooked_g: 0 });
     p.basis_g += g;
     if (b) p.cooked_g += (g * b.cooked_g) / b.basis_g;
+    if (b?.items) p.batch_id ??= b.id;
   }
   return out;
 }
@@ -354,7 +360,7 @@ export function kitchen(input: KitchenInput): Kitchen {
     for (const { lot, g, meal } of from) {
       const c = inCooked(lot, g);
       const item = k.slice(meal.id.length + 1);
-      (boxes[meal.id] ??= {})[item] ??= { place: lot.place, use_by: lot.use_by };
+      (boxes[meal.id] ??= {})[item] ??= { place: lot.place, use_by: lot.use_by, batch_id: lot.batch_id };
       if (pass === next) usedBy.set(lot.id, [...(usedBy.get(lot.id) ?? []), { meal_id: meal.id, title: mealTitle(meal, look), date: meal.date, g: c ?? g }]);
       if (c === null) continue;
       const p = ((cooked[meal.id] ??= {})[item] ??= { basis_g: 0, cooked_g: 0 });
@@ -395,13 +401,13 @@ export function kitchen(input: KitchenInput): Kitchen {
   });
 
   const component = (id: string | null): Food['component'] => {
-    const c = id ? look.recipe(id)?.component : null;
-    return c ? { basis: c.basis, freezer: c.freezer } : null;
+    const r = id ? look.recipe(id) : undefined;
+    return r?.component ? { basis: r.component.basis, freezer: r.component.freezer, dish: isDish(r) } : null;
   };
   const foods = [...byFood].map(([key, mine]): Food => {
     const views = mine.map((l): LotView => ({
       ...l, left: l.amount === null ? null : pool.left.get(l.id)!, counted: l.amount === null || pool.left.get(l.id) === l.amount, too_late_for: [...(next.late.get(l.id) ?? [])],
-      cooked_left: inCooked(l, pool.left.get(l.id)!), batch: (l.batch_id && batches.get(l.batch_id)) || null, needed_by: usedBy.get(l.id) ?? [], spare: l.amount === null || l.reserve ? null : next.left.get(l.id)!,
+      cooked_left: inCooked(l, pool.left.get(l.id)!), batch: (l.batch_id && batches.get(l.batch_id)) || null, went_in: wentIn(l.batch_id, look, batches), needed_by: usedBy.get(l.id) ?? [], spare: l.amount === null || l.reserve ? null : next.left.get(l.id)!,
     }));
     const there = views.filter((l) => l.left && !l.reserve);
     const left = total(key, pool.left);
@@ -411,7 +417,7 @@ export function kitchen(input: KitchenInput): Kitchen {
       lots: views.some((l) => l.left !== 0) ? views.filter((l) => l.left !== 0) : views.slice(-1),
       cooked_left: there.length && there.every((l) => l.cooked_left !== null) ? there.reduce((n, l) => n + l.cooked_left!, 0) : null,
       left, if_eaten: differs(left, total(key, maybe.left)), needed: sum(next.needs.get(key) ?? [], key),
-      short: past.missing.has(key), unclear: [...past.unclear].filter(([k]) => k.startsWith(`${key}/`)).map(([, u]) => `${mealTitle(u.meal, look)}: ${formatAmount(u.amount, u.unit)}, ${u.reason}`),
+      short: past.missing.has(key), unclear: [...past.unclear].filter(([k]) => k.startsWith(`${key}/`)).map(([, u]) => `${mealTitle(u.meal, look)}: ${formatFood(u.amount, u.unit, key.startsWith('c/'))}, ${u.reason}`),
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
 
@@ -459,6 +465,9 @@ export function kitchen(input: KitchenInput): Kitchen {
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
   return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), cooked, boxes, rest, along, to_cook, shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
 }
+
+const wentIn = (id: string | null, look: Lookup, batches: Batches): string[] =>
+  ((id && batches.get(id)?.items) || []).map((i) => `${formatFood(i.amount, i.unit, !!i.component_id)} ${(i.component_id ? look.recipe(i.component_id)?.title : look.ingredient(i.ingredient_id!)?.name) ?? i.key}`);
 
 export type Bought = { ingredient_id?: string | null; shopping_id?: string | null; amount?: number | null; unit?: 'g' | 'pc'; place?: Place; use_by?: string | null; best_before?: boolean; rough?: boolean };
 

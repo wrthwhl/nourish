@@ -147,8 +147,6 @@ Part B, live since Dec 23:
 - [x] Values for lime, herbs and spices, and fibre and sodium of the basics, with sources. Still open: lemongrass, lime leaves, weight of a bay leaf, fibre or sodium of a few products
 - [ ] One box per ingredient by default, mixed only if quality does not suffer, amounts kept economical
 
-Later: boxes with mixed dishes in portions, such as chili
-
 ## 5. Today view with basic food log
 Part A, live since Dec 23:
 - [x] Today opens the next meal: cook, reheat, take out or add at serving, longest job first. Ticks only mean "ready" and stay on the phone
@@ -208,6 +206,16 @@ Three parts, each published on its own.
 - [x] Reminders page: "Remove data from this device"
 - [x] Only the installed app keeps a copy by itself. In any other browser Marco turns it on there, because the copy opens without the login
 - [ ] Try it on the phone in flight mode
+
+## Mixed dishes in portions, such as chili
+The chili of Dec 24 was planned as raw chicken and beans, so Today said to cook what was already in a box. Built on Dec 25, not published yet:
+- [x] A dish is stored, planned and eaten in portions: one box to reheat, "1 portion (540 g)"
+- [x] What really went into a pot, when it was not the recipe: other amounts, extra food, a leftover from a box. Values and stock follow that pot, the recipe stays
+- [x] Each meal keeps the values of the pot it came from
+- [x] The connector knows both. Backup and restore include them
+- [x] The whole "Next" card on Today opens the meal
+- [ ] Save the chili as a dish and its serving recipe
+- [ ] Publish
 
 ## Maybe later
 - Saturated fat as a field: nearly every label has it. Needs a way to change existing tables first

@@ -1,5 +1,5 @@
 // Opens the database and does all reading and writing. The API and the Claude connector both go through here.
-import { recipeMacros, servingMacros, type Lookup, type Macros } from '../shared/macros.ts';
+import { isDish, recipeMacros, servingMacros, type Lookup, type Macros } from '../shared/macros.ts';
 import { INGREDIENT_DEFAULTS, RECIPE_DEFAULTS, ingredientSchema, recipeSchema, type Ingredient, type Item, type Recipe, type RecipeData, type Step } from '../shared/schema.ts';
 import { today } from '../shared/plan.ts';
 import { StoreError, Tables, clean, parse, type Row } from './tables.ts';
@@ -11,6 +11,9 @@ type Change = { id: string; [field: string]: unknown };
 export type RecipeSummary = { id: string; title: string; is_component: boolean; updated_at: string };
 export type RecipeView = Recipe & { macros_per_serving: Macros; names: Record<string, string>; used_in: { id: string; title: string }[] };
 export type IngredientView = Ingredient & { used_in: { id: string; title: string }[] };
+
+/** The mark stays with a deleted component, because past meals still count it. */
+const COMPONENTS = 'SELECT c.*, d.id IS NOT NULL AS dish FROM components c LEFT JOIN dishes d ON d.id = c.id AND d.deleted_at IS NULL';
 
 export class Store extends Tables {
   // ---------- ingredients ----------
@@ -83,7 +86,7 @@ export class Store extends Tables {
     const r = this.one('SELECT * FROM recipes WHERE id = ?', id);
     if (!r || (r.deleted_at && !evenDeleted)) return undefined;
     // A component deleted together with its recipe still counts for past meals.
-    const c = this.one('SELECT * FROM components WHERE id = ?1 AND (deleted_at IS NULL OR deleted_at >= ?2)', id, r.deleted_at ?? '9');
+    const c = this.one(`${COMPONENTS} WHERE c.id = ?1 AND (c.deleted_at IS NULL OR c.deleted_at >= ?2)`, id, r.deleted_at ?? '9');
     const items = this.all('SELECT * FROM recipe_items WHERE recipe_id = ? AND deleted_at IS NULL ORDER BY position', id);
     const steps = this.all('SELECT * FROM steps WHERE recipe_id = ? AND deleted_at IS NULL ORDER BY position', id);
     const links = this.all(`SELECT sc.step_id, sc.component_id FROM step_components sc JOIN steps s ON s.id = sc.step_id
@@ -94,7 +97,7 @@ export class Store extends Tables {
   /** All with five queries, deleted ones too. One by one would take too much computing time on Cloudflare. */
   everyRecipe = this.kept('recipeWrites', (): Map<string, Recipe> => {
     const by = (key: string, sql: string) => Map.groupBy(this.all(sql), (r) => r[key] as string);
-    const components = new Map(this.all('SELECT * FROM components').map((c) => [c.id as string, c]));
+    const components = new Map(this.all(COMPONENTS).map((c) => [c.id as string, c]));
     const items = by('recipe_id', 'SELECT * FROM recipe_items WHERE deleted_at IS NULL ORDER BY position');
     const steps = by('recipe_id', 'SELECT * FROM steps WHERE deleted_at IS NULL ORDER BY position');
     const links = by('recipe_id', 'SELECT s.recipe_id, sc.step_id, sc.component_id FROM step_components sc JOIN steps s ON s.id = sc.step_id WHERE sc.deleted_at IS NULL ORDER BY sc.component_id');
@@ -107,7 +110,7 @@ export class Store extends Tables {
   private fullRecipe(r: Row, c: Row | undefined, items: Row[], steps: Row[], links: Row[]): Recipe {
     return {
       id: r.id, title: r.title, concept: r.concept, notes: r.notes, base_servings: r.base_servings,
-      component: c ? { basis: c.basis, main_item: c.main_item, fridge_days: c.fridge_days, freezer: !!c.freezer, thaw: c.thaw, reheat: c.reheat } : null,
+      component: c ? { basis: c.basis, main_item: c.main_item, fridge_days: c.fridge_days, freezer: !!c.freezer, dish: !!c.dish, thaw: c.thaw, reheat: c.reheat } : null,
       items: items.map((i) => clean<Item>(i, 'id', 'recipe_id', 'position', 'created_at', 'updated_at')),
       steps: steps.map((s): Step => ({
         title: s.title, text: s.text, phase: s.phase, timer_s: s.timer_s,
@@ -131,10 +134,15 @@ export class Store extends Tables {
       const version = this.nextVersion('recipes', change.id, base_version, old?.title ?? change.id);
       const data = parse(recipeSchema, { ...RECIPE_DEFAULTS, ...old, ...change });
       this.checkLinks(data);
+      if (old?.component && data.component && isDish(old) !== isDish(data) && this.isUsed(data.id)) throw new StoreError(409, `${data.title} is already in the plan or the pantry, so it cannot change between weight and portions`);
       const { id, title, concept, notes, base_servings } = data;
       this.put('recipes', { id, title, concept, notes, base_servings, version });
-      if (data.component) this.put('components', { id, ...data.component, freezer: data.component.freezer ? 1 : 0 });
-      else this.markDeleted('components', id);
+      if (data.component) {
+        const { dish, ...component } = data.component;
+        this.put('components', { id, ...component, freezer: component.freezer ? 1 : 0 });
+        if (dish) this.put('dishes', { id });
+        else this.markDeleted('dishes', id);
+      } else this.markDeleted('components', id);
 
       this.replace('recipe_items', 'recipe_id = ?', id, data.items.map((it, position) => ({ id: `${id}/${it.key}`, recipe_id: id, position, ...it })));
       this.replace('steps', 'recipe_id = ?', id, data.steps.map(({ components, ...s }, position) => ({ id: `${id}/${position}`, recipe_id: id, position, ...s })));
@@ -167,6 +175,12 @@ export class Store extends Tables {
       WHERE m.deleted_at IS NULL AND m.date >= ?2 AND (m.recipe_id = ?1 OR i.ingredient_id = ?1 OR i.component_id = ?1)
       UNION SELECT date, title AS role FROM tasks WHERE deleted_at IS NULL AND status = 'open' AND date >= ?2 AND recipe_id = ?1 ORDER BY 1, 2`, id, today());
     if (meals.length) throw new StoreError(409, `${name} is planned for: ${meals.map((m) => `${m.role} on ${m.date}`).join(', ')}`);
+  }
+
+  /** Whether amounts of this component are stored somewhere. */
+  private isUsed(id: string): boolean {
+    return !!this.one(`SELECT 1 AS used WHERE EXISTS (SELECT 1 FROM recipe_items WHERE component_id = ?1 AND deleted_at IS NULL) OR EXISTS (SELECT 1 FROM meal_items WHERE component_id = ?1 AND deleted_at IS NULL)
+      OR EXISTS (SELECT 1 FROM batches WHERE component_id = ?1 AND deleted_at IS NULL) OR EXISTS (SELECT 1 FROM stock WHERE component_id = ?1 AND deleted_at IS NULL)`, id);
   }
 
   /** Other recipes that link to this one as a component. */

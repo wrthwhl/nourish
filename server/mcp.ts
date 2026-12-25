@@ -1,9 +1,9 @@
 // The Claude connector: the same functions as the API, described for Claude.
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import * as z from 'zod';
-import { doubled, formatAmount } from '../shared/amounts.ts';
+import { doubled, formatAmount, formatFood } from '../shared/amounts.ts';
 import { addDays, dayMacros, today, type MealMacros } from '../shared/plan.ts';
-import type { Along } from '../shared/prep.ts';
+import { cookText, type Along } from '../shared/prep.ts';
 import { NUTRIENTS, boughtSchema, loggedSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange, supplementChange, weighedSchema, type Task } from '../shared/schema.ts';
 import type { Kitchen } from '../shared/stock.ts';
 import { doseText, type Due } from '../shared/supplements.ts';
@@ -29,6 +29,7 @@ const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recip
 - A planned meal only comes off the stock when it is confirmed. Set it to eaten or skipped (change_plan, kind eaten) only when Marco says so. Nourish then keeps what he ate, with the planned amounts. If something differed ("I only had half the lentils"), give it in amounts with the key of the food, in the same change or later; ate in get_plan lists the keys. That changes neither the plan nor the recipe, and the plan of an eaten meal can no longer be changed. If he had something else on top, send the whole list as foods. A meal takes what was in its box and nothing else. If the answer contains less_in_box, tell him; if he ate more, correct it with amounts. Never ask whether he ate before or after counting. If the answer contains left_now, some food was counted that same day and Nourish worked out what is probably left. Tell him these amounts ("about 107 g lentils should be left"). If he sees another amount, save it as a count. Mention open meals (open_meals) when he talks about food or shopping, and ask. Never assume.
 - Ate something that was not planned ("I had a Barebells bar", "two beers at the pub"): save it right away with log_food, with the time if he says it. Nourish is his only food log: write it nowhere else. Check list_ingredients first. If Nourish does not have the food, look up the label (Migros connector, producer, retailer), show Marco the values with their source, and save it with save_ingredient after his OK, then log it. For drinks, the label is per 100 ml: enter those values, set g_per_tsp to 5, so that 1 ml counts as 1 g, and g_per_pc to the size of the can or bottle. Only when there is no label and no recipe, log it as an estimate with a title.
 - Cooked food: when Marco cooked something and weighed it, save it with record_batch (dry or raw weight that went in, cooked weight that came out). It takes the ingredients off the stock and makes the boxes, so do not count those too. The cooking factor is different for every batch: never use a fixed one, and ask for the weight he did not give. Boxes from a batch show cooked grams; count them with change_stock and cooked_g. A box without a batch only has the dry or raw weight it was made from.
+- Dishes in portions, such as chili: a component with dish true. Its recipe holds only what is cooked in the pot, base_servings is how many portions that makes. Plan it as an item with component_id, amount in portions, unit "pc" and state as_sold (1 = one portion), plus what is added fresh as its own items, never its single ingredients. After cooking, record_batch with basis_g = number of portions and the cooked weight of the whole pot. If something else than the recipe went in (more meat, a leftover from a box), give everything that went in as items, for the whole pot: macros and stock then follow that pot, the recipe stays as it is.
 - Cook once, eat twice: when a later meal needs cooked food that an earlier meal cooks anyway (could_also_cook, for example salmon tonight and cold on Saturday), plan both together: the later meal uses the component, and the earlier one gets also_cook with its id. Cook mode then says how much goes into the pan for which meal, and asks for the weight of the rest. Never put this only into a day note. Cooked and weighed, the rest is saved with record_batch: basis_g is only the part that was put away.
 - Boxes are never emptied to the gram. When stays_in_box shows a few grams, it is probably inaccuracy: plan the whole box (amount_if_box_is_empty) when you set the amount yourself. After he ate, ask whether the box is empty; if so, save that amount.
 - When you tell him what to weigh for a meal, use from_boxes in get_plan (cooked grams) if it is there, otherwise the dry or raw amount to cook. Do not write cooked weights into notes. A meal item from a component can also be planned in cooked grams (state cooked).
@@ -57,7 +58,7 @@ function run(fn: () => unknown) {
 
 const rounded = (m: MealMacros) => Object.fromEntries(NUTRIENTS.map((n) => [n, Math.round(m.totals[n])]));
 const gaps = (m: MealMacros) => m.gaps.map((g) => `${g.name}: ${g.reason}${g.nutrients.length && g.nutrients.length < NUTRIENTS.length ? ` (${g.nutrients.join(', ')})` : ''}`);
-const amounts = (m: MealView) => m.recipe.items.map((it) => (it.amount === 0 ? `left out: ${m.recipe.names[it.key]}` : `${formatAmount(it.amount, it.unit)} ${m.recipe.names[it.key]}${it.state === 'as_sold' ? '' : ` (${it.state})`}`));
+const amounts = (m: MealView) => m.recipe.items.map((it) => (it.amount === 0 ? `left out: ${m.recipe.names[it.key]}` : `${formatFood(it.amount, it.unit, !!it.component_id)} ${m.recipe.names[it.key]}${it.state === 'as_sold' ? '' : ` (${it.state})`}`));
 /** Leaves out what is empty, so a week stays short. */
 const short = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== '' && !(Array.isArray(v) && !v.length)));
 const forClaude = ({ id, version, date, role, recipe_id, servings, changes, items, estimate, note, recipe, macros, eaten, time }: MealView, { portions, rest, along }: { portions: Kitchen['cooked'] } & Pick<Kitchen, 'rest' | 'along'>) => short({
@@ -67,7 +68,8 @@ const forClaude = ({ id, version, date, role, recipe_id, servings, changes, item
   stays_in_box: Object.entries(rest[id] ?? {}).map(([k, r]) => `${k}: only ${formatAmount(r.cooked_g ?? r.basis_g, 'g')}${r.cooked_g === null ? '' : ' cooked'}`),
   also_cook: (along[id] ?? []).filter((a) => a.set).map(alongText), could_also_cook: (along[id] ?? []).filter((a) => !a.set).map(alongText), macros: rounded(macros),
 });
-const alongText = (a: Along) => `${a.component_id}: ${a.g === null ? `${formatAmount(a.cooked_g, 'g')} cooked` : `${a.about ? 'about ' : ''}${formatAmount(a.g, 'g')} ${a.basis}`} for ${a.meals.map((m) => `${m.title}, ${m.date}`).join(' and ')}`;
+const basisText = (t: Pick<Along, 'g' | 'dish' | 'basis'>) => (t.g === null || t.dish ? '' : ` ${t.basis}`);
+const alongText = (a: Along) => `${a.component_id}: ${cookText(a).replace('~', 'about ')}${basisText(a)} for ${a.meals.map((m) => `${m.title}, ${m.date}`).join(' and ')}`;
 const soFar = ({ meals }: DayView) => {
   const eaten = meals.filter((m) => m.eaten?.status === 'eaten');
   return eaten.length && meals.some((m) => !m.eaten) ? { eaten_so_far: rounded(dayMacros(eaten.map((m) => m.macros))) } : {};
@@ -94,17 +96,17 @@ function planForClaude(plan: Plan, date: string) {
   };
 }
 
-const size = (a: { amount: number; unit: 'g' | 'pc' | (string & {}) } | null) => a && formatAmount(a.amount, a.unit as 'g');
+const size = (a: { amount: number; unit: 'g' | 'pc' | (string & {}) } | null, component = false) => a && formatFood(a.amount, a.unit as 'g', component);
 function stockForClaude(plan: Plan) {
   const { today: now, until, foods, open, changes, to_cook } = plan.kitchen();
   return {
     today: now, planned_until: until, open_meals: open,
-    to_cook: to_cook.map((t) => ({ component_id: t.component_id, title: t.title, amount: t.g === null ? `${formatAmount(t.cooked_g, 'g')} cooked, ${t.basis} weight unknown` : `${t.about ? 'about ' : ''}${formatAmount(t.g, 'g')} ${t.basis}`, for_meals: t.meals.map((m) => `${m.title}, ${m.date}`), ...(t.with && { [t.with.set ? 'planned_with_meal' : 'could_be_cooked_with_meal']: `${t.with.id} (${t.with.title}, ${t.with.date})` }) })),
+    to_cook: to_cook.map((t) => ({ component_id: t.component_id, title: t.title, amount: `${cookText(t).replace('~', 'about ')}${basisText(t)}${t.g !== null ? '' : t.dish ? ', weight of a portion unknown' : `, ${t.basis} weight unknown`}`, for_meals: t.meals.map((m) => `${m.title}, ${m.date}`), ...(t.with && { [t.with.set ? 'planned_with_meal' : 'could_be_cooked_with_meal']: `${t.with.id} (${t.with.title}, ${t.with.date})` }) })),
     foods: foods.map((f) => short({
-      name: f.name, ingredient_id: f.ingredient_id, component_id: f.component_id, left: f.cooked_left === null ? size(f.left) : `${formatAmount(f.cooked_left, 'g')} cooked`, made_from: f.component_id && size(f.left), left_if_open_meals_were_eaten: size(f.if_eaten),
-      planned_meals_need: f.needed.map(size).join(' + '), more_used_than_was_there: f.short || null, not_counted: f.unclear,
-      packs: f.lots.map(({ id, version, left, unit, level, rough, counted, place, use_by, reserve, note, counted_at, too_late_for, batch, cooked_left, needed_by, best_before }) => short({
-        id, version, left: left === null ? null : size({ amount: left, unit }), cooked_left: cooked_left === null ? null : formatAmount(cooked_left, 'g'), batch: batch && `${batch.id}, version ${batch.version}: ${formatAmount(batch.basis_g, 'g')} gave ${formatAmount(batch.cooked_g, 'g')} on ${today(new Date(batch.cooked_at))}`,
+      name: f.name, ingredient_id: f.ingredient_id, component_id: f.component_id, left: f.cooked_left === null ? size(f.left, !!f.component_id) : `${formatAmount(f.cooked_left, 'g')} cooked`, [f.component?.dish ? 'portions' : 'made_from']: f.component_id && size(f.left, true), left_if_open_meals_were_eaten: size(f.if_eaten, !!f.component_id),
+      planned_meals_need: f.needed.map((a) => size(a, !!f.component_id)).join(' + '), more_used_than_was_there: f.short || null, not_counted: f.unclear,
+      packs: f.lots.map(({ id, version, left, unit, level, rough, counted, place, use_by, reserve, note, counted_at, too_late_for, batch, cooked_left, needed_by, best_before, went_in }) => short({
+        id, version, left: left === null ? null : size({ amount: left, unit }, !!f.component_id), not_as_in_recipe: went_in, cooked_left: cooked_left === null ? null : formatAmount(cooked_left, 'g'), batch: batch && `${batch.id}, version ${batch.version}: ${formatFood(batch.basis_g, f.component?.dish ? 'pc' : 'g', true)} gave ${formatAmount(batch.cooked_g, 'g')} on ${today(new Date(batch.cooked_at))}`,
         for_meals: f.component_id ? needed_by.map((n) => `${n.title}, ${n.date}`) : [], level, rough: rough || null, place, use_by, best_before: best_before || null, past_best_before: (best_before && use_by! < now) || null, emergency_pack: reserve || null, note,
         [counted ? 'counted_at' : 'calculated_since']: counted_at, expires_before: too_late_for,
       })),
@@ -153,7 +155,7 @@ export function mcpHandler(store: Store, plan: Plan) {
   /** Says what should be left when food was counted the same day, and what a box did not have. */
   const withLeft = (c: ChangeView, ids: string[], touched = ids) => {
     const left = ids.length && c.status === 'accepted' ? plan.leftNow(ids) : [];
-    const text = (l: (typeof left)[number], a: 'left' | 'other') => `${size(l[a])}${l.cooked ? ' cooked' : ''}`;
+    const text = (l: (typeof left)[number], a: 'left' | 'other') => `${size(l[a], l.key.startsWith('c/'))}${l.cooked ? ' cooked' : ''}`;
     const { rest, weigh } = touched.length && c.status === 'accepted' ? plan.after(touched) : { rest: [], weigh: [] };
     const less = ids.length && c.status === 'accepted' ? plan.lessInBox(ids) : [];
     return { ...change(c), ...(less.length && { less_in_box: less.map((l) => `${l.name}: the box had ${formatAmount(l.had, 'g')}, ${formatAmount(l.planned, 'g')} planned`) }), ...(rest.length && { stays_in_box: rest.map((r) => ({ meal_id: r.meal_id, key: r.key, name: r.name, only: `${formatAmount(r.g, 'g')}${r.cooked ? ' cooked' : ''}`, amount_if_box_is_empty: r.amount })) }), ...(weigh.length && { to_put_away: weigh.map(alongText) }), ...(left.length && { left_now: left.map((l) => ({ name: l.name, probably: text(l, 'left'), or: text(l, 'other') })) }) };
@@ -266,7 +268,7 @@ export function mcpHandler(store: Store, plan: Plan) {
   }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, true))));
 
   tool('record_batch', {
-    description: 'Marco cooked a component (lentils, chicken, roasted squash) and weighed it: dry or raw weight in, cooked weight out. Makes the boxes and takes the ingredients off the stock. The component must exist as a recipe. Marco can undo it.',
+    description: 'Marco cooked a component (lentils, chicken, chili) and weighed it: dry or raw weight in (for a dish the number of portions), cooked weight out. Makes the boxes and takes the ingredients off the stock. The component must exist as a recipe. Marco can undo it.',
     inputSchema: weighedSchema.omit({ id: true }), annotations: write,
   }, async (batch) => run(() => {
     const { change: c, id } = plan.proposeWeighed(batch);

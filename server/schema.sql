@@ -38,6 +38,12 @@ CREATE TABLE IF NOT EXISTS components (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- Components that are mixed dishes, such as chili: measured in portions. Without a row it is dry or raw weight.
+CREATE TABLE IF NOT EXISTS dishes (
+  id TEXT PRIMARY KEY REFERENCES components(id),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS recipe_items (
   id TEXT PRIMARY KEY, -- recipe id / key
   recipe_id TEXT NOT NULL REFERENCES recipes(id),
@@ -190,11 +196,18 @@ CREATE TABLE IF NOT EXISTS stock (
 CREATE TABLE IF NOT EXISTS batches (
   id TEXT PRIMARY KEY,
   component_id TEXT NOT NULL REFERENCES components(id),
-  basis_g REAL NOT NULL CHECK (basis_g > 0), -- dry or raw weight of the main ingredient that went in
+  basis_g REAL NOT NULL CHECK (basis_g > 0), -- dry or raw weight of the main ingredient that went in, for a dish the number of portions
   cooked_g REAL NOT NULL CHECK (cooked_g > 0),
   cooked_at TEXT NOT NULL,
   note TEXT NOT NULL,
   version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+-- What went into a batch, when it was not what the recipe says. Without a row the recipe counts.
+CREATE TABLE IF NOT EXISTS batch_items (
+  id TEXT PRIMARY KEY REFERENCES batches(id),
+  items TEXT NOT NULL, -- JSON list like food_log.foods
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
