@@ -35,7 +35,8 @@ const cook = (portions = 2, cooked_g = 1000, items?: object[]) => plan.weighed({
 const found = (key: string) => plan.kitchen().foods.find((f) => f.key === key);
 const left = (key: string) => found(key)?.left?.amount;
 const kcal = (id: string) => Math.round(plan.meal(id).macros.totals.kcal);
-const eat = (id: string, more = {}) => plan.change([{ kind: 'eaten', id, data: { status: 'eaten', ...more } }]);
+// Eaten just now: without a time, a lunch ticked in the evening counts from noon, before the pot was cooked.
+const eat = (id: string, more = {}) => plan.change([{ kind: 'eaten', id, data: { status: 'eaten', at: new Date().toISOString(), ...more } }]);
 const POT = [
   { key: 'c', ingredient_id: 'chicken', amount: 350, unit: 'g', state: 'raw' },
   { key: 'b', ingredient_id: 'beans', amount: 80, unit: 'g', state: 'dry' },
