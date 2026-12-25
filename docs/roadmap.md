@@ -208,14 +208,14 @@ Three parts, each published on its own.
 - [ ] Try it on the phone in flight mode
 
 ## Mixed dishes in portions, such as chili
-The chili of Dec 24 was planned as raw chicken and beans, so Today said to cook what was already in a box. Built on Dec 25, not published yet:
+The chili of Dec 24 was planned as raw chicken and beans, so Today said to cook what was already in a box. Built and published on Dec 25:
 - [x] A dish is stored, planned and eaten in portions: one box to reheat, "1 portion (540 g)"
 - [x] What really went into a pot, when it was not the recipe: other amounts, extra food, a leftover from a box. Values and stock follow that pot, the recipe stays
 - [x] Each meal keeps the values of the pot it came from
 - [x] The connector knows both. Backup and restore include them
 - [x] The whole "Next" card on Today opens the meal
-- [ ] Save the chili as a dish and its serving recipe
-- [ ] Publish
+- [x] Save the chili as a dish and its serving recipe
+- [x] Publish
 
 ## Maybe later
 - Saturated fat as a field: nearly every label has it. Needs a way to change existing tables first

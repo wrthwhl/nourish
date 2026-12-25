@@ -59,5 +59,5 @@ Settings (environment): `DB_FILE`, `BACKUP_DIR`, `PORT`, `BIND`, `HOSTS` (names 
 Runs on Cloudflare's free plan at https://nourish.example.com, data stored in the EU. `.mcp.json` points there, so connector changes are real.
 - Settings are in `wrangler.jsonc`. The fingerprints of the connector keys are secrets there. The Mac's key is in its keychain (`nourish-mac-key`).
 - Login is a Cloudflare Access app ("nourish", policy "Only me") where `/mcp` is a public path, because the connector has its own keys.
-- To publish: ask Marco, run `node scripts/backup.ts`, then `npm run deploy` (runs all tests first). The database object can keep running the old version for about two minutes, so check new tools after that.
+- To publish: ask Marco, run `node scripts/backup.ts`, then `npm run deploy` (runs all tests first). The database object can keep running the old version for a few minutes (five on Dec 25, 2026). It drops fields it does not know, so save nothing that uses a new field until an answer shows that field.
 - To cut off access: a new key locks out the old one, removing the custom domain locks out everyone.
