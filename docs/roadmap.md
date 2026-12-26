@@ -15,7 +15,7 @@ Last updated: Dec 26 2026. Marco decides when each stage starts.
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log, looking back, offline use | Live, part C still to be tried on the phone |
-| 7 | Claude inside the app: change a meal, suggestions after changes | Part B built, not published |
+| 7 | Claude inside the app: change a meal, suggestions after changes | Part B live, waiting for its key |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -221,7 +221,7 @@ The chili of Dec 24 was planned as raw chicken and beans, so Today said to cook 
 ## Meal notes and skipped steps
 - [x] A meal's own note stands at the top of its page, then what was added to it. Without a note the card stays at the bottom. In a recipe they are called "Recipe notes"
 - [x] Cooking skips a step when the meal leaves out every food in it. The next step names what was skipped, with "Show", because something added may need the same step
-- [ ] Publish
+- [x] Published on Dec 26
 
 ## 7. Claude inside the app
 Rules in code kept covering one case and failing on the next. Claude judges such cases, code keeps doing the facts. Part A decides whether B and C are built.
@@ -238,7 +238,7 @@ Rules in code kept covering one case and failing on the next. Claude judges such
 - [x] Decided (Dec 26): B is built, with Sonnet. The aim of 11 of 12 cases was missed by one, but Marco called no answer wrong
 - [ ] Three preferences used in the test are not in the planning rules yet: protein powder only in smoothies, a small meal after a big one, emergency packs stay in the freezer. Marco decides whether to add them
 
-**B. "Change this meal"** (built Dec 26, not published)
+**B. "Change this meal"** (live since Dec 26)
 - [x] "Ask Claude" on the meal page and in cook mode, with "Something is missing", "Smaller" and "Less time". The page can be left and the phone locked, the answer waits
 - [x] The answer shows old and new amounts, new steps and the day before and after. Accept, Decline, or write back up to five times
 - [x] A meal can have its own steps, the recipe stays. If they no longer fit the foods, the recipe's steps count and the app says so. Cook mode goes on at the same step. The connector knows them
@@ -247,7 +247,9 @@ Rules in code kept covering one case and failing on the next. Claude judges such
 - [x] A question that names a supplement or medicine is refused, not sent
 - [x] Tests with a made-up Claude, also in Cloudflare's engine, where the alarm asks. `npm run demo` has one too
 - [x] The 12 cases again with Sonnet (Dec 26, $1.24): 34 of 36 answers pass, 10 of 12 cases always, usually 8 seconds. Once a second meal was changed too, once the text named a rounded amount. The small dinner is now about a third smaller, before a fifth, and the smoothie says it is one
-- [ ] Publish, together with the meal notes and skipped steps. Then the key goes to Cloudflare with `node scripts/claude-key.ts`
+- [x] Published, together with the meal notes and skipped steps
+- [x] README: a section and a picture, made with the demo
+- [ ] Marco gives Cloudflare the key with `node scripts/claude-key.ts`, then the button appears
 - [ ] Try it on the phone, once while cooking
 
 **C. Suggestions after changes**: only when a change creates a new problem, 10 minutes after the last change, at most five a day. Not started.
