@@ -5,11 +5,12 @@ import { mcpHandler } from './mcp.ts';
 import { addDays } from '../shared/plan.ts';
 import { boughtSchema } from '../shared/schema.ts';
 import type { Page, Plan } from './plan.ts';
+import type { Asks } from './asks.ts';
 import type { Reminders } from './reminders.ts';
 import { parse } from './tables.ts';
 
 /** `hosts` are the names the app answers to. This stops other websites from reaching it through your browser. */
-export function createApp({ store, plan, reminders }: { store: Store; plan: Plan; reminders?: Reminders }, hosts: string[]) {
+export function createApp({ store, plan, reminders, asks }: { store: Store; plan: Plan; reminders?: Reminders; asks?: Asks }, hosts: string[]) {
   const app = new Hono();
 
   app.use(async (c, next) => {
@@ -94,6 +95,19 @@ export function createApp({ store, plan, reminders }: { store: Store; plan: Plan
       else if (what === 'test') reminders.test();
       else if (what === 'settings') reminders.saveSettings(data);
       else reminders.answer(data);
+      return c.json({ ok: true });
+    });
+  }
+  if (asks) {
+    app.get('/api/claude', (c) => c.json(asks.overview()));
+    app.post('/api/claude', async (c) => {
+      asks.saveSettings(await body(c));
+      return c.json({ ok: true });
+    });
+    app.get('/api/asks/:meal', (c) => c.json(asks.view(c.req.param('meal'))));
+    app.post('/api/asks', async (c) => c.json({ id: asks.add(await body(c)) }));
+    app.post('/api/asks/:id/close', (c) => {
+      asks.close(c.req.param('id'));
       return c.json({ ok: true });
     });
   }

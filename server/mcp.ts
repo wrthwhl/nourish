@@ -4,7 +4,7 @@ import * as z from 'zod';
 import { doubled, formatAmount, formatFood } from '../shared/amounts.ts';
 import { addDays, dayMacros, today, type MealMacros } from '../shared/plan.ts';
 import { cookText, type Along } from '../shared/prep.ts';
-import { NUTRIENTS, boughtSchema, loggedSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange, supplementChange, weighedSchema, type Task } from '../shared/schema.ts';
+import { NUTRIENTS, boughtSchema, loggedSchema, extraChange, ingredientChange, kitchenChange, mealPlanChange, recipeChange, supplementChange, weighedSchema, type PlanChangeInput, type Task } from '../shared/schema.ts';
 import type { Kitchen } from '../shared/stock.ts';
 import { doseText, type Due } from '../shared/supplements.ts';
 import { salty } from '../shared/log.ts';
@@ -61,11 +61,12 @@ const gaps = (m: MealMacros) => m.gaps.map((g) => `${g.name}: ${g.reason}${g.nut
 const amounts = (m: MealView) => m.recipe.items.map((it) => (it.amount === 0 ? `left out: ${m.recipe.names[it.key]}` : `${formatFood(it.amount, it.unit, !!it.component_id)} ${m.recipe.names[it.key]}${it.state === 'as_sold' ? '' : ` (${it.state})`}`));
 /** Leaves out what is empty, so a week stays short. */
 const short = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== '' && !(Array.isArray(v) && !v.length)));
-const forClaude = ({ id, version, date, role, recipe_id, servings, changes, items, estimate, note, recipe, macros, eaten, time }: MealView, { portions, rest, along }: { portions: Kitchen['cooked'] } & Pick<Kitchen, 'rest' | 'along'>) => short({
+const forClaude = ({ id, version, date, role, recipe_id, servings, changes, items, estimate, note, steps, own_steps, recipe, macros, eaten, time }: MealView, { portions, rest, along }: { portions: Kitchen['cooked'] } & Pick<Kitchen, 'rest' | 'along'>) => short({
   id, version, role, title: recipe.title, recipe_id, servings, changes, items: items.map(short), estimate: estimate && short(estimate), note,
   status: eaten?.status ?? (date < today() ? 'open' : 'planned'), eaten_version: eaten?.version, time: time && short({ time: time.time, exact: time.exact, important: time.important || null, start_min: time.start_min, version: time.version }),
   ...(eaten?.status === 'eaten' ? { ate: amounts({ recipe } as MealView).map((a, i) => `${recipe.items[i]!.key}: ${a}`) } : { amounts: recipe_id ? amounts({ recipe } as MealView) : [] }), from_boxes: Object.entries(portions[id] ?? {}).map(([k, p]) => `${formatAmount(p.cooked_g, 'g')} cooked ${recipe.names[k]}`),
   stays_in_box: Object.entries(rest[id] ?? {}).map(([k, r]) => `${k}: only ${formatAmount(r.cooked_g ?? r.basis_g, 'g')}${r.cooked_g === null ? '' : ' cooked'}`),
+  steps: steps?.map(short) ?? null, steps_do_not_fit: own_steps === 'unfit' ? 'these steps name a food the meal does not have, so those of the recipe count' : null,
   also_cook: (along[id] ?? []).filter((a) => a.set).map(alongText), could_also_cook: (along[id] ?? []).filter((a) => !a.set).map(alongText), macros: rounded(macros),
 });
 const basisText = (t: Pick<Along, 'g' | 'dish' | 'basis'>) => (t.g === null || t.dish ? '' : ` ${t.basis}`);
@@ -160,6 +161,12 @@ export function mcpHandler(store: Store, plan: Plan) {
     const less = ids.length && c.status === 'accepted' ? plan.lessInBox(ids) : [];
     return { ...change(c), ...(less.length && { less_in_box: less.map((l) => `${l.name}: the box had ${formatAmount(l.had, 'g')}, ${formatAmount(l.planned, 'g')} planned`) }), ...(rest.length && { stays_in_box: rest.map((r) => ({ meal_id: r.meal_id, key: r.key, name: r.name, only: `${formatAmount(r.g, 'g')}${r.cooked ? ' cooked' : ''}`, amount_if_box_is_empty: r.amount })) }), ...(weigh.length && { to_put_away: weigh.map(alongText) }), ...(left.length && { left_now: left.map((l) => ({ name: l.name, probably: text(l, 'left'), or: text(l, 'other') })) }) };
   };
+  /** Says so when new steps of a meal name a food it does not have. */
+  const checkSteps = <T extends object>(answer: T, c: ChangeView, changes: PlanChangeInput[]): T => {
+    if (!changes.some((x) => x.kind === 'meal' && x.data?.steps)) return answer;
+    const wrong = c.meals.filter((m) => (m.after ?? plan.meal(m.id)).own_steps === 'unfit').map((m) => m.id);
+    return wrong.length ? { ...answer, correct_now: `The steps of ${wrong.join(', ')} name a food the meal does not have, so those of the recipe count. Foods from "items" are called {added_key}.` } : answer;
+  };
   // Described once. Every request gets a new server, and working all this out again would take too much computing time on Cloudflare.
   const tools: ((server: McpServer) => void)[] = [];
   const tool = <S extends z.ZodObject = z.ZodObject>(name: string, about: { description: string; annotations: typeof read; inputSchema?: S }, fn: (input: z.infer<S>) => Promise<ReturnType<typeof run>>) => {
@@ -224,12 +231,18 @@ export function mcpHandler(store: Store, plan: Plan) {
   tool('suggest_plan_change', {
     description: 'Suggest changes to meals, their times, tasks, days (gym or rest, note), targets or planning rules (not for confirming meals). Nothing changes until Marco accepts. Returns the effect on the day totals.',
     inputSchema: changeInput, annotations: write,
-  }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, false))));
+  }, async ({ reason, changes }) => run(() => {
+    const c = plan.propose(changes, reason, false);
+    return checkSteps(change(c), c, changes);
+  }));
 
   tool('change_plan', {
     description: 'Change the plan now, or confirm a meal and correct what he ate (kind eaten). Only for what Marco asked for directly or agreed to in this chat, otherwise use suggest_plan_change. Marco sees it marked as your change and can undo it.',
     inputSchema: changeInput, annotations: write,
-  }, async ({ reason, changes }) => run(() => withLeft(plan.propose(changes, reason, true), changes.flatMap((c) => (c.kind === 'eaten' && c.data?.status === 'eaten' ? [c.id] : [])), changes.flatMap((c) => ((c.kind === 'meal' || c.kind === 'eaten') && c.data && c.id ? [c.id] : [])))));
+  }, async ({ reason, changes }) => run(() => {
+    const c = plan.propose(changes, reason, true);
+    return checkSteps(withLeft(c, changes.flatMap((x) => (x.kind === 'eaten' && x.data?.status === 'eaten' ? [x.id] : [])), changes.flatMap((x) => ((x.kind === 'meal' || x.kind === 'eaten') && x.data && x.id ? [x.id] : []))), c, changes);
+  }));
 
   tool('log_food', {
     description: 'Save food Marco ate that was not planned (a bar, a beer, a snack, a meal out as an estimate). It counts as eaten at once and comes off the stock. Only what he says he ate. For a planned meal use change_plan (kind eaten). Returns the day so far. Marco can undo it.',

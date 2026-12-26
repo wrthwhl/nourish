@@ -1,4 +1,4 @@
-// Asks Claude the cases and writes a page for judging the answers: node test/ai/run.ts [--try] [--only id,id] [--times 3] [--limit 10]
+// Asks Claude the cases and writes a page for judging the answers: node test/ai/run.ts [--try] [--only id,id] [--times 3] [--limit 10] [--model sonnet|opus]
 // Costs money. --try uses a made-up Claude instead and costs nothing.
 import Anthropic from '@anthropic-ai/sdk';
 import { execFileSync } from 'node:child_process';
@@ -9,10 +9,11 @@ import { CASES } from './cases.ts';
 import { hidden, page, type Shown } from './page.ts';
 import { leaks, prepare, run } from './state.ts';
 
-const { values: options } = parseArgs({ options: { try: { type: 'boolean', default: false }, only: { type: 'string' }, times: { type: 'string', default: '3' }, limit: { type: 'string', default: '10' } } });
+const { values: options } = parseArgs({ options: { try: { type: 'boolean', default: false }, only: { type: 'string' }, times: { type: 'string', default: '3' }, limit: { type: 'string', default: '10' }, model: { type: 'string', default: '' } } });
 const [times, limit] = [Number(options.times), Number(options.limit)];
 if (!(times >= 1) || !(limit > 0) || limit > 10) throw new Error('--times has to be at least 1, --limit between 0 and 10');
-const MODELS: Model[] = ['claude-sonnet-5-6', 'claude-opus-5-6'];
+const MODELS = (['claude-sonnet-5-6', 'claude-opus-5-6'] satisfies Model[]).filter((m) => m.includes(options.model));
+if (!MODELS.length) throw new Error('--model has to be sonnet or opus');
 const AT_ONCE = 4;
 const data = new URL('../../data/', import.meta.url).pathname;
 const cases = CASES.filter((c) => !options.only || options.only.split(',').includes(c.id));

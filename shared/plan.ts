@@ -1,6 +1,7 @@
 // The weekly plan: turns a meal into what is really eaten, adds up days and compares them with the targets.
 // Everything here is calculated every time and never stored.
 import { itemMacros, measure, zero, type Gap, type Lookup, type Macros, type Totals } from './macros.ts';
+import { stepKeys } from './amounts.ts';
 import { NUTRIENTS, type Batch, type DayType, type Food, type Item, type MealData, type RecipeData, type Target } from './schema.ts';
 
 /** Today's date where Marco lives. Cloudflare's own clock runs on UTC. */
@@ -59,6 +60,16 @@ function batchOf(item: Item & Pick<Food, 'batch_id'>, look: Lookup, meal: MealDa
 const added = (key: string) => `added_${key}`;
 export const isAdded = (key: string) => key.startsWith('added_');
 
+/** Own steps of a meal only count while every food they name is still in it. */
+export const stepsFit = (steps: { text: string }[], items: { key: string }[]) => steps.every((s) => stepKeys(s.text).every((k) => items.some((i) => i.key === k)));
+
+/** Where to go on cooking after the steps changed: at the same step, or at the first new one. */
+export function sameStep(old: { text: string }[], next: { text: string }[], at: number): number {
+  const here = next.findIndex((s) => s.text === old[at]?.text);
+  if (here >= 0) return here;
+  return Math.max(0, next.findIndex((s) => !old.some((o) => o.text === s.text)));
+}
+
 /** The recipe as this meal uses it. `lost` are changes to items the recipe no longer has. `foods` is what was really eaten: it then counts instead of the plan. */
 export function mealRecipe(meal: MealData, recipe: RecipeData | undefined, foods?: Food[] | null): { recipe: RecipeData; lost: string[] } {
   const items: Item[] = (recipe?.items ?? []).map((it) => ({
@@ -70,7 +81,7 @@ export function mealRecipe(meal: MealData, recipe: RecipeData | undefined, foods
       id: meal.id, title: meal.title || recipe?.title || meal.role, concept: '', notes: '', component: null,
       base_servings: meal.servings,
       items: foods ? foods.map((f) => ({ group: recipe ? 'Added' : '', note: '', ...items.find((it) => it.key === f.key), ...f })) : items,
-      steps: recipe?.steps ?? [],
+      steps: meal.steps && stepsFit(meal.steps, items) ? meal.steps : recipe?.steps ?? [],
     },
     lost: foods ? [] : meal.changes.filter((c) => !recipe?.items.some((it) => it.key === c.key)).map((c) => c.key),
   };

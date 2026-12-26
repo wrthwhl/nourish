@@ -151,9 +151,10 @@ const mealFields = z.object({
     kcal: value.default(null), protein_g: value.default(null), fat_g: value.default(null), carbs_g: value.default(null), fibre_g: value.default(null), sodium_mg: value.default(null),
   }).nullable().describe('macros for the whole meal, only when it cannot be calculated, e.g. eating out. null inside means not estimated'),
   also_cook: z.array(z.string()).describe('ids of components to cook together with this meal and put away for later meals, e.g. all the salmon now, half of it for Saturday. The amount is worked out from those meals. Replaces the whole list'),
+  steps: z.array(stepSchema).nullable().describe('own steps of this meal, only when those of the recipe do not fit what it really has. All steps, not only the changed ones. Foods from "items" are called {added_key} here. null: the steps of the recipe'),
   note: z.string(),
 });
-export const MEAL_DEFAULTS = { title: '', recipe_id: null, servings: 1, changes: [], items: [], estimate: null, also_cook: [], note: '' };
+export const MEAL_DEFAULTS = { title: '', recipe_id: null, servings: 1, changes: [], items: [], estimate: null, also_cook: [], steps: null, note: '' };
 export const mealSchema = mealFields.superRefine((m, ctx) => {
   const twice = (list: { key: string }[]) => list.find((x, i) => list.findIndex((y) => y.key === x.key) !== i)?.key;
   const fail = (message: string, path: string[]) => ctx.addIssue({ code: 'custom', message, path });

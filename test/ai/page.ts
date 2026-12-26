@@ -32,7 +32,7 @@ function answer(s: Shown, id: string): string {
   if (!reply.result) return `<p class="bad">${esc(reply.problem ?? 'No answer')}</p>`;
   const meals = reply.result.meals.map((m) => `
     <h4>${esc(m.after.recipe.title)}, ${esc(m.after.date)}</h4>${compare(m.before, m.after)}
-    ${m.steps ? `<details><summary>New steps (${m.steps.length})</summary><ol>${m.steps.map((x) => `<li><b>${esc(x.title)}</b> ${step(m.after, x.text)}${x.timer_s ? ` <span class="q">${Math.round(x.timer_s / 6) / 10} min</span>` : ''}</li>`).join('')}</ol></details>` : ''}`).join('');
+    ${m.steps ? `<details><summary>New steps (${m.steps.length})</summary><ol>${m.steps.map((x) => `<li><b>${esc(x.title ?? '')}</b> ${step(m.after, x.text)}${x.timer_s ? ` <span class="q">${Math.round(x.timer_s / 6) / 10} min</span>` : ''}</li>`).join('')}</ol></details>` : ''}`).join('');
   const days = reply.result.days.map((d) => `<p class="q">${esc(d.date)}: ${Math.round(d.before.macros.totals.kcal)} → ${Math.round(d.after.macros.totals.kcal)} kcal, protein ${Math.round(d.before.macros.totals.protein_g)} → ${Math.round(d.after.macros.totals.protein_g)} g</p>`).join('');
   return `<p class="says">${reply.answer!.text ? esc(reply.answer!.text) : '<span class="q">(says nothing)</span>'}</p>${meals || '<p class="q">No change</p>'}${days}
     <div class="mark">${['good', 'usable', 'wrong'].map((v) => `<label><input type="radio" name="${id}" value="${v}"> ${v}</label>`).join('')}</div>`;

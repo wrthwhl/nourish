@@ -13,6 +13,7 @@ import { MealPage } from './meal.tsx';
 import { FoodPage, NewFood, StockPage } from './stock.tsx';
 import { ShoppingPage } from './shopping.tsx';
 import { OfflineBar, Safe, startOffline } from './offline.tsx';
+import { ClaudePage } from './ask.tsx';
 import { RemindersPage } from './reminders.tsx';
 import { SupplementPage, SupplementsPage } from './supplements.tsx';
 import { TaskForm, TaskPage } from './task.tsx';
@@ -55,6 +56,7 @@ function App() {
           : section === 'supplements' ? <SupplementsPage />
           : section === 'supplement' && id ? <SupplementPage key={id} id={id} />
           : section === 'reminders' ? <RemindersPage />
+          : section === 'claude' ? <ClaudePage />
           : <RecipeList />}</Safe>
       </main>
       <div class="dock">

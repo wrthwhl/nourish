@@ -12,7 +12,7 @@ const JAR = <Icon><path d="M7 3.500h10v3.200H7zM7.500 6.700C5.800 7.900 5 9 5 11
 const BOOK = <Icon><path d="M12 6.500C10 4.800 7 4.300 3.500 4.500v14c3.500-.2 6.500.3 8.500 2 2-1.700 5-2.200 8.500-2v-14C17 4.300 14 4.800 12 6.500zM12 6.500v14" /></Icon>;
 const CARROT = <Icon><path d="M14.800 9.200c1.700 1.700 1.500 3.300-.2 4.700L4 20.500l6.200-10.800c1.300-1.900 3-2.100 4.600-.5zM15 9c0-3 1-5 3-6M15 9c3 0 5-1 6-3M10 12.500l1.800 1.800" /></Icon>;
 
-const PLAN = ['plan', 'day', 'log', 'meal', 'task', 'targets', 'reminders', 'supplements', 'supplement'];
+const PLAN = ['plan', 'day', 'log', 'meal', 'task', 'targets', 'reminders', 'claude', 'supplements', 'supplement'];
 const PANTRY = ['stock', 'food', 'shopping', 'prep'];
 
 export function Menu({ path }: { path: string }) {

@@ -23,8 +23,10 @@ type Cooking = {
   amount?: (i: Item) => ComponentChildren; below?: (i: Item) => ComponentChildren; message?: string;
   /** Cooked together with this meal and put away. */
   along?: Along[];
+  /** Shown below the step, told which step that is. */
+  below_step?: (step: string) => ComponentChildren;
 };
-export function Cook({ recipe, home, servings, progress, update, amount, below, message, along = [] }: Cooking) {
+export function Cook({ recipe, home, servings, progress, update, amount, below, message, along = [], below_step }: Cooking) {
   const awake = useScreenOn();
   const [view, setView] = useState<View>('step');
   const all = recipe.steps.map((_, i) => i);
@@ -132,6 +134,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
         {step.phase === 'store' && recipe.component && <><WeighCard recipe={recipe} servings={servings} open /><Storage component={recipe.component} /></>}
         {step.components.map((id) => <LinkedStorage key={id} id={id} />)}
       </article>
+      {below_step?.(step.text)}
       </>}
       <Awake {...awake} />
       <CookButtons>
@@ -148,7 +151,7 @@ type View = 'step' | 'items' | 'steps';
 const VIEWS: [View, string][] = [['step', 'Step'], ['items', 'Ingredients'], ['steps', 'All steps']];
 
 /** All ingredients with this meal's amounts, to tick off. */
-function Checklist({ recipe, servings, progress, update, amount, below, along = [] }: Omit<Cooking, 'home' | 'message'>) {
+function Checklist({ recipe, servings, progress, update, amount, below, along = [] }: Omit<Cooking, 'home' | 'message' | 'below_step'>) {
   const items = recipe.items.filter((i) => i.amount > 0);
   return (
     <>
@@ -181,7 +184,7 @@ function Checklist({ recipe, servings, progress, update, amount, below, along = 
 }
 
 /** Food without steps, such as a smoothie: everything at once to tick off, and the screen stays on. */
-export function Gather({ recipe, home, servings, progress, update, amount, below, message }: Cooking) {
+export function Gather({ recipe, home, servings, progress, update, amount, below, message, below_step }: Cooking) {
   const awake = useScreenOn();
   const leave = () => goUp(home);
   return (
@@ -190,6 +193,7 @@ export function Gather({ recipe, home, servings, progress, update, amount, below
       <h1>{recipe.title}</h1>
       {message && <p class="bad" role="alert">{message}</p>}
       <Checklist recipe={recipe} servings={servings} progress={progress} update={update} amount={amount} below={below} />
+      {below_step?.('')}
       <Awake {...awake} />
       <CookButtons>
         <button onClick={() => update({ used: {} })}>Clear</button>

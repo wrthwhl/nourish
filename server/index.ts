@@ -2,6 +2,8 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { dirname, join } from 'node:path';
 import { createApp } from './app.ts';
+import { Asks } from './asks.ts';
+import { claude } from './claude.ts';
 import { open } from './plan.ts';
 import { Reminders } from './reminders.ts';
 import { FileSql } from './sqlite.ts';
@@ -14,8 +16,10 @@ const hosts = ['localhost', '127.0.0.1', ...(process.env.HOSTS ?? '').split(',')
 const sql = new FileSql(file);
 const parts = open(sql);
 const reminders = new Reminders(sql, parts.plan, 'https://nourish.example.com');
-const app = createApp({ ...parts, reminders }, hosts);
+const asks = new Asks(sql, parts, claude(process.env));
+const app = createApp({ ...parts, reminders, asks }, hosts);
 setInterval(() => void reminders.run().catch((e) => console.error(e.message)), 5000).unref();
+setInterval(() => void asks.run().catch((e) => console.error(e.message)), 1000).unref();
 app.use('/assets/*', async (c, next) => {
   await next();
   if (c.res.ok) c.header('Cache-Control', 'public, max-age=31536000, immutable');

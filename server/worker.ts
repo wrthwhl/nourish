@@ -3,12 +3,14 @@ import { DurableObject } from 'cloudflare:workers';
 import { createApp } from './app.ts';
 import { whoIs, type AuthSettings } from './auth.ts';
 import type { Sql } from './db.ts';
+import { Asks } from './asks.ts';
+import { claude, type ClaudeSettings } from './claude.ts';
 import { open } from './plan.ts';
 import { Reminders } from './reminders.ts';
 import { Watched } from './tables.ts';
 import schema from './schema.sql';
 
-type Env = AuthSettings & {
+type Env = AuthSettings & ClaudeSettings & {
   DB: DurableObjectNamespace;
   HOST: string;
   /** Where the data is stored, "eu". Empty only in local tests, which do not support it. */
@@ -32,23 +34,25 @@ export class CloudSql implements Sql {
 export class Nourish extends DurableObject<Env> {
   private app: ReturnType<typeof createApp>;
   private reminders: Reminders;
+  private asks: Asks;
   private sql: Watched;
-  /** The writes there were when the next reminder was last worked out. */
+  /** The writes there were when the next alarm was last worked out. */
   private woken = -1;
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     const sql = this.sql = new Watched(new CloudSql(ctx.storage));
     const parts = open(sql);
     this.reminders = new Reminders(sql, parts.plan, `https://${env.HOST}`);
-    this.app = createApp({ ...parts, reminders: this.reminders }, [env.HOST]);
+    this.asks = new Asks(sql, parts, claude(env));
+    this.app = createApp({ ...parts, reminders: this.reminders, asks: this.asks }, [env.HOST]);
   }
   async fetch(req: Request) {
     const res = await this.app.fetch(req);
-    // Only a change can move the next reminder. Claude's questions are POST requests too.
+    // Only a change can move the next alarm. Claude's questions are POST requests too.
     if (req.method !== 'GET' && this.sql.writes !== this.woken) await this.wake();
     return res;
   }
-  /** Cloudflare calls this at the time set in wake. After a failure it tries again every minute, as long as the reminder is still useful. */
+  /** Cloudflare calls this at the time set in wake, for reminders and for questions to Claude. After a failure it tries again every minute, as long as the reminder is still useful. */
   async alarm() {
     let earliest = 0;
     try {
@@ -57,12 +61,19 @@ export class Nourish extends DurableObject<Env> {
       console.error((e as Error).message);
       earliest = Date.now() + 60_000;
     }
+    // Waiting for Claude takes no computing time. A reminder that gets due meanwhile comes right after it.
+    try {
+      await this.asks.run();
+    } catch (e) {
+      console.error((e as Error).message);
+    }
     await this.wake(earliest);
   }
   private async wake(earliest = 0) {
     const { writes } = this.sql;
     const next = this.reminders.next();
-    const at = next === null ? null : Math.max(next, earliest);
+    const times = [next === null ? null : Math.max(next, earliest), this.asks.next()].filter((t) => t !== null);
+    const at = times.length ? Math.min(...times) : null;
     const set = await this.ctx.storage.getAlarm();
     if (at === null) {
       if (set !== null) await this.ctx.storage.deleteAlarm();

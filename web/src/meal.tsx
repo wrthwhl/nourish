@@ -4,9 +4,10 @@ import type { IngredientView, RecipeSummary, RecipeView } from '../../server/db.
 import type { KitchenView, MealView } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { measure } from '../../shared/macros.ts';
-import { isAdded } from '../../shared/plan.ts';
+import { isAdded, sameStep } from '../../shared/plan.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
 import { AlongCard } from './along.tsx';
+import { AskCard } from './ask.tsx';
 import { BoxRest, MealAmount, plainKey, useMealEdit } from './amount.tsx';
 import { Cook, Gather } from './cook.tsx';
 import { load, parseNumber, useData, useDraft, useLocal } from './data.ts';
@@ -29,7 +30,9 @@ export function MealPage({ id, cooking }: { id: string; cooking: boolean }) {
 /** Amounts changed while cooking count for this meal. */
 function CookMeal({ View, meal, progress, update }: { View: typeof Cook; meal: MealView; progress: Progress; update: (p: Partial<Progress>) => void }) {
   const { message, busy, setAmount } = useMealEdit(meal);
-  return <View recipe={meal.recipe} home={`/meal/${meal.id}`} servings={meal.servings} progress={progress} update={update} message={message} along={meal.along?.filter((a) => a.set)}
+  // With new steps the page starts over, at the step where the cook is.
+  const go = (after: MealView) => update({ step: sameStep(meal.recipe.steps, after.recipe.steps, progress.step), used: {} });
+  return <View key={meal.recipe.steps.map((s) => s.text).join()} below_step={(step) => <AskCard meal={meal} step={step} accepted={go} />} recipe={meal.recipe} home={`/meal/${meal.id}`} servings={meal.servings} progress={progress} update={update} message={message} along={meal.along?.filter((a) => a.set)}
     amount={(i) => <MealAmount meal={meal} item={i} save={setAmount} />} below={(i) => <BoxRest meal={meal} item={i} busy={busy} save={setAmount} />} />;
 }
 
@@ -66,7 +69,12 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
         </div>
       )}
       {!meal.recipe_id && !eaten && recipe.items.length > 0 && <p><button class="primary" onClick={() => go(`/meal/${meal.id}/cook`)}>Make ▸</button></p>}
+      {meal.own_steps && !eaten && (
+        <p class="quiet">{meal.own_steps === 'unfit' ? `The steps made for this meal no longer fit its foods${meal.recipe_id ? ', so those of the recipe count' : ''}.` : meal.recipe_id ? 'Steps changed for this meal.' : 'This meal has its own steps.'}{' '}
+          <button class="link" disabled={busy} onClick={() => set({ steps: null })}>{meal.own_steps === 'unfit' ? 'Forget them' : meal.recipe_id ? "Use the recipe's steps" : 'Remove them'}</button></p>
+      )}
       {meal.note && note}
+      <AskCard meal={meal} />
       <MealConfirm meal={meal} reload={[`meals/${meal.id}`, week]} />
       <AlongCard meal={meal} busy={busy} set={(also_cook) => set({ also_cook })} />
       {!eaten && lost.length > 0 && (

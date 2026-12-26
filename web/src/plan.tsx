@@ -13,6 +13,7 @@ import { ConfirmCard } from './confirm.tsx';
 import { MealList, entriesOf } from './meals.tsx';
 import { LoggedLater } from './offline.tsx';
 import { withWaiting } from './waiting.ts';
+import { StepText } from './recipe.tsx';
 import { TakeCard } from './supplements.tsx';
 import { LateTasks } from './task.tsx';
 import { NextMeal } from './today.tsx';
@@ -190,7 +191,7 @@ export function DayPage({ date }: { date: string }) {
       <LoggedLater date={date} />
       {day.meals.length > 0 && <DayTotal day={saved.days.find((d) => d.date === date)!} />}
       <NoteCard field={`day/${date}`} title="Note for the day" value={day.note} save={(note) => set({ note })} />
-      <div class="row"><Link to="/supplements" class="link">Supplements</Link><Link to="/reminders" class="link">Reminders</Link></div>
+      <div class="row"><Link to="/supplements" class="link">Supplements</Link><Link to="/reminders" class="link">Reminders</Link><Link to="/claude" class="link">Claude</Link></div>
       <ByClaude key={date} page={`plan/${week.from}`} reload={path} date={date} />
     </>
   );
@@ -298,8 +299,7 @@ export function Suggestions({ changes, reload }: { changes: ChangeView[]; reload
           <h2>Claude suggests</h2>
           <p>{c.reason}</p>
           {c.other.map((o) => <p key={o}>{o}</p>)}
-          {c.current ? c.meals.map((m) => <Compare key={m.id} {...m} />) : <p class="bad">The plan has changed since, so this no longer fits. Ask Claude for a new suggestion.</p>}
-          {c.days.map((d) => <Effect key={d.date} {...d} />)}
+          <Suggested change={c} />
           <div class="row">
             {c.current && <button class="primary" disabled={busy} onClick={() => act(c, 'accept')}>Accept</button>}
             <button class="link" disabled={busy} onClick={() => act(c, 'decline')}>{c.current ? 'Decline' : 'Remove'}</button>
@@ -309,6 +309,14 @@ export function Suggestions({ changes, reload }: { changes: ChangeView[]; reload
     </>
   );
 }
+
+/** What a suggestion would change: foods, steps and the totals of the days. */
+export const Suggested = ({ change: c }: { change: ChangeView }) => (
+  <>
+    {c.current ? c.meals.map((m) => <Compare key={m.id} {...m} />) : <p class="bad">The plan has changed since, so this no longer fits. Ask Claude for a new suggestion.</p>}
+    {c.days.map((d) => <Effect key={d.date} {...d} />)}
+  </>
+);
 
 /** What Claude changed, with Undo. Only loaded when it is opened. `date`: only what touches that day. */
 export function ByClaude({ page, reload, date }: { page: string; reload: string; date?: string }) {
@@ -354,6 +362,7 @@ function Compare({ date, before, after }: ChangeView['meals'][number]) {
   const same = before && after;
   const head = (m: MealView) => [m.recipe.title, ...(same && before.date !== after.date ? [shortDate(m.date)] : []), ...(same && before.role !== after.role ? [m.role] : [])].join(', ');
   const renamed = same && head(before) !== head(after);
+  const steps = after?.own_steps === 'used' && after.recipe.steps.length ? after.recipe.steps : null;
   return (
     <div>
       <b>{same ? `${meal!.recipe.title}, ${shortDate(date)}` : `${after ? 'New' : 'Remove'}: ${meal!.role}, ${shortDate(date)}`}</b>
@@ -364,10 +373,16 @@ function Compare({ date, before, after }: ChangeView['meals'][number]) {
             {!m && <p>{title === 'Now' ? 'Not planned' : 'Removed'}</p>}
             {m && (!same || renamed) && <p>{head(m)}</p>}
             {m && keys.map((k) => <p key={k}>{text.get(k) ?? `no ${(text === a ? after : before)?.recipe.names[k] ?? (k === '/note' ? 'note' : 'estimate')}`}</p>)}
-            {same && !renamed && !keys.length && <p class="quiet">Same food, other place in the day</p>}
+            {same && !renamed && !keys.length && <p class="quiet">{steps ? 'Same food' : 'Same food, other place in the day'}</p>}
           </div>
         ))}
       </div>
+      {steps && (
+        <details class="new-steps">
+          <summary>New steps ({steps.length})</summary>
+          <ol>{steps.map((s, i) => <li key={i}>{s.title && <b>{s.title}. </b>}<StepText text={s.text} recipe={after!.recipe} servings={after!.servings} /></li>)}</ol>
+        </details>
+      )}
     </div>
   );
 }

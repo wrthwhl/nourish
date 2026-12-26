@@ -6,24 +6,29 @@ import { createTestHarness } from 'wrangler';
 import { addMissing, connect, differences, readAll } from '../../scripts/records.ts';
 import { fingerprint } from '../../server/auth.ts';
 import type { RemindersView } from '../../server/reminders.ts';
+import type { AskView } from '../../server/asks.ts';
+import { pretendClaude } from '../../scripts/pretend-claude.ts';
 import { loginService, type LoginService } from '../login-service.ts';
 
 const SITE = 'https://nourish.example.com';
 let login: LoginService;
 let app: ReturnType<typeof createTestHarness>;
+let claude: Awaited<ReturnType<typeof pretendClaude>>;
 
 before(async () => {
   login = await loginService();
+  claude = await pretendClaude(500);
   app = createTestHarness({ workers: [{
     configPath: new URL('../../wrangler.jsonc', import.meta.url),
-    vars: { REGION: '', TEAM: login.url, AUD: 'app', OWNERS: 'me@example.com', CLAUDE_FROM: '160.79.104.0/21' },
-    secrets: { CLAUDE_KEY_SHA256: await fingerprint('claude-key'), MAC_KEY_SHA256: await fingerprint('mac-key') },
+    vars: { REGION: '', TEAM: login.url, AUD: 'app', OWNERS: 'me@example.com', CLAUDE_FROM: '160.79.104.0/21', ANTHROPIC_BASE_URL: claude.url },
+    secrets: { CLAUDE_KEY_SHA256: await fingerprint('claude-key'), MAC_KEY_SHA256: await fingerprint('mac-key'), ANTHROPIC_API_KEY: 'made-up' },
   }] });
   await app.listen();
 });
 after(async () => {
   await app.close();
   login.close();
+  claude.close();
 });
 
 const get = (path: string, headers: Record<string, string> = {}, init: object = {}) => app.fetch(`${SITE}${path}`, { headers, redirect: 'manual', ...init }) as unknown as Promise<Response>;
@@ -82,4 +87,25 @@ test('the alarm goes off by itself, and strangers cannot reach the reminders', a
   for (let i = 0; i < 25 && !(await view()).test!.sent_at; i++) await new Promise((ok) => setTimeout(ok, 1000));
   assert.ok((await view()).test!.sent_at);
   assert.equal((await view()).test!.due_at, null);
+});
+
+test('a question to Claude is answered while nobody is looking, and only the owner can ask', async () => {
+  const post = (path: string, data: object, headers = loggedIn() as Record<string, string>) => get(path, { ...headers, 'content-type': 'application/json' }, { method: 'POST', body: JSON.stringify(data) });
+  const mac = await connect(SITE, { key: 'mac-key', fetch: ((url: string | URL, init: object) => app.fetch(String(url), init as never)) as unknown as typeof fetch });
+  await mac.call('save_ingredient', { ingredient: { id: 'asked', name: 'Asked', kcal: 100 } });
+  const date = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  await mac.call('change_plan', { reason: 'test', changes: [{ kind: 'meal', id: 'asked', data: { date, role: 'Dinner', items: [{ key: 'a', ingredient_id: 'asked', amount: 100, unit: 'g' }] } }] });
+  await mac.close();
+  const question = { meal_id: 'asked', question: 'Smaller' };
+  assert.equal((await post('/api/asks', question, {})).status, 401);
+  assert.equal((await get('/api/asks/asked')).status, 401);
+  const asked = await post('/api/asks', question);
+  assert.equal(asked.status, 200, await asked.text());
+  assert.equal(claude.sent.length, 0);
+  // Nobody asks the app anything meanwhile: the alarm does it alone.
+  for (let i = 0; i < 40 && !claude.sent.length; i++) await new Promise((ok) => setTimeout(ok, 250));
+  await new Promise((ok) => setTimeout(ok, 1500));
+  const view = (await (await get('/api/asks/asked', loggedIn())).json()) as AskView;
+  assert.deepEqual([view.turns[0]!.state, view.change!.meals[0]!.after!.recipe.items[0]!.amount, claude.sent.length], ['answered', 50, 1]);
+  assert.equal((await post(`/api/plan-changes/${view.change!.id}/accept`, {})).status, 200);
 });

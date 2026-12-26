@@ -82,8 +82,8 @@ export function doubled(text: string, names: Record<string, string>): string[] {
     const ref = `{${p.key}${p.amountOnly ? '#' : ''}}`;
     if (UNIT.test(after)) return [`"${ref}${after.match(UNIT)![0]}" already contains the unit`];
     const name = (names[p.key] ?? '').toLowerCase();
-    // The next two words, up to the end of the phrase.
-    const next = after.match(/^[^.,;:()]*/)![0].toLowerCase().split(/\s+/).filter(Boolean).slice(0, 2);
+    // The next two words, up to the end of the phrase. "{mushrooms} and brown" says something new.
+    const next = after.match(/^[^.,;:()]*/)![0].split(/\b(?:and|or)\b/)[0]!.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 2);
     const word = !p.amountOnly && next.find((w) => (w.length > 3 ? name.includes(w) : w.length === 3 && name.split(/[^\p{L}]+/u).includes(w)));
     return word ? [`"${ref} ${next.slice(0, next.indexOf(word) + 1).join(' ')}" already contains the name "${names[p.key]}"; use {${p.key}#}`] : [];
   });

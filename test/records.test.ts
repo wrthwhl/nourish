@@ -26,7 +26,7 @@ test('a backup restores everything into an empty app and never overwrites', asyn
   full.saveRecipe({ id: 'fried-tofu', title: 'Fried tofu', items: [{ key: 't', ingredient_id: 'tofu', amount: 100, unit: 'g' }] }, null);
   old.plan.change([
     { kind: 'meal', id: 'past', data: { date: '2020-01-01', role: 'Lunch', recipe_id: 'fried-tofu' } },
-    { kind: 'meal', id: 'next', data: { date: '2030-01-02', role: 'Dinner', recipe_id: 'egg-lentils', changes: [{ key: 'e', amount: 3 }], items: [{ key: 'x', ingredient_id: 'egg', amount: 1, unit: 'pc' }] } },
+    { kind: 'meal', id: 'next', data: { date: '2030-01-02', role: 'Dinner', recipe_id: 'egg-lentils', changes: [{ key: 'e', amount: 3 }], items: [{ key: 'x', ingredient_id: 'egg', amount: 1, unit: 'pc' }], steps: [{ text: 'Fry {e} and {added_x}.', phase: 'cook_now' }] } },
     { kind: 'meal', id: 'out', data: { date: '2030-01-02', role: 'Out', estimate: { kcal: 600 } } },
     { kind: 'day', id: '2030-01-02', data: { type: 'gym', note: 'prep' } },
     { kind: 'target', id: 'gym/2030-01-01', data: { kcal_max: 2000 } },
@@ -69,7 +69,14 @@ test('a backup restores everything into an empty app and never overwrites', asyn
   assert.equal(empty.listRecipes().length, 2);
   assert.deepEqual(copy.plan.supplements().supplements[0]!.supply, { left: 39, doses: 19, low: false });
 
+  assert.equal(copy.plan.meal('next').recipe.steps[0]!.text, 'Fry {e} and {added_x}.');
+
   empty.saveRecipe({ id: 'egg-lentils', notes: 'newer' }, 1);
   assert.equal((await addMissing(to, backup)).skipped.length, 22);
   assert.deepEqual(differences(backup, await readAll(to)), ['recipes egg-lentils: notes']);
+
+  // Claude is told when steps name a food the meal does not have.
+  const steps = (text: string) => to.call('change_plan', { reason: 'test', changes: [{ kind: 'meal', id: 'next', base_version: copy.plan.meal('next').version, data: { steps: [{ text, phase: 'cook_now' }] } }] });
+  assert.match((await steps('Fry {x}.')).correct_now, /next name a food/);
+  assert.equal((await steps('Fry {e} and {added_x}.')).correct_now, undefined);
 });

@@ -160,6 +160,13 @@ CREATE TABLE IF NOT EXISTS meal_cooks (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS meal_cooks_meal ON meal_cooks(meal_id);
 
+-- Steps of a meal that differ from its recipe. Without a row those of the recipe count.
+CREATE TABLE IF NOT EXISTS meal_steps (
+  id TEXT PRIMARY KEY REFERENCES meals(id),
+  steps TEXT NOT NULL, -- JSON list like the steps of a recipe
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 -- Claude's suggestions and changes. Kept, so that every change can be undone.
 CREATE TABLE IF NOT EXISTS plan_changes (
   id TEXT PRIMARY KEY,
@@ -322,6 +329,39 @@ CREATE TABLE IF NOT EXISTS reminder_settings (
   shop INTEGER NOT NULL,
   evening INTEGER NOT NULL,
   evening_at TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+-- ---------- Claude in the app ----------
+
+-- Questions to Claude about a meal. Forgotten after 30 days, and in no backup.
+CREATE TABLE IF NOT EXISTS asks (
+  id TEXT PRIMARY KEY,
+  meal_id TEXT NOT NULL REFERENCES meals(id),
+  thread TEXT NOT NULL, -- id of the first question, the others write back to its answer
+  question TEXT NOT NULL,
+  at_step TEXT NOT NULL, -- where the cook is, empty when not cooking
+  state TEXT NOT NULL CHECK (state IN ('waiting', 'asking', 'answered', 'failed')),
+  asked_at TEXT,
+  answer TEXT, -- JSON: what Claude said
+  problem TEXT, -- why there is no answer
+  change_id TEXT REFERENCES plan_changes(id),
+  closed INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS asks_meal ON asks(meal_id);
+
+-- What Claude cost, by month such as "2026-12". While it is asked, the most it can cost counts.
+CREATE TABLE IF NOT EXISTS ask_costs (
+  id TEXT PRIMARY KEY,
+  usd REAL NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS ask_settings (
+  id TEXT PRIMARY KEY CHECK (id = 'settings'),
+  active INTEGER NOT NULL,
+  limit_usd REAL NOT NULL,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 

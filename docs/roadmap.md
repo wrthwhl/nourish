@@ -15,7 +15,7 @@ Last updated: Dec 26 2026. Marco decides when each stage starts.
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log, looking back, offline use | Live, part C still to be tried on the phone |
-| 7 | Claude inside the app: change a meal, suggestions after changes | Part A done, Marco decides about part B |
+| 7 | Claude inside the app: change a meal, suggestions after changes | Part B built, not published |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -233,12 +233,22 @@ Rules in code kept covering one case and failing on the next. Claude judges such
 - [x] Asked the 12 cases three times with each model (Dec 26): 72 answers for $3.48, usually about 9 seconds, longest 23. Nourish sent two back once, both only for wording
 - [x] Marco judged 28 answers without knowing the model (Dec 26): none wrong. Sonnet 13 good and 1 usable, Opus 12 good and 2 usable. Sonnet costs about half ($0.033 a question, Opus $0.063) and is as fast
 - [x] Cases that always passed the script's checks, after one wrong check was corrected: Sonnet 10 of 12, Opus 11. Sonnet missed the small dinner (usable) and once changed a second meal (Marco: good)
-- [ ] To fix in B: when a meal without steps becomes something to prepare (a smoothie), the meal itself has to say how, not only the answer's text. When something small is asked for, it is often not much smaller
+- [x] Fixed in B: when a meal without steps becomes something to prepare (a smoothie), the meal itself has to say how, not only the answer's text. When something small is asked for, it is often not much smaller
 - [ ] To fix before C: when the app asks by itself, Claude does not see the steps of the meals and writes its own instead of keeping them
-- [ ] Decide. Go on when at least 11 of 12 cases always pass, no answer would spoil food or a meal, and the usual answer takes under 20 seconds
+- [x] Decided (Dec 26): B is built, with Sonnet. The aim of 11 of 12 cases was missed by one, but Marco called no answer wrong
 - [ ] Three preferences used in the test are not in the planning rules yet: protein powder only in smoothies, a small meal after a big one, emergency packs stay in the freezer. Marco decides whether to add them
 
-**B. "Change this meal"**: ask on the meal page and in cook mode, a meal can have its own steps, monthly limit and a switch. Not started.
+**B. "Change this meal"** (built Dec 26, not published)
+- [x] "Ask Claude" on the meal page and in cook mode, with "Something is missing", "Smaller" and "Less time". The page can be left and the phone locked, the answer waits
+- [x] The answer shows old and new amounts, new steps and the day before and after. Accept, Decline, or write back up to five times
+- [x] A meal can have its own steps, the recipe stays. If they no longer fit the foods, the recipe's steps count and the app says so. Cook mode goes on at the same step. The connector knows them
+- [x] Page "Claude in the app": used this month, monthly limit ($20 to start with), a switch. Nothing is asked once the limit could be passed
+- [x] Each question goes out once: a lost answer is not asked again and counts with the most it can cost. Questions are deleted after 30 days
+- [x] A question that names a supplement or medicine is refused, not sent
+- [x] Tests with a made-up Claude, also in Cloudflare's engine, where the alarm asks. `npm run demo` has one too
+- [x] The 12 cases again with Sonnet (Dec 26, $1.24): 34 of 36 answers pass, 10 of 12 cases always, usually 8 seconds. Once a second meal was changed too, once the text named a rounded amount. The small dinner is now about a third smaller, before a fifth, and the smoothie says it is one
+- [ ] Publish, together with the meal notes and skipped steps. Then the key goes to Cloudflare with `node scripts/claude-key.ts`
+- [ ] Try it on the phone, once while cooking
 
 **C. Suggestions after changes**: only when a change creates a new problem, 10 minutes after the last change, at most five a day. Not started.
 

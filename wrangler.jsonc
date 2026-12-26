@@ -1,7 +1,7 @@
 {
   // Example settings for Cloudflare, also used by the tests. To publish your own copy, save this file as wrangler.live.jsonc
   // (ignored by git) and fill in name, address, login and owners there. `npm run deploy` only uses that file.
-  // The fingerprints of the two connector keys are secrets, set by scripts/new-key.ts.
+  // The fingerprints of the two connector keys are secrets, set by scripts/new-key.ts. So is ANTHROPIC_API_KEY for "Ask Claude", set by scripts/claude-key.ts. Without it the app works without Claude.
   "name": "nourish-example",
   "main": "server/worker.ts",
   "compatibility_date": "2026-12-01",

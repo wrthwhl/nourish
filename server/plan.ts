@@ -1,7 +1,7 @@
 // Reads and changes the weekly plan. Every change goes through apply(), so Claude's can be undone.
 import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, tickedSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit } from '../shared/schema.ts';
 import { isDish, measure, type Lookup } from '../shared/macros.ts';
-import { addDays, batchFor, checkDay, dayMacros, mealMacros, mealRecipe, monday, placeFor, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
+import { addDays, batchFor, checkDay, dayMacros, mealMacros, mealRecipe, monday, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount, formatFood } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
 import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
@@ -22,7 +22,7 @@ type Applied = { kind: Kind; id: string; before: Row | null; version: number };
 const dayText = (date: string) => new Date(`${date}T12:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
 
 /** `can_cook`: there are steps, also where the week leaves them out. */
-export type MealView = Meal & { can_cook: boolean; /** What was eaten is in `recipe`. */ eaten: Omit<Eaten, 'foods'> | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion>; rest?: Record<string, BoxRest> }; /** Only with a single meal that is still to be eaten. */ sources?: Record<string, Source>; /** Only with a single meal. */ along?: Along[]; from_recipe: Record<string, number> };
+export type MealView = Meal & { can_cook: boolean; /** Whether the meal has its own steps, and whether they still fit its foods. If not, those of the recipe count. */ own_steps: 'used' | 'unfit' | null; /** What was eaten is in `recipe`. */ eaten: Omit<Eaten, 'foods'> | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion>; rest?: Record<string, BoxRest> }; /** Only with a single meal that is still to be eaten. */ sources?: Record<string, Source>; /** Only with a single meal. */ along?: Along[]; from_recipe: Record<string, number> };
 export type DayView = { date: string; type: Day['type']; note: string; version: number | null; target: Target | null; meals: MealView[]; tasks: Task[]; take: Due[]; macros: MealMacros; checks: Check[] };
 export type ChangeView = {
   id: string; status: 'open' | 'accepted' | 'declined' | 'undone'; reason: string; created_at: string;
@@ -59,7 +59,7 @@ export type SupplementsView = { today: string; supplements: SupplementView[]; ch
 const TABLE = { meal: 'meals', day: 'plan_days', target: 'day_targets', rules: 'planning_rules', eaten: 'meals_eaten', task: 'tasks', meal_time: 'meal_times', supplement: 'supplements', intake: 'intakes', stock: 'stock', shopping: 'shopping', batch: 'batches' } as const;
 const SCHEMA = { meal: mealSchema, day: daySchema, target: targetSchema, rules: rulesSchema, eaten: eatenSchema, task: taskSchema, meal_time: mealTimeSchema, supplement: supplementSchema, intake: intakeSchema, stock: stockSchema, shopping: shoppingSchema, batch: batchSchema };
 /** Everything a phone keeps a copy of. A deleted row has a new updated_at too. */
-const COPIED = [...Object.values(TABLE), 'ingredients', 'recipes', 'components', 'dishes', 'recipe_items', 'steps', 'step_components', 'meal_changes', 'meal_items', 'meal_cooks', 'batch_items', 'boxes', 'best_before', 'food_log', 'plan_changes'];
+const COPIED = [...Object.values(TABLE), 'ingredients', 'recipes', 'components', 'dishes', 'recipe_items', 'steps', 'step_components', 'meal_changes', 'meal_items', 'meal_cooks', 'meal_steps', 'batch_items', 'boxes', 'best_before', 'food_log', 'plan_changes'];
 /** SQLite has no true and false, only 1 and 0. */
 const YES_NO = ['rough', 'best_before', 'reserve', 'wanted', 'exact', 'important', 'medicine', 'prescribed', 'remind'];
 /** How far back the history of a supplement is shown. */
@@ -642,6 +642,12 @@ export class Plan extends Tables {
     return seen.value;
   }
 
+  /** A suggestion that is still open. */
+  suggestion(id: string): ChangeView | null {
+    const row = this.one("SELECT * FROM plan_changes WHERE id = ? AND status = 'open'", id);
+    return row ? this.changeView(row, this.lookup()) : null;
+  }
+
   resolve(id: string, action: 'accept' | 'decline' | 'undo'): ChangeView {
     return this.tx(() => {
       const row = this.changeRow(id);
@@ -820,7 +826,9 @@ export class Plan extends Tables {
     const date = data.date ?? old?.date;
     const last = () => Math.ceil(Math.max(0, ...this.placed(date).map((p) => p.position)));
     const position = data.position ?? (old && old.date === date ? old.position : typeof date === 'string' ? last() + 1 : 0);
-    const meal = parse(SCHEMA.meal, { ...MEAL_DEFAULTS, ...old, ...data, position, id: c.id });
+    // Another recipe has other steps.
+    const other = old && data.recipe_id !== undefined && data.recipe_id !== old.recipe_id && data.steps === undefined;
+    const meal = parse(SCHEMA.meal, { ...MEAL_DEFAULTS, ...old, ...data, ...(other && { steps: null }), position, id: c.id });
     if (this.isEaten(c)) throw new StoreError(409, `${meal.title || meal.role} is already eaten, so its plan no longer counts. Correct what was eaten instead (kind eaten, amounts), or set eaten to null first.`);
     this.checkMeal(meal);
     return meal;
@@ -886,6 +894,7 @@ export class Plan extends Tables {
     const row = this.stored(kind, id);
     if (!row || row.deleted_at) return undefined;
     if (kind !== 'meal') return flat<Row>(row);
+    // Read at once, see `together`.
     const { meal_changes, meal_items, meal_cooks, ...meal } = row;
     const list = (table: keyof typeof MEAL_LIST) => this.all(MEAL_LIST[table]('= ?'), id);
     return fullMeal(meal, meal_changes ?? list('meal_changes'), meal_items ?? list('meal_items'), meal_cooks ?? list('meal_cooks'));
@@ -921,9 +930,11 @@ export class Plan extends Tables {
       }
       return;
     }
-    // Older undo steps do not know what is cooked along.
-    const { changes, items, estimate, also_cook, ...meal } = parse(mealSchema, { also_cook: [], ...data });
+    // Older undo steps do not know what is cooked along, nor own steps.
+    const { changes, items, estimate, also_cook, steps, ...meal } = parse(mealSchema, { also_cook: [], steps: null, ...data });
     this.put('meals', { ...meal, estimate: estimate && JSON.stringify(estimate), version });
+    if (steps) this.put('meal_steps', { id: meal.id, steps: JSON.stringify(steps) });
+    else this.markDeleted('meal_steps', meal.id);
     this.replace('meal_changes', 'meal_id = ?', meal.id, changes.map((c) => ({ id: `${meal.id}/${c.key}`, meal_id: meal.id, ...c })));
     this.replace('meal_items', 'meal_id = ?', meal.id, items.map((it, position) => ({ id: `${meal.id}/${it.key}`, meal_id: meal.id, position, ...it })));
     this.replace('meal_cooks', 'meal_id = ?', meal.id, also_cook.map((component_id, position) => ({ id: `${meal.id}/${component_id}`, meal_id: meal.id, position, component_id })));
@@ -956,7 +967,7 @@ export class Plan extends Tables {
     const lists = (table: string, order: string) =>
       Map.groupBy(this.all(`SELECT l.* FROM ${table} l JOIN meals m ON m.id = l.meal_id WHERE m.date BETWEEN ? AND ? AND m.deleted_at IS NULL AND l.deleted_at IS NULL ORDER BY l.${order}`, from, to), (r) => r.meal_id as string);
     const [changes, items, cooks] = [lists('meal_changes', 'key'), lists('meal_items', 'position'), lists('meal_cooks', 'position')];
-    return this.all('SELECT * FROM meals WHERE date BETWEEN ? AND ? AND deleted_at IS NULL ORDER BY date, position, created_at, id', from, to)
+    return this.all(`${MEAL} WHERE t.date BETWEEN ? AND ? AND t.deleted_at IS NULL ORDER BY t.date, t.position, t.created_at, t.id`, from, to)
       .map((r) => fullMeal(r, changes.get(r.id), items.get(r.id), cooks.get(r.id)));
   }
 
@@ -968,6 +979,7 @@ export class Plan extends Tables {
     const macros = mealMacros(meal, look, foods);
     // The recipe may have got new ingredients since.
     if (foods && steps) recipe.steps = recipe.steps.filter((s) => placeholderKeys(s.text).every((k) => foods.some((f) => f.key === k)));
+    const own_steps = meal.steps && (stepsFit(meal.steps, mealRecipe(meal, base).recipe.items) ? 'used' as const : 'unfit' as const);
     const names: Record<string, string> = {};
     for (const it of recipe.items) names[it.key] = (it.component_id ? look.recipe(it.component_id)?.title : look.ingredient(it.ingredient_id!)?.name) ?? it.key;
     const { version, created_at, updated_at } = meal;
@@ -975,7 +987,7 @@ export class Plan extends Tables {
     if (!meal.title && !base && recipe.items.length && /^snack$/i.test(meal.role)) recipe.title = Object.values(names).join(', ');
     const plain = base ? mealRecipe({ ...meal, changes: [] }, base).recipe.items : [];
     const from_recipe = Object.fromEntries(plain.filter((it) => (foods ? foods.some((f) => f.key === it.key && Math.abs(f.amount - it.amount) > 0.005) : meal.changes.some((c) => c.key === it.key))).map((it) => [it.key, it.amount]));
-    return { ...meal, can_cook: recipe.steps.length > 0, eaten: eaten.id ? (eaten as MealView['eaten']) : null, time: (look.times ? look.times.get(meal.id) : (this.read('meal_time', meal.id) as MealTime | undefined)) ?? null, macros, from_recipe, recipe: { ...recipe, steps: steps ? recipe.steps : [], names, used_in: [], macros_per_serving: { totals: macros.totals, gaps: macros.gaps }, version, created_at, updated_at } };
+    return { ...meal, own_steps, can_cook: recipe.steps.length > 0, eaten: eaten.id ? (eaten as MealView['eaten']) : null, time: (look.times ? look.times.get(meal.id) : (this.read('meal_time', meal.id) as MealTime | undefined)) ?? null, macros, from_recipe, recipe: { ...recipe, steps: steps ? recipe.steps : [], names, used_in: [], macros_per_serving: { totals: macros.totals, gaps: macros.gaps }, version, created_at, updated_at } };
   }
 
   private dayView(date: string, meals: Meal[], look: Look, day: Day | null | undefined = this.read('day', date) as Day | undefined, tasks = this.tasksBetween(date, date), supplements = this.supplementRows(), intakes = this.intakesBetween(date, date)): DayView {
@@ -1005,8 +1017,9 @@ export class Plan extends Tables {
         const next = now ? ({ ...stamps, ...now } as Meal) : null;
         after.set(c.id!, next);
         const date = next?.date ?? old?.date;
-        if (date) view.meals.push({ id: c.id!, date, before: old && open ? this.mealView(old as Meal, look) : null, after: next && open ? this.mealView(next, look) : null });
+        if (date) view.meals.push({ id: c.id!, date, before: old && open ? this.mealView(old as Meal, look, !!c.data?.steps) : null, after: next && open ? this.mealView(next, look, !!c.data?.steps) : null });
         for (const d of [old?.date, next?.date]) if (d && !view.dates.includes(d)) view.dates.push(d);
+        if (c.data?.steps === null && old?.steps) view.other.push(`${(next?.title || (next?.recipe_id && look.recipe(next.recipe_id)?.title) || next?.role) ?? c.id}: ${next?.recipe_id ? 'steps as in the recipe' : 'no steps'}`);
         if (c.data?.also_cook) view.other.push(`${(next?.title || (next?.recipe_id && look.recipe(next.recipe_id)?.title) || next?.role) ?? c.id}: ${c.data.also_cook.length ? `also cook ${c.data.also_cook.map((x) => look.recipe(x)?.title ?? x).join(', ')} for later` : 'nothing cooked along'}`);
       } else if (c.kind === 'day') {
         if (now) days.set(c.id, { ...stamps, ...now } as Day);
@@ -1088,7 +1101,7 @@ export function open(database: Sql) {
 
 function fullMeal(row: Row, changes: Row[] = [], items: Row[] = [], cooks: Row[] = []): Meal {
   const list = (rows: Row[]) => rows.map((r) => clean<Row>(r, ...NO_LISTS));
-  return { ...clean<Row>(row), estimate: row.estimate && JSON.parse(row.estimate), changes: list(changes), items: list(items), also_cook: cooks.map((r) => r.component_id as string) } as unknown as Meal;
+  return { ...clean<Row>(row), estimate: row.estimate && JSON.parse(row.estimate), steps: row.steps ? JSON.parse(row.steps) : null, changes: list(changes), items: list(items), also_cook: cooks.map((r) => r.component_id as string) } as unknown as Meal;
 }
 
 /** Without a recipe or ingredients, only estimated: eaten somewhere else. */
@@ -1118,9 +1131,11 @@ function flat<T>(row: Row): T {
 }
 /** Boxes know their batch, packs which kind of date they have. */
 const STOCK = 'SELECT s.*, b.batch_id, d.id IS NOT NULL AS best_before FROM stock s LEFT JOIN boxes b ON b.id = s.id AND b.deleted_at IS NULL LEFT JOIN best_before d ON d.id = s.id AND d.deleted_at IS NULL WHERE s.deleted_at IS NULL';
+const MEAL = 'SELECT t.*, s.steps FROM meals t LEFT JOIN meal_steps s ON s.id = t.id AND s.deleted_at IS NULL';
 const from = (kind: Kind) =>
   kind === 'stock' ? 'SELECT t.*, b.batch_id, d.id IS NOT NULL AS best_before FROM stock t LEFT JOIN boxes b ON b.id = t.id AND b.deleted_at IS NULL LEFT JOIN best_before d ON d.id = t.id AND d.deleted_at IS NULL'
   : kind === 'eaten' ? 'SELECT t.*, f.foods FROM meals_eaten t LEFT JOIN food_log f ON f.id = t.id AND f.deleted_at IS NULL'
+  : kind === 'meal' ? MEAL
   : kind === 'batch' ? 'SELECT t.*, i.items FROM batches t LEFT JOIN batch_items i ON i.id = t.id AND i.deleted_at IS NULL' : `SELECT t.* FROM ${TABLE[kind]} t`;
 const MEAL_LIST = {
   meal_changes: (which: string) => `SELECT * FROM meal_changes WHERE meal_id ${which} AND deleted_at IS NULL ORDER BY key`,

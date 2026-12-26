@@ -32,7 +32,7 @@ Then open http://localhost:3043, best in a narrow window. The demo kitchen is ne
 - **What cannot be counted is named.** An ingredient without values is listed under "Not counted" and the total becomes "≥ 2071 kcal". It is never treated as zero.
 - **Cooked food is weighed.** 240 g of dry lentils never weigh the same twice after cooking. Each batch keeps its own factor, so a box in the fridge shows cooked grams while the macros stay right.
 - **Claude suggests, a person decides.** The [MCP](https://modelcontextprotocol.io) connector uses the same functions as the app. Claude's own ideas wait for a yes, every change it makes can be undone, and version checks stop it from overwriting newer data.
-- **Facts are code, judgement is Claude.** Being tested now: asking Claude about a single meal inside the app. Every answer is tried out by the app before anyone sees it, and supplements and medicines are never sent. See `server/ask.ts`
+- **Facts are code, judgement is Claude.** "Ask Claude" on a meal changes it when something is missing or time is short. Every answer is tried out by the app before anyone sees it, and supplements and medicines are never sent. See `server/ask.ts`
 - **It works in a shop without reception.** The installed app opens with a copy of the data. Ticks and logged food wait on the phone and are sent later, and sending them twice counts once.
 - **Reminders without a push service in between.** The app encrypts and signs web push messages itself, tested against the example in RFC 8291.
 

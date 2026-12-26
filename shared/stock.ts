@@ -225,7 +225,7 @@ function cooking(b: Batch, look: Lookup): Done[] {
   const { version, created_at, updated_at } = b;
   const date = day(b.cooked_at);
   return [{ id: b.id, date, at: b.cooked_at, meal: {
-    id: b.id, date, position: 0, role: 'Cooking', title: comp.title, recipe_id: null, servings: 1, changes: [], estimate: null, also_cook: [], note: '', version, created_at, updated_at,
+    id: b.id, date, position: 0, role: 'Cooking', title: comp.title, recipe_id: null, servings: 1, changes: [], estimate: null, also_cook: [], steps: null, note: '', version, created_at, updated_at,
     items: b.items ? contents(b.items) : comp.items.map((i) => ({ ...i, amount: (i.amount * b.basis_g) / by.size })),
   } }];
 }
