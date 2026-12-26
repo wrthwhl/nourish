@@ -16,7 +16,7 @@ Last updated: Dec 26 2026. Marco decides when each stage starts.
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log, looking back, offline use | Live, part C still to be tried on the phone |
 | 7 | Claude inside the app: change a meal | Live, still to be tried on the phone |
-| 8 | Talk to Claude anywhere, and Claude speaks up after changes | Part A (speech test) published, Marco tests it on the phone |
+| 8 | Talk to Claude anywhere, and Claude speaks up after changes | Part A: speech test done, Marco decides on the method |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -262,7 +262,10 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Page "Speech test": 12 sentences with German food names, by the phone's browser or by Whisper at Cloudflare, and the phone's voice reading aloud. Results stay on the phone until Marco copies them
 - [x] Tried with an artificial voice: Whisper takes the recordings of Chrome, with and without fan noise. The names of the food at home as a hint help with German words, but not with all of them. It answered in 0.7 to 5 seconds
 - [x] Published on Dec 26
-- [ ] Marco does the test on the phone. Good enough: foods and amounts right in 10 of 12, text there within 3 seconds, still works after opening the app again
+- [x] Marco did the test in the installed app on an Android phone (Dec 26), with the TV on instead of a fan. Good enough was: 10 of 12 right, text there within 3 seconds, still works after opening the app again
+  - Browser: 6 of 12 right, usually 0.7 s. German names became nonsense, and it lost the connection a few times
+  - Cloudflare: 11 of 12 right, no failures, but usually 3.6 s. 1.5 s of that is the silence it waits for
+  - The phone's voice reading aloud is not good enough
 - [ ] Decided which one is used, then the test page and the other one go
 
 **B. One Claude everywhere**: a button on every screen that knows what is open. What Marco clearly says is saved at once and can be undone, Claude's own ideas and changes to several meals are suggestions. Replaces "Ask Claude" on the meal. Not started.
