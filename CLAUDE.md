@@ -28,6 +28,7 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What
 - Cooked for later: `also_cook` on a meal (table `meal_cooks`) only names the component. `cookAlong` in `shared/prep.ts` works out how much from later meals, `web/src/along.tsx` shows it. Never put this only into a day note.
 - `rest` in `Kitchen`: a few grams left on paper after the last planned meal. Only for asking (`BoxRest`, `Plan.after`), never assumed.
 - Amounts of a meal are changed through `web/src/amount.tsx`, on its page and in cook mode.
+- Cook mode skips a step when `nothingLeft` in `shared/amounts.ts` says every food in it is left out, and names it in the next step.
 - Prep: `shared/prep.ts` suggests what to cook (`to_cook`: what `take` in `shared/stock.ts` found no box for), adds up ingredients and orders the steps. The session itself is kept on the phone only (`web/src/prep.tsx`), the stock changes only by weighing.
 - What was eaten: `eaten` has a list `foods` (table `food_log`), written in `Plan.ate` when a meal is confirmed, and corrected through `amounts` or `foods`. Where there is one, `mealRecipe` uses it instead of the plan, so macros and stock follow. null: eaten before Dec 23 2026 or nothing to list, then the plan counts.
 - Food outside the plan (`Plan.logged` for Marco, `Plan.proposeLogged` for Claude's `log_food`, screen `web/src/ate.tsx`): saved as a meal that is already eaten, in one step. `Plan.often` works out the frequent foods, they are never stored.

@@ -88,3 +88,15 @@ export function doubled(text: string, names: Record<string, string>): string[] {
     return word ? [`"${ref} ${next.slice(0, next.indexOf(word) + 1).join(' ')}" already contains the name "${names[p.key]}"; use {${p.key}#}`] : [];
   });
 }
+
+/** Keys of the foods a step mentions. */
+export const stepKeys = (text: string): string[] => [...new Set(splitText(text).flatMap((p) => (typeof p === 'string' ? [] : [p.key])))];
+
+/**
+ * Nothing to do in this step: it is about foods of the recipe, and this meal leaves out every one of them.
+ * `needed`: foods cooked for later in the same step, which keep it even when none of it is for this meal.
+ */
+export const nothingLeft = (text: string, items: { key: string; amount: number }[], needed: string[] = []): boolean => {
+  const keys = stepKeys(text);
+  return keys.length > 0 && keys.every((k) => !needed.includes(k) && items.find((i) => i.key === k)?.amount === 0);
+};

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatAmount, scale, doubled, splitText, toGrams, unscale } from '../shared/amounts.ts';
+import { formatAmount, scale, doubled, nothingLeft, splitText, toGrams, unscale } from '../shared/amounts.ts';
 
 test('scales from the servings a recipe is written for', () => {
   assert.equal(scale(20, 12, 24), 40);
@@ -39,4 +39,14 @@ test('finds a unit or a name that would be shown twice', () => {
   assert.equal(count('Blend {q} quark with {e} egg, then {c} melted chocolate.'), 3);
   assert.equal(count('Blend {q#} quark with {e#} egg, then {c#} melted chocolate.'), 0);
   assert.equal(count('Reheat {l} in the pan. Add {q} and {e}, grate {c} over it. {e} goes in last.'), 0);
+});
+
+test('a step is skipped only when every food in it is left out', () => {
+  const items = [{ key: 'e', amount: 0 }, { key: 's', amount: 0 }, { key: 'm', amount: 50 }];
+  assert.equal(nothingLeft('Whisk {e} and scramble.', items), true);
+  assert.equal(nothingLeft('Whisk {e}, plate {s#}.', items), true);
+  assert.equal(nothingLeft('Add {e} to {m}.', items), false, 'something is still there');
+  assert.equal(nothingLeft('Heat the pan.', items), false, 'no food named');
+  assert.equal(nothingLeft('Whisk {x}.', items), false, 'an unknown food is not left out');
+  assert.equal(nothingLeft('Whisk {e} and scramble.', items, ['e']), false, 'cooked for a later meal');
 });

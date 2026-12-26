@@ -3,7 +3,7 @@ import { createPortal } from 'preact/compat';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
-import { splitText } from '../../shared/amounts.ts';
+import { nothingLeft, stepKeys } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
 import type { Along } from '../../shared/prep.ts';
 import type { Item } from '../../shared/schema.ts';
@@ -30,14 +30,26 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
   const all = recipe.steps.map((_, i) => i);
   const short = all.filter((i) => !isBatch(recipe.steps[i]!.phase));
   const canFilter = short.length > 0 && short.length < all.length;
-  const visible = canFilter && progress.finishOnly ? short : all;
+  const chosen = canFilter && progress.finishOnly ? short : all;
+  // Steps for food this meal leaves out. Each is named in the step after it, because something added may need the same step.
+  const [opened, setOpened] = useState<number[]>([]);
+  const left = chosen.filter((i) => !opened.includes(i) && nothingLeft(recipe.steps[i]!.text, recipe.items, along.flatMap((a) => a.key ?? [])));
+  const skipped = left.length < chosen.length ? left : [];
+  const visible = chosen.filter((i) => !skipped.includes(i));
   const index = visible.find((i) => i >= progress.step) ?? visible.at(-1);
   const step = index === undefined ? undefined : recipe.steps[index];
   if (index === undefined || !step) return <p class="message">This recipe has no steps.</p>;
 
   const at = visible.indexOf(index);
   const last = at === visible.length - 1;
-  const keys = [...new Set(splitText(step.text).flatMap((p) => (typeof p === 'string' ? [] : [p.key])))];
+  const keys = stepKeys(step.text);
+  // Those since the step before, and at the last step also what would come after it.
+  const passed = skipped.filter((i) => (i < index && i > (visible[at - 1] ?? -1)) || (last && i > index));
+  const open = (i: number) => {
+    setOpened([...opened, i]);
+    update({ step: i });
+    scrollTo(0, 0);
+  };
   const items = recipe.items.filter((i) => keys.includes(i.key) && i.amount > 0);
   const extra = recipe.items.filter((i) => isAdded(i.key));
   const leave = () => goUp(home);
@@ -82,8 +94,9 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
             <li key={i} class={`card ${i === index ? 'now' : ''}`}>
               <p class="step-head"><span class={`phase ${s.phase}`}>{PHASE[s.phase]}</span> <b>{i + 1}. {s.title}</b>{s.timer_s && <span class="quiet"> · {clock(s.timer_s)}</span>}</p>
               <p><StepText text={s.text} recipe={recipe} servings={servings} /></p>
+              {skipped.includes(i) && <p class="quiet">Skipped: this meal leaves it out</p>}
               {i === index ? <span class="quiet">You are here</span>
-                : <button class="link" aria-label={`Go to step ${i + 1}`} onClick={() => { update({ step: i, ...(!visible.includes(i) && { finishOnly: false }) }); setView('step'); scrollTo(0, 0); }}>Go to this step</button>}
+                : <button class="link" aria-label={`Go to step ${i + 1}`} onClick={() => { if (skipped.includes(i)) setOpened([...opened, i]); update({ step: i, ...(!chosen.includes(i) && { finishOnly: false }) }); setView('step'); scrollTo(0, 0); }}>Go to this step</button>}
             </li>
           ))}
         </ol>
@@ -94,6 +107,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
       </div>
       <article class="step" aria-live="polite">
         <p class="step-head"><span class={`phase ${step.phase}`}>{PHASE[step.phase]}</span> <span class="quiet">Step {at + 1} of {visible.length}</span></p>
+        {passed.map((i) => <p class="quiet" key={i}>Skipped, left out of this meal: {recipe.steps[i]!.title || `step ${i + 1}`} <button class="link" onClick={() => open(i)}>Show</button></p>)}
         {step.title && <h1>{step.title}</h1>}
         <p class="big"><StepText text={step.text} recipe={recipe} servings={servings} /></p>
         {extra.length > 0 && <p class="quiet">Added to this meal: {extra.map((i) => `${itemAmount(recipe, i, servings)} ${recipe.names[i.key]}`).join(', ')}</p>}

@@ -217,9 +217,15 @@ The chili of Dec 24 was planned as raw chicken and beans, so Today said to cook 
 - [x] Save the chili as a dish and its serving recipe
 - [x] Publish
 
-## Meal notes
+## Meal notes and skipped steps
 - [x] A meal's own note stands at the top of its page, then what was added to it. Without a note the card stays at the bottom. In a recipe they are called "Recipe notes"
+- [x] Cooking skips a step when the meal leaves out every food in it. The next step names what was skipped, with "Show", because something added may need the same step
 - [ ] Publish
+
+## Products and ingredients (idea, Marco Dec 26, not planned yet)
+- An ingredient is what a recipe asks for ("Chicken"), a product is what is bought: label values, pack size, Migros number. A pantry pack is always one product
+- Products are marked "regular" or "alternative". Recipe macros are estimated from the regular ones, an eaten meal keeps the product really used
+- Only shown where an ingredient has more than one product
 
 ## Maybe later
 - Saturated fat as a field: nearly every label has it. Needs a way to change existing tables first
