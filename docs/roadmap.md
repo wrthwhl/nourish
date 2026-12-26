@@ -15,7 +15,7 @@ Last updated: Dec 26 2026. Marco decides when each stage starts.
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log, looking back, offline use | Live, part C still to be tried on the phone |
-| 7 | Claude inside the app: change a meal, suggestions after changes | Part A: Claude was asked, Marco judges |
+| 7 | Claude inside the app: change a meal, suggestions after changes | Part A done, Marco decides about part B |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -231,7 +231,8 @@ Rules in code kept covering one case and failing on the next. Claude judges such
 - [x] One question, one answer, tried out by Nourish, sent back once with the reason if it cannot be right (`server/ask.ts`)
 - [x] 12 real cases with what a good answer is, and a page for judging without knowing the model (`test/ai`)
 - [x] Asked the 12 cases three times with each model (Dec 26): 72 answers for $3.48, usually about 9 seconds, longest 23. Nourish sent two back once, both only for wording
-- [ ] Marco judges the answers without knowing the model
+- [x] Marco judged 28 answers without knowing the model (Dec 26): none wrong. Sonnet 13 good and 1 usable, Opus 12 good and 2 usable. Sonnet costs about half ($0.033 a question, Opus $0.063) and is as fast
+- [x] Cases that always passed the script's checks, after one wrong check was corrected: Sonnet 10 of 12, Opus 11. Sonnet missed the small dinner (usable) and once changed a second meal (Marco: good)
 - [ ] To fix in B: when a meal without steps becomes something to prepare (a smoothie), the meal itself has to say how, not only the answer's text. When something small is asked for, it is often not much smaller
 - [ ] To fix before C: when the app asks by itself, Claude does not see the steps of the meals and writes its own instead of keeping them
 - [ ] Decide. Go on when at least 11 of 12 cases always pass, no answer would spoil food or a meal, and the usual answer takes under 20 seconds
