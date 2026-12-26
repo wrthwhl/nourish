@@ -15,7 +15,7 @@ Last updated: Dec 26 2026. Marco decides when each stage starts.
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log, looking back, offline use | Live, part C still to be tried on the phone |
-| 7 | Claude inside the app: change a meal, suggestions after changes | Part A (test) built, waits for the key |
+| 7 | Claude inside the app: change a meal, suggestions after changes | Part A: Claude was asked, Marco judges |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -230,7 +230,10 @@ Rules in code kept covering one case and failing on the next. Claude judges such
 - [x] What Claude sees of a meal, without supplements and medicines (`server/ask-context.ts`)
 - [x] One question, one answer, tried out by Nourish, sent back once with the reason if it cannot be right (`server/ask.ts`)
 - [x] 12 real cases with what a good answer is, and a page for judging without knowing the model (`test/ai`)
-- [ ] Ask the cases three times with Sonnet 5.6 and with Opus 5.6 (stops at $10), Marco judges
+- [x] Asked the 12 cases three times with each model (Dec 26): 72 answers for $3.48, usually about 9 seconds, longest 23. Nourish sent two back once, both only for wording
+- [ ] Marco judges the answers without knowing the model
+- [ ] To fix in B: when a meal without steps becomes something to prepare (a smoothie), the meal itself has to say how, not only the answer's text. When something small is asked for, it is often not much smaller
+- [ ] To fix before C: when the app asks by itself, Claude does not see the steps of the meals and writes its own instead of keeping them
 - [ ] Decide. Go on when at least 11 of 12 cases always pass, no answer would spoil food or a meal, and the usual answer takes under 20 seconds
 - [ ] Three preferences used in the test are not in the planning rules yet: protein powder only in smoothies, a small meal after a big one, emergency packs stay in the freezer. Marco decides whether to add them
 
