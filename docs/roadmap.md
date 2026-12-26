@@ -271,7 +271,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Decided: Cloudflare listens, the phone's own voice reads aloud (good enough after a change in the phone's settings)
 - [x] The test page and the browser's way of listening are gone. It waits for 1 second of silence instead of 1.5
 
-**B. One Claude everywhere**: a button on every screen that knows what is open. What Marco clearly says is saved at once and can be undone, Claude's own ideas and changes to several meals are suggestions. Replaces "Ask Claude" on the meal. Built on Dec 26, not published yet.
+**B. One Claude everywhere**: a button on every screen that knows what is open. What Marco clearly says is saved at once and can be undone, Claude's own ideas and changes to several meals are suggestions. Replaces "Ask Claude" on the meal. Built and published on Dec 26.
 - [x] Round button above the menu, also in cook mode. A tap opens the sheet and listens, a second one stops. What it heard is shown for 2 seconds and can be corrected before it is sent. Typing always works
 - [x] Claude knows the open page and the cooking step. The sheet can be closed and the phone locked, a dot on the button says that an answer is there. A spoken message is answered aloud, with a switch
 - [x] 13 tools (`server/talk-tools.ts`): log food, mark and change meals, tasks, counts, purchases, shopping list, weighing, type of day, targets and rules, undo, and two for reading. At most 5 rounds a message
@@ -287,7 +287,8 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
   - After that, with the affected cases asked again: 79 of 81. The two left suggest a change to a second meal nobody asked about. Nothing wrong was saved in any run
   - Usually 5 seconds for a spoken sentence and 1 to 5 cents, 12 seconds for a change to a meal
 - [ ] Then take out the old "Ask Claude" on the server (`/api/asks`, `Asks`), which no page uses any more. `ask` stays until C is decided
-- [ ] Publish, then try it on the phone, once while cooking
+- [x] Published on Dec 26
+- [ ] Try it on the phone, once while cooking. Watch the computing time on Cloudflare
 
 **C. Claude speaks up**: only when a change or unplanned food creates a new problem. One minute after unplanned food, otherwise 10 minutes after the last change, at most five a day. Not started.
 
