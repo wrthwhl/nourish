@@ -626,6 +626,22 @@ export class Plan extends Tables {
     });
   }
 
+  /** Carries out changes, reads what they lead to, and takes everything back. Nothing is saved. */
+  trial<T>(input: unknown, read: () => T): T {
+    let seen!: { value: T };
+    const back = new Error('trial');
+    try {
+      this.tx(() => {
+        this.apply(this.checked(input));
+        seen = { value: read() };
+        throw back;
+      });
+    } catch (e) {
+      if (e !== back) throw e;
+    }
+    return seen.value;
+  }
+
   resolve(id: string, action: 'accept' | 'decline' | 'undo'): ChangeView {
     return this.tx(() => {
       const row = this.changeRow(id);

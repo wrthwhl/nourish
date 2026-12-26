@@ -32,6 +32,7 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What
 - Prep: `shared/prep.ts` suggests what to cook (`to_cook`: what `take` in `shared/stock.ts` found no box for), adds up ingredients and orders the steps. The session itself is kept on the phone only (`web/src/prep.tsx`), the stock changes only by weighing.
 - What was eaten: `eaten` has a list `foods` (table `food_log`), written in `Plan.ate` when a meal is confirmed, and corrected through `amounts` or `foods`. Where there is one, `mealRecipe` uses it instead of the plan, so macros and stock follow. null: eaten before Dec 23 2026 or nothing to list, then the plan counts.
 - Food outside the plan (`Plan.logged` for Marco, `Plan.proposeLogged` for Claude's `log_food`, screen `web/src/ate.tsx`): saved as a meal that is already eaten, in one step. `Plan.often` works out the frequent foods, they are never stored.
+- Claude in the app: before adding a rule, ask whether it is a fact (code) or a judgement (Claude). `server/ask-context.ts` is all Claude gets to see, never supplements or medicines. `server/ask.ts` asks and tries the answer out with `Plan.trial`, which saves nothing. Not used by the app yet.
 - Looking back: `shared/log.ts` works out which days count, averages and what was eaten most, `Plan.log` reads at most `LOG_DAYS`, `web/src/log.tsx` loads one week after another. A day only counts when it is over and every meal is answered.
 - Today: `shared/today.ts` works out the next meal and what to do for each part of it (`partsOf`), `web/src/today.tsx` shows it. Ticks there only mean "ready" and stay on the phone.
 - Keep computing time on Cloudflare short, plan with 10 ms per request: read lists with one query, never record by record. `Plan.together` does that for Claude's changes, which pages only load when their list is opened (`Plan.done`), `Store.everyRecipe` for recipes. `kept` in `server/tables.ts` holds both in memory until the next write: never change what they return, and write only through the `Watched` database that `open` makes. `node test/cloudflare/speed.ts` times all requests with real data.
@@ -52,6 +53,7 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What
 - `npm run test:cloudflare`: the same tests plus login and connector checks in Cloudflare's engine
 - `node scripts/load.ts <file or address> <address>`: adds missing records from a draft, a backup or another copy, skips existing ones, then compares
 - `node scripts/backup.ts [address]`: saves everything to `data/backups` on the Mac. Restore with `load.ts` into an empty app
+- `node test/ai/run.ts`: asks Claude the real cases in `test/ai/cases.ts`. Costs money, ask Marco first. `--try` uses a made-up Claude and is free
 - `node scripts/new-key.ts claude|mac`: replaces a connector key. Marco runs `claude` himself, it shows a secret
 
 Settings (environment): `DB_FILE`, `BACKUP_DIR`, `PORT`, `BIND`, `HOSTS` (names the app answers to, comma-separated).

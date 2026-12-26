@@ -2,7 +2,7 @@
 
 What is done, what is open and what comes next. This is the only place that tracks progress. What the app should do, including the user stories, is in [spec.md](spec.md).
 
-Last updated: Dec 23 2026. Marco decides when each stage starts.
+Last updated: Dec 26 2026. Marco decides when each stage starts.
 
 | Stage | What you get | Status |
 |---|---|---|
@@ -15,6 +15,7 @@ Last updated: Dec 23 2026. Marco decides when each stage starts.
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log, looking back, offline use | Live, part C still to be tried on the phone |
+| 7 | Claude inside the app: change a meal, suggestions after changes | Part A (test) built, waits for the key |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -222,6 +223,21 @@ The chili of Dec 24 was planned as raw chicken and beans, so Today said to cook 
 - [x] Cooking skips a step when the meal leaves out every food in it. The next step names what was skipped, with "Show", because something added may need the same step
 - [ ] Publish
 
+## 7. Claude inside the app
+Rules in code kept covering one case and failing on the next. Claude judges such cases, code keeps doing the facts. Part A decides whether B and C are built.
+
+**A. The test**
+- [x] What Claude sees of a meal, without supplements and medicines (`server/ask-context.ts`)
+- [x] One question, one answer, tried out by Nourish, sent back once with the reason if it cannot be right (`server/ask.ts`)
+- [x] 12 real cases with what a good answer is, and a page for judging without knowing the model (`test/ai`)
+- [ ] Ask the cases three times with Sonnet 5.6 and with Opus 5.6 (stops at $10), Marco judges
+- [ ] Decide. Go on when at least 11 of 12 cases always pass, no answer would spoil food or a meal, and the usual answer takes under 20 seconds
+- [ ] Three preferences used in the test are not in the planning rules yet: protein powder only in smoothies, a small meal after a big one, emergency packs stay in the freezer. Marco decides whether to add them
+
+**B. "Change this meal"**: ask on the meal page and in cook mode, a meal can have its own steps, monthly limit and a switch. Not started.
+
+**C. Suggestions after changes**: only when a change creates a new problem, 10 minutes after the last change, at most five a day. Not started.
+
 ## Products and ingredients (idea, Marco Dec 26, not planned yet)
 - An ingredient is what a recipe asks for ("Chicken"), a product is what is bought: label values, pack size, Migros number. A pantry pack is always one product
 - Products are marked "regular" or "alternative". Recipe macros are estimated from the regular ones, an eaten meal keeps the product really used
@@ -229,6 +245,5 @@ The chili of Dec 24 was planned as raw chicken and beans, so Today said to cook 
 
 ## Maybe later
 - Saturated fat as a field: nearly every label has it. Needs a way to change existing tables first
-- An "Ask Claude" box in the app (needs a paid API key). Simpler first step: a button that opens Claude chat with the question filled in
 - More page transitions
 - A way to change existing database tables. Needed before the first stage that changes one

@@ -13,6 +13,7 @@ import '../log.test.ts';
 import '../back.test.ts';
 import '../together.test.ts';
 import '../reminders.test.ts';
+import '../ask.test.ts';
 
 const add = (id: string, kcal: unknown, state = 'raw') => emptySqlOnce().all(
   "INSERT INTO ingredients (id, name, kcal, values_state, source, loss_notes, version, created_at, updated_at) VALUES (?, 'x', ?, ?, '', '', 1, '', '')", id, kcal, state);
