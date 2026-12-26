@@ -25,12 +25,9 @@ const data = new URL('../../data/', import.meta.url).pathname;
 /** The cases of "Ask Claude" about a meal, now typed. Those the app asks by itself belong to a later part. */
 const typed = CASES.filter((c) => c.meal).map((c): Spoken => ({ ...c, path: `/meal/${c.meal}`, say: [c.question], wrong: (t, app) => {
   const meals = t.meals.flatMap(({ before, after }) => (after ? [{ before, after, steps: after.own_steps ? after.recipe.steps : null }] : []));
-  const date = c.now.slice(0, 10);
-  const day = { date, before: { meals: before(t, date) }, after: { meals: after(t, app, date) } };
+  const day = { date: c.now.slice(0, 10), before: { meals: t.day.before }, after: { meals: t.day.after } };
   return c.wrong({ text: t.text, meals } as unknown as Answer, { meals, days: [day], changes: [], missing: [] } as never, app);
 } }));
-const before = (t: Talked, date: string) => t.meals.flatMap((m) => (m.before?.date === date ? [m.before] : []));
-const after = (t: Talked, _app: App, date: string) => t.meals.flatMap((m) => (m.after?.date === date ? [m.after] : []));
 const cases = [...typed, ...SPOKEN].filter((c) => !options.only || options.only.split(',').includes(c.id));
 if (!cases.length) throw new Error('No such case');
 
@@ -103,10 +100,11 @@ async function one(c: Spoken, i: number, app: App): Promise<Shown> {
   for (const s of suggested) app.plan.resolve(s.id, 'accept');
   const then = suggested.length ? look(app).meals : now.meals;
   const meals = [...new Set([...was.meals.keys(), ...then.keys()])].filter((id) => !same(was.meals.get(id), then.get(id))).map((id) => ({ before: was.meals.get(id) ?? null, after: then.get(id) ?? null }));
+  const ofDay = (all: Seen['meals']) => [...all.values()].filter((m) => m.date === c.now.slice(0, 10));
   const text = turns.at(-1)?.answer ?? '';
   const failed = turns.flatMap((t) => (t.problem ? [t.problem] : []));
   const wrong = failed.length ? failed : [
-    ...c.wrong({ answers: turns.map((t) => t.answer), text, saved, suggested: suggested.map((s) => s.text), meals, stock, list: { added: [...now.list].filter(([id]) => !was.list.has(id)).map(([, n]) => n), removed: [...was.list].filter(([id]) => !now.list.has(id)).map(([, n]) => n) } }, app),
+    ...c.wrong({ answers: turns.map((t) => t.answer), text, saved, suggested: suggested.map((s) => s.text), meals, day: { before: ofDay(was.meals), after: ofDay(then) }, stock, list: { added: [...now.list].filter(([id]) => !was.list.has(id)).map(([, n]) => n), removed: [...was.list].filter(([id]) => !now.list.has(id)).map(([, n]) => n) } }, app),
     ...(/[*#`[{]|added_|\bkey\b/.test(text) ? ['Shows a key, an id or markdown'] : []),
     ...(text.length > 450 ? [`Too long to be read aloud: ${text.length} letters`] : []),
   ];
@@ -140,7 +138,7 @@ for (const [now, group] of Map.groupBy(cases, (c) => c.now)) {
   mock.timers.reset();
 }
 mkdirSync(`${data}ai-test/`, { recursive: true });
-const file = `${data}ai-test/${new Date().toISOString().slice(0, 16).replace(':', '-')}-talk${options.try ? '-try' : ''}.json`;
+const file = `${data}ai-test/${new Date().toISOString().slice(0, 16).replace(':', '-')}-talk${options.try ? '-try' : ''}-${process.pid}.json`;
 writeFileSync(file, JSON.stringify(shown.toSorted((a, b) => a.case.localeCompare(b.case) || a.i - b.i), null, 1));
 const ms = shown.map((s) => s.ms).sort((a, b) => a - b);
 const always = cases.filter((c) => shown.some((s) => s.case === c.id) && shown.every((s) => s.case !== c.id || !s.wrong.length)).length;

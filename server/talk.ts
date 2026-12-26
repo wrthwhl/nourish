@@ -18,6 +18,7 @@ const KEEP = 30 * 86_400_000;
 const LOST = 3 * 60_000;
 /** Earlier messages Claude still gets to see. */
 const REMEMBERED = 10;
+const LATE = 'The answer got lost. Say it again';
 const iso = (ms: number) => new Date(ms).toISOString();
 
 export const TALK = `You are Claude inside Nourish, the kitchen app of one person. They talk to you on their phone, often while cooking, about food they ate, their pantry, their plan and what to eat. You get the state of the app, the page they have open and what they say. You act with tools.
@@ -142,7 +143,7 @@ export class Talk extends Tables {
     this.running = true;
     try {
       // What the most would have cost stays counted: nobody knows whether it was paid.
-      for (const { id } of this.all("SELECT id FROM talk_turns WHERE state = 'asking' AND asked_at <= ?", iso(Date.now() - LOST))) this.fail(id, 'The answer got lost. Say it again');
+      for (const { id } of this.all("SELECT id FROM talk_turns WHERE state = 'asking' AND asked_at <= ?", iso(Date.now() - LOST))) this.fail(id, LATE);
       const row = this.one("SELECT * FROM talk_turns WHERE state = 'waiting' ORDER BY created_at, rowid LIMIT 1");
       if (!row) return;
       this.put('talk_turns', { id: row.id, state: 'asking', asked_at: iso(Date.now()) });
@@ -161,7 +162,8 @@ export class Talk extends Tables {
   }
   /** What was saved before stays, and stays visible. */
   private fail(id: string, problem: string) {
-    this.put('talk_turns', { id, state: 'failed', problem, work: null });
+    const did = this.one("SELECT 1 AS yes FROM talk_turns WHERE id = ? AND changes != '[]'", id);
+    this.put('talk_turns', { id, state: 'failed', problem: did ? `Claude could not finish, but this was done. ${problem === LATE ? 'Check it before you say it again' : problem}` : problem, work: null });
   }
   private tidy() {
     const old = iso(Date.now() - KEEP);

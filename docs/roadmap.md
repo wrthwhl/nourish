@@ -281,7 +281,11 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Mixed dishes in the pantry are described to Claude in portions. Before, it read "827 g cooked (made from 2 g raw)"
 - [x] Tests with a made-up Claude in both engines, tried at phone size with a recorded voice
 - [x] Speed: pages as before (at most half a millisecond more). One round takes about 13 ms with the way to Claude and back, on Cloudflare it has to be watched
-- [ ] Test with the real Claude: `node test/ai/talk.ts`, 10 of the 12 cases and 17 spoken sentences, each three times. About $4, stops at $8. The other two cases are about the app asking by itself and belong to C
+- [x] Test with the real Claude on Dec 26 (`node test/ai/talk.ts`): 10 of the 12 cases and 17 spoken sentences, each three times, $3.36 with repeats. The other two cases are about the app asking by itself and belong to C
+  - First run: 74 of 81 passed. Four stopped because the Mac fell asleep, three were a mistake in the check (it did not see a removed meal)
+  - Found by reading the answers and fixed: a piece of fruit without a known weight counted as nothing, now a usual weight in grams is logged and named; missing fibre was reported as "not counted"; the day total Claude got for a suggestion still had the removed meal in it; a lost connection after saving did not say that something was saved
+  - After that, with the affected cases asked again: 79 of 81. The two left suggest a change to a second meal nobody asked about. Nothing wrong was saved in any run
+  - Usually 5 seconds for a spoken sentence and 1 to 5 cents, 12 seconds for a change to a meal
 - [ ] Then take out the old "Ask Claude" on the server (`/api/asks`, `Asks`), which no page uses any more. `ask` stays until C is decided
 - [ ] Publish, then try it on the phone, once while cooking
 

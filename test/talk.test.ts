@@ -96,6 +96,16 @@ test('thinking and tools go back unchanged, and everything before stays the same
   assert.equal(sql.all('SELECT work FROM talk_turns')[0]!.work, null);
 });
 
+test('food without a weight per piece is not logged in pieces, and missing fibre is not mentioned', async () => {
+  start();
+  app.store.saveIngredient({ id: 'banana', name: 'Banana', kcal: 89, protein_g: 1.1, fat_g: 0.3, carbs_g: 23, values_state: 'raw' }, null);
+  const t = await tell('a banana', [['log_food', { foods: [{ food: 'banana', amount: 1, unit: 'pc' }] }]], [['log_food', { foods: [{ food: 'banana', amount: 120 }] }]], 'Saved, as 120 g.');
+  assert.match(sent.at(-2).messages.at(-1).content[0].content, /Nothing saved.*weighs of Banana/);
+  assert.equal(sent.at(-2).messages.at(-1).content[0].is_error, true);
+  assert.deepEqual(t.changes.map((c) => c.text), ['Ate 120 g Banana']);
+  assert.doesNotMatch(results()[0]!.content, /Not counted/);
+});
+
 test('new food is saved without values and named as not counted', async () => {
   start();
   const t = await tell('a Biberli', [['log_food', { foods: [{ name: 'Biberli', amount: 1, unit: 'pc' }] }]], 'Saved, but not counted.');
@@ -170,6 +180,18 @@ test('meals: new with a time, eating out, removed, and food that has to be bough
   assert.throws(() => app.plan.meal('m'));
   undo();
   assert.equal(app.plan.meal('m').date, T);
+});
+
+test('a suggestion that takes a meal out is added up without it, for Claude and on the phone', async () => {
+  start();
+  const quark = { reason: 'Only quark', asked: false, meals: [change(null, { date: T, role: 'Dinner', add: [{ key: 'q', food: 'quark', amount: 100, unit: 'g', state: 'raw' }] }), change('m', { remove: true })] };
+  const t = await tell('Something small', [['change_meals', quark]], 'Only quark?');
+  assert.match(results()[0]!.content, /would be: [^\n]*\b70 kcal/);
+  assert.equal(Math.round(t.changes[0]!.view!.days.find((d) => d.date === T)!.after.macros.totals.kcal), 70);
+  // Taking one out and nothing else says what the day would be too.
+  const u = await tell('Or nothing?', [['change_meals', { reason: 'Nothing', asked: false, meals: [change('m', { remove: true })] }]], 'Nothing?');
+  assert.match(results()[0]!.content, /would be: /);
+  assert.equal(u.changes[0]!.view!.days.find((d) => d.date === T)!.after.macros.totals.kcal, 0);
 });
 
 test('pantry: counts, several packs, levels, purchases, cooked food', async () => {
@@ -278,7 +300,7 @@ test('an answer that got lost: what was saved before stays, and it is not asked 
   assert.ok(talk.next()! > Date.now() + 2 * 60_000);
   sql.all("UPDATE talk_turns SET asked_at = '2026-01-01T00:00:00.000Z'");
   await talk.run();
-  assert.deepEqual([last().state, last().problem, last().changes[0]!.status, sent.length], ['failed', 'The answer got lost. Say it again', 'accepted', 1]);
+  assert.deepEqual([last().state, last().problem, last().changes[0]!.status, sent.length], ['failed', 'Claude could not finish, but this was done. Check it before you say it again', 'accepted', 1]);
   assert.ok(purse.overview().used_usd > 0.1);
 });
 
@@ -328,7 +350,7 @@ test('the limit is reached in the middle: what is saved stays', async () => {
   await talk.run();
   purse.saveSettings({ limit_usd: 0.01 });
   await finish();
-  assert.deepEqual([last().problem, last().changes[0]!.status, sent.length], ['The limit for this month is reached', 'accepted', 1]);
+  assert.deepEqual([last().problem, last().changes[0]!.status, sent.length], ['Claude could not finish, but this was done. The limit for this month is reached', 'accepted', 1]);
   assert.throws(() => send('More'), /limit/);
   purse.saveSettings({ limit_usd: 20, active: false });
   assert.throws(() => send('More'), /turned off/);

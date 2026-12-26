@@ -1,7 +1,7 @@
 // What Claude can do while the user talks to it. Every change goes through Plan.propose, so it can be undone.
 import * as z from 'zod';
 import type Anthropic from '@anthropic-ai/sdk';
-import { formatFood } from '../shared/amounts.ts';
+import { formatFood, toGrams } from '../shared/amounts.ts';
 import { addDays, today } from '../shared/plan.ts';
 import { DAY_TYPES, LEVELS, PLACES, RULES_ID, STATES, UNITS, type PlanChangeInput } from '../shared/schema.ts';
 import { answerSchema, check } from './ask.ts';
@@ -28,6 +28,8 @@ const meal = answerSchema.shape.meals.element.extend({
   time: time.nullable().default(null).describe('when to eat, only if the user says so. null: stays'),
   remove: z.boolean().default(false).describe('true takes the meal out of the plan'),
 });
+/** What the day is measured by. Missing fibre or sodium is not worth a sentence each time. */
+const MAIN = new Set<string>(['kcal', 'protein_g', 'fat_g', 'carbs_g']);
 /** Everything Claude does not have to say. */
 const FILL = { date: null, role: null, title: null, recipe_id: null, amounts: [], add: [], steps: null };
 const meals = z.array(z.preprocess((m) => (typeof m === 'object' && m ? { id: null, ...FILL, ...m } : m), meal)).min(1);
@@ -81,6 +83,12 @@ export const TOOLS = {
     }),
     run: (i, d) => {
       const { app } = d;
+      // Saved like this it would count as nothing. A usual weight is a better guess than none.
+      const unweighed = i.foods.flatMap((f) => {
+        const ing = f.food && f.unit !== 'g' ? app.store.everyIngredient().get(f.food) : undefined;
+        return ing && ing.kcal !== null && toGrams(f.amount, f.unit, ing) === null ? [ing.name] : [];
+      });
+      if (unweighed.length) throw new StoreError(400, `Nothing saved: the app does not know what one piece or spoon weighs of ${list(unweighed)}. Log a usual weight in g, without peel or stone, and tell the user which weight you took`);
       const { change, id, day } = app.plan.proposeLogged({
         role: i.role, ...(i.time && { time: i.time }), ...(i.date && { date: i.date }),
         foods: i.foods.map((f) => ({ ...(f.food ? which(app, f.food) : { name: f.name ?? undefined }), amount: f.amount, unit: f.unit, ...(f.state && { state: f.state }) })),
@@ -89,7 +97,7 @@ export const TOOLS = {
       const m = app.plan.meal(id);
       d.state.versions[id] = m.version;
       const had = m.recipe.items.map((x) => `${formatFood(x.amount, x.unit, !!x.component_id)} ${m.recipe.names[x.key]}`);
-      const gaps = [...new Set(m.macros.gaps.map((g) => g.name))];
+      const gaps = [...new Set(m.macros.gaps.filter((g) => !g.nutrients.length || g.nutrients.some((n) => MAIN.has(n))).map((g) => g.name))];
       return done(d, change, `Ate ${had.length ? list(had) : m.title}${day.date === today() ? '' : `, ${shortDate(day.date)}`}`, [`It is meal ${id}.`, ...(gaps.length ? [`Not counted, or only in part, because values are missing: ${list(gaps)}. Say so.`] : []), dayNow(app, day.date)]);
     },
   }),
@@ -127,7 +135,7 @@ export const TOOLS = {
         return { kind: 'meal', id: m.id, base_version: state.versions[m.id]!, data: null };
       });
       const named = gone.map((m) => plan.meal(m.id!));
-      const result = check(app, { meals: rest }, state.versions, i.asked);
+      const result = check(app, { meals: rest }, state.versions, i.asked, removing);
       const times = result.changes.flatMap((c, n): PlanChangeInput[] => {
         const at = rest[n]!.time;
         return at ? [{ kind: 'meal_time', id: c.id!, base_version: result.meals[n]!.before?.time?.version ?? null, data: { time: at } }] : [];

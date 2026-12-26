@@ -153,16 +153,17 @@ function needed(k: KitchenView): Map<string, { name: string; amount: number; tex
 }
 
 /** Tries the answer out. Throws a StoreError with the reason when Nourish cannot accept it. `mayBuy`: food that is not at home is no reason. */
-export function check(app: App, answer: { meals: MealAnswer[] }, versions: Context['versions'], mayBuy = false): Checked {
+export function check(app: App, answer: { meals: MealAnswer[] }, versions: Context['versions'], mayBuy = false, removing: PlanChangeInput[] = []): Checked {
   const { plan } = app;
-  if (!answer.meals.length) return { meals: [], days: [], changes: [], missing: [] };
-  const changes = toChanges(app, answer, versions).map((c) => ({ ...c, id: c.id ?? `ask-${crypto.randomUUID().slice(0, 8)}` }));
+  if (!answer.meals.length && !removing.length) return { meals: [], days: [], changes: [], missing: [] };
+  const gone = removing.map((c) => plan.meal(c.id!).date);
+  const changes = (answer.meals.length ? toChanges(app, answer, versions) : []).map((c) => ({ ...c, id: c.id ?? `ask-${crypto.randomUUID().slice(0, 8)}` }));
   const before = changes.map((c) => (c.id! in versions ? plan.meal(c.id!) : null));
   const dayOf = (date: string) => plan.week(date).days.find((d) => d.date === date)!;
   const had = needed(plan.kitchen());
-  const now = plan.trial(changes, () => {
+  const now = plan.trial([...changes, ...removing], () => {
     const after = changes.map((c) => plan.meal(c.id!));
-    const dates = [...new Set([...before, ...after].flatMap((m) => m?.date ?? []))].sort();
+    const dates = [...new Set([...gone, ...[...before, ...after].flatMap((m) => m?.date ?? [])])].sort();
     return { after, days: dates.map((date) => ({ date, after: dayOf(date) })), has: needed(plan.kitchen()) };
   });
   const missing: string[] = [];

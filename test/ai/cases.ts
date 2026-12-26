@@ -25,6 +25,8 @@ export type Talked = {
   /** Saved at once, and only suggested. */
   saved: string[]; suggested: string[];
   meals: { before: MealView | null; after: MealView | null }[];
+  /** All meals of the day the case is about, changed or not. */
+  day: { before: MealView[]; after: MealView[] };
   /** What is left at home, by food: before and after, only where it differs. A level such as "low" instead of a number. */
   stock: Record<string, { before: number | string | null; after: number | string | null }>;
   /** New and removed on the shopping list, by food or name. */
