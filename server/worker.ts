@@ -7,11 +7,14 @@ import { Asks } from './asks.ts';
 import { claude, type ClaudeSettings } from './claude.ts';
 import { open } from './plan.ts';
 import { Reminders } from './reminders.ts';
+import type { Ear } from './speech.ts';
 import { Watched } from './tables.ts';
 import schema from './schema.sql';
 
 type Env = AuthSettings & ClaudeSettings & {
   DB: DurableObjectNamespace;
+  /** Turns speech into text. */
+  AI?: Ear;
   HOST: string;
   /** Where the data is stored, "eu". Empty only in local tests, which do not support it. */
   REGION?: string;
@@ -44,7 +47,7 @@ export class Nourish extends DurableObject<Env> {
     const parts = open(sql);
     this.reminders = new Reminders(sql, parts.plan, `https://${env.HOST}`);
     this.asks = new Asks(sql, parts, claude(env));
-    this.app = createApp({ ...parts, reminders: this.reminders, asks: this.asks }, [env.HOST]);
+    this.app = createApp({ ...parts, reminders: this.reminders, asks: this.asks, ear: env.AI }, [env.HOST]);
   }
   async fetch(req: Request) {
     const res = await this.app.fetch(req);

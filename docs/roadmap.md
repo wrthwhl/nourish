@@ -15,7 +15,8 @@ Last updated: Dec 26 2026. Marco decides when each stage starts.
 | 4 | Prep with the weigh step, boxes, Fridge screen | Later |
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log, looking back, offline use | Live, part C still to be tried on the phone |
-| 7 | Claude inside the app: change a meal, suggestions after changes | Part B live, waiting for its key |
+| 7 | Claude inside the app: change a meal | Live, still to be tried on the phone |
+| 8 | Talk to Claude anywhere, and Claude speaks up after changes | Part A (speech test) built, not published |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -249,10 +250,24 @@ Rules in code kept covering one case and failing on the next. Claude judges such
 - [x] The 12 cases again with Sonnet (Dec 26, $1.24): 34 of 36 answers pass, 10 of 12 cases always, usually 8 seconds. Once a second meal was changed too, once the text named a rounded amount. The small dinner is now about a third smaller, before a fifth, and the smoothie says it is one
 - [x] Published, together with the meal notes and skipped steps
 - [x] README: a section and a picture, made with the demo
-- [ ] Marco gives Cloudflare the key with `node scripts/claude-key.ts`, then the button appears
+- [x] Marco gave Cloudflare the key with `node scripts/claude-key.ts` (Dec 26)
 - [ ] Try it on the phone, once while cooking
 
-**C. Suggestions after changes**: only when a change creates a new problem, 10 minutes after the last change, at most five a day. Not started.
+**C. Suggestions after changes**: moved to stage 8.
+
+## 8. Talk to Claude anywhere
+One Claude on every screen instead of a box for each task (Marco, Dec 26). It listens only after a tap.
+
+**A. Speech test**
+- [x] Page "Speech test": 12 sentences with German food names, by the phone's browser or by Whisper at Cloudflare, and the phone's voice reading aloud. Results stay on the phone until Marco copies them
+- [x] Tried with an artificial voice: Whisper takes the recordings of Chrome, with and without fan noise. The names of the food at home as a hint help with German words, but not with all of them. It answered in 0.7 to 5 seconds
+- [ ] Published
+- [ ] Marco does the test on the phone. Good enough: foods and amounts right in 10 of 12, text there within 3 seconds, still works after opening the app again
+- [ ] Decided which one is used, then the test page and the other one go
+
+**B. One Claude everywhere**: a button on every screen that knows what is open. What Marco clearly says is saved at once and can be undone, Claude's own ideas and changes to several meals are suggestions. Replaces "Ask Claude" on the meal. Not started.
+
+**C. Claude speaks up**: only when a change or unplanned food creates a new problem. One minute after unplanned food, otherwise 10 minutes after the last change, at most five a day. Not started.
 
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)

@@ -2,8 +2,8 @@
 import type * as z from 'zod';
 
 export class StoreError extends Error {
-  status: 400 | 404 | 409;
-  constructor(status: 400 | 404 | 409, message: string) {
+  status: 400 | 404 | 409 | 503;
+  constructor(status: 400 | 404 | 409 | 503, message: string) {
     super(message);
     this.status = status;
   }

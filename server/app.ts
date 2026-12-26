@@ -7,10 +7,11 @@ import { boughtSchema } from '../shared/schema.ts';
 import type { Page, Plan } from './plan.ts';
 import type { Asks } from './asks.ts';
 import type { Reminders } from './reminders.ts';
+import { MAX_SOUND, hintFor, transcribe, type Ear } from './speech.ts';
 import { parse } from './tables.ts';
 
 /** `hosts` are the names the app answers to. This stops other websites from reaching it through your browser. */
-export function createApp({ store, plan, reminders, asks }: { store: Store; plan: Plan; reminders?: Reminders; asks?: Asks }, hosts: string[]) {
+export function createApp({ store, plan, reminders, asks, ear }: { store: Store; plan: Plan; reminders?: Reminders; asks?: Asks; ear?: Ear }, hosts: string[]) {
   const app = new Hono();
 
   app.use(async (c, next) => {
@@ -111,6 +112,12 @@ export function createApp({ store, plan, reminders, asks }: { store: Store; plan
       return c.json({ ok: true });
     });
   }
+  app.get('/api/speech', (c) => c.json({ ready: !!ear }));
+  app.post('/api/speech', async (c) => {
+    if (!ear) throw new StoreError(400, 'Speech recognition is not set up');
+    if (Number(c.req.header('content-length')) > MAX_SOUND) throw new StoreError(400, 'This recording is too long');
+    return c.json({ text: await transcribe(ear, await c.req.arrayBuffer(), hintFor({ store, plan })) });
+  });
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
 
   const mcp = mcpHandler(store, plan);

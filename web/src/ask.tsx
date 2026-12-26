@@ -138,6 +138,11 @@ export function ClaudePage() {
         <p>The meal, the next days, your pantry, food values and planning rules. Never supplements or medicines.</p>
         <p class="quiet">Questions and answers are deleted here after 30 days.</p>
       </section>
+      <section class="card">
+        <h2>Talking to Claude</h2>
+        <p>Not there yet. First a test shows what understands you best.</p>
+        <p><Link to="/speech-test">Speech test ▸</Link></p>
+      </section>
     </>
   );
 }

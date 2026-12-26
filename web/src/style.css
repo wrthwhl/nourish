@@ -375,3 +375,10 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .new-steps summary { min-height: 44px; display: list-item; align-content: center; color: var(--teal); font-weight: 700; cursor: pointer; }
 .new-steps ol { margin: 0; padding-left: 22px; }
 .new-steps li { margin-bottom: 6px; }
+
+/* The speech test. */
+.speech .say { font: 700 1.3rem/1.3 var(--title); }
+.talk { width: 100%; min-height: 72px; margin-bottom: 12px; border-radius: 16px; background: var(--teal); color: var(--on-teal); font-weight: 700; font-size: 1.1rem; }
+.talk.listening { background: var(--bad); color: #fff; }
+.results { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; }
+.speech .row .toggle, .speech + .card .toggle { margin: 0; }

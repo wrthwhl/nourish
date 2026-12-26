@@ -46,6 +46,7 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
   - Facts and maths stay in code: macros, stock, dates, reminders. What needs judgement goes to Claude: swaps, leftovers, whether a difference matters.
   - Claude may look at any change and make suggestions. It never changes the plan by itself: Nourish checks every answer, Marco accepts or declines, and it can be undone.
   - "Ask Claude" is a box on the meal page and in cook mode, for that one meal. A meal can get its own steps this way, the recipe stays.
+  - **Decided (Dec 26):** next comes one Claude for every screen that Marco can talk to (stage 8). It listens only after a tap, never by itself. What Marco clearly asks for is saved at once and can be undone, its own ideas stay suggestions. It also speaks up when a change creates a new problem.
   - Supplements and medicines are never sent. Without Claude, internet or credits, everything else works as before.
   - Supplements and medicines are never sent.
 - **Migros:** Marco mostly shops with the Migros app. The app calculates the shopping list and Claude sends it through the Migros connector. Test with one product before building it. **Decided:** Marco ticks things off in the Migros app. The list covers what is planned. Claude adds foresight (days after the plan, closures, promotions) as suggestions.
