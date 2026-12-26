@@ -16,7 +16,7 @@ Last updated: Dec 26 2026. Marco decides when each stage starts.
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log, looking back, offline use | Live, part C still to be tried on the phone |
 | 7 | Claude inside the app: change a meal | Live, still to be tried on the phone |
-| 8 | Talk to Claude anywhere, and Claude speaks up after changes | Part A: speech test done, Marco decides on the method |
+| 8 | Talk to Claude anywhere, and Claude speaks up after changes | Part A: second round of the speech test, on Marco's phone |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -266,6 +266,8 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
   - Browser: 6 of 12 right, usually 0.7 s. German names became nonsense, and it lost the connection a few times
   - Cloudflare: 11 of 12 right, no failures, but usually 3.6 s. 1.5 s of that is the silence it waits for
   - The phone's voice reading aloud is not good enough
+- [x] Second round for the browser, because it is much faster. Chrome on Android takes no word list and only one language at a time. Two ways around that: set to Swiss German, or several guesses, of which the one with the names of the food at home is taken. 8 sentences each
+- [ ] Marco does the second round. Below 7 of 8, Cloudflare is used
 - [ ] Decided which one is used, then the test page and the other one go
 
 **B. One Claude everywhere**: a button on every screen that knows what is open. What Marco clearly says is saved at once and can be undone, Claude's own ideas and changes to several meals are suggestions. Replaces "Ask Claude" on the meal. Not started.

@@ -1,9 +1,10 @@
 // Listens and speaks. Two ways to turn speech into text: the phone's browser, or a model at Cloudflare.
 import { request } from './data.ts';
 
-export type Method = 'browser' | 'cloudflare';
+/** `browser` hears English, `swiss` is the same set to Swiss German. */
+export type Method = 'browser' | 'swiss' | 'cloudflare';
 /** `wait_ms`: from the last sound of the voice until the text was there. */
-export type Heard = { text: string; wait_ms: number };
+export type Heard = { text: string; wait_ms: number; /** What else the browser thought it could be. */ guesses?: string[] };
 export type Listening = { done: Promise<Heard>; /** Finished speaking. */ stop: () => void; /** Throws everything away. */ cancel: () => void };
 export type Doing = 'starting' | 'listening' | 'working';
 
@@ -16,27 +17,37 @@ const NOBODY = 8000;
 const PATIENCE = 5000;
 
 type Recognition = EventTarget & {
-  lang: string; interimResults: boolean; continuous: boolean; start(): void; stop(): void; abort(): void;
+  lang: string; interimResults: boolean; continuous: boolean; maxAlternatives: number; start(): void; stop(): void; abort(): void;
 };
 const Recognition = (): (new () => Recognition) | undefined => (globalThis as any).SpeechRecognition ?? (globalThis as any).webkitSpeechRecognition;
 
-export const canListen = (method: Method) => (method === 'browser' ? !!Recognition() : !!navigator.mediaDevices?.getUserMedia && 'MediaRecorder' in globalThis);
+export const canListen = (method: Method) => (method !== 'cloudflare' ? !!Recognition() : !!navigator.mediaDevices?.getUserMedia && 'MediaRecorder' in globalThis);
 
-/** Call it from a tap: phones only then allow the microphone. */
-export function listen(method: Method, doing: (what: Doing) => void, partly: (text: string) => void = () => {}): Listening {
-  return method === 'browser' ? inBrowser(doing, partly) : atCloudflare(doing);
+/** Call it from a tap: phones only then allow the microphone. With names of food, the browser's guess that fits them best is taken. */
+export function listen(method: Method, doing: (what: Doing) => void, partly: (text: string) => void = () => {}, names: string[] = []): Listening {
+  return method === 'cloudflare' ? atCloudflare(doing) : inBrowser(method === 'swiss' ? 'de-CH' : LANGUAGE, names, doing, partly);
+}
+
+const plain = (s: string) => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+/** The guess with the most words from the names. The browser's own order decides between equals. */
+export function bestGuess(guesses: string[], names: string[]): string {
+  const words = [...new Set(names.flatMap((n) => n.split(/[^\p{L}]+/u)).map(plain))].filter((w) => w.length > 4);
+  const fits = (g: string) => words.filter((w) => plain(g).includes(w)).length;
+  return guesses.reduce((best, g) => (fits(g) > fits(best) ? g : best), guesses[0] ?? '');
 }
 
 const NOTHING = 'Nothing was heard';
 const REASONS: Record<string, string> = {
   'not-allowed': 'The microphone is not allowed. Allow it in the settings of this app', 'service-not-allowed': 'This phone does not allow speech recognition here',
-  'audio-capture': 'There is no microphone', 'no-speech': NOTHING, network: 'Speech recognition has no connection', 'language-not-supported': 'This phone does not recognise English',
+  'audio-capture': 'There is no microphone', 'no-speech': NOTHING, network: 'Speech recognition has no connection', 'language-not-supported': 'This phone does not recognise this language',
 };
 
-function inBrowser(doing: (what: Doing) => void, partly: (text: string) => void): Listening {
+function inBrowser(lang: string, names: string[], doing: (what: Doing) => void, partly: (text: string) => void): Listening {
   const r = new (Recognition()!)();
-  Object.assign(r, { lang: LANGUAGE, interimResults: true, continuous: false });
+  Object.assign(r, { lang, interimResults: true, continuous: false, maxAlternatives: 10 });
   let text = '';
+  let first = '';
+  let guesses: string[] = [];
   let last = 0;
   let problem = '';
   let give!: (h: Heard) => void;
@@ -56,15 +67,18 @@ function inBrowser(doing: (what: Doing) => void, partly: (text: string) => void)
   const end = () => {
     clearTimeout(longest);
     clearTimeout(giveUp);
-    if (text) give({ text, wait_ms: Math.round(performance.now() - last) });
+    if (text) give({ text, wait_ms: Math.round(performance.now() - last), guesses: guesses.filter((g) => g !== text) });
     else refuse(new Error(problem || NOTHING));
   };
   r.addEventListener('audiostart', () => doing('listening'));
   r.addEventListener('result', (e) => {
-    const now = [...(e as unknown as { results: Iterable<ArrayLike<{ transcript: string }>> }).results].map((x) => x[0]!.transcript.trim()).join(' ').trim();
+    const parts = [...(e as unknown as { results: Iterable<ArrayLike<{ transcript: string }>> }).results].map((x) => Array.from(x, (a) => a.transcript.trim()));
+    const now = parts.map((p) => p[0]).join(' ').trim();
     // The last word that was new is the closest to the end of speaking a browser tells.
-    if (now.toLowerCase() !== text.toLowerCase()) last = performance.now();
-    text = now;
+    if (now.toLowerCase() !== first.toLowerCase()) last = performance.now();
+    first = now;
+    text = parts.map((p) => bestGuess(p, names)).join(' ').trim();
+    guesses = [...new Set(parts.flat())];
     partly(text);
   });
   r.addEventListener('error', (e) => {

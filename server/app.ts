@@ -7,7 +7,7 @@ import { boughtSchema } from '../shared/schema.ts';
 import type { Page, Plan } from './plan.ts';
 import type { Asks } from './asks.ts';
 import type { Reminders } from './reminders.ts';
-import { MAX_SOUND, hintFor, transcribe, type Ear } from './speech.ts';
+import { MAX_SOUND, foodNames, hintFor, transcribe, type Ear } from './speech.ts';
 import { parse } from './tables.ts';
 
 /** `hosts` are the names the app answers to. This stops other websites from reaching it through your browser. */
@@ -112,7 +112,7 @@ export function createApp({ store, plan, reminders, asks, ear }: { store: Store;
       return c.json({ ok: true });
     });
   }
-  app.get('/api/speech', (c) => c.json({ ready: !!ear }));
+  app.get('/api/speech', (c) => c.json({ ready: !!ear, names: foodNames({ store, plan }) }));
   app.post('/api/speech', async (c) => {
     if (!ear) throw new StoreError(400, 'Speech recognition is not set up');
     if (Number(c.req.header('content-length')) > MAX_SOUND) throw new StoreError(400, 'This recording is too long');

@@ -11,12 +11,16 @@ export const MAX_SOUND = 1_000_000;
 /** The model reads about 220 tokens of the hint, German words need many. */
 const HINT_LETTERS = 500;
 
-/** Names of the food at home, so that German names in an English sentence are understood. */
-export function hintFor({ plan }: App): string {
+/** Names of the food at home, without brands and never a supplement. */
+export function foodNames({ plan }: App): string[] {
   const clean = withoutSupplements(plan.supplements().supplements.map((s) => s.name));
-  const names = new Set(plan.kitchen().foods.map((f) => clean(f.name.replace(/\s*\(.*?\)/g, '')).trim()).filter(Boolean));
+  return [...new Set(plan.kitchen().foods.map((f) => clean(f.name.replace(/\s*\(.*?\)/g, '')).trim()).filter(Boolean))];
+}
+
+/** The names in one line, so that German names in an English sentence are understood. */
+export function hintFor(app: App): string {
   let hint = '';
-  for (const n of names) if (hint.length + n.length + 2 <= HINT_LETTERS) hint += `${hint && ', '}${n}`;
+  for (const n of foodNames(app)) if (hint.length + n.length + 2 <= HINT_LETTERS) hint += `${hint && ', '}${n}`;
   return hint;
 }
 

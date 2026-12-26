@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createApp } from '../server/app.ts';
 import { open } from '../server/plan.ts';
 import type { Ear } from '../server/speech.ts';
-import { voiceDetector } from '../web/src/speech.ts';
+import { bestGuess, voiceDetector } from '../web/src/speech.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -26,7 +26,9 @@ test('speech becomes text, with the food at home as a hint and never a supplemen
   store.saveIngredient({ id: 'zinc-drink', name: 'Zincosan drink' }, null);
   plan.change(['quark', 'zinc-drink'].map((ingredient_id) => ({ kind: 'stock', data: { ingredient_id, amount: 200, unit: 'g', place: 'fridge' } })));
   plan.change([{ kind: 'supplement', id: 'z', data: { name: 'Zincosan', amount: 1, unit: 'pc', timing: 'free', from_date: '2020-01-01' } }]);
-  assert.deepEqual(await ready(), { ready: true });
+  const { ready: works, names } = (await ready()) as { ready: boolean; names: string[] };
+  assert.ok(works && names.includes('Magerquark'));
+  assert.ok(!names.some((n) => /Zincosan/.test(n)));
   const r = await say(new Uint8Array([1, 2, 3]));
   assert.deepEqual(await r.json(), { text: 'two eggs' });
   const { input } = ear.got[0]!;
@@ -42,7 +44,7 @@ test('silence, recordings that are too long and a missing setting are refused', 
   assert.equal((await say(new Uint8Array(1_000_001))).status, 400);
   assert.equal(ear.got.length, 0);
   const without = kitchen();
-  assert.deepEqual(await without.ready(), { ready: false });
+  assert.equal(((await without.ready()) as { ready: boolean }).ready, false);
   assert.equal((await without.say(new Uint8Array([1]))).status, 400);
 });
 
@@ -70,4 +72,14 @@ test('a voice is told from silence and from a fan', () => {
     assert.ok(heard.slice(20, 100).filter(Boolean).length > 50);
     assert.ok(!heard.slice(100).includes(true));
   }
+});
+
+test('of several guesses, the one with the names of the food is taken', () => {
+  const names = ['Magerquark', 'Zucchini, Zucchetti', 'Rüebli', 'Egg'];
+  assert.equal(bestGuess(['200 g of Margaret Cork', '200 g of mager Quark', '200 g of market'], names), '200 g of mager Quark');
+  assert.equal(bestGuess(['leave out the security', 'leave out the zucchetti'], names), 'leave out the zucchetti');
+  assert.equal(bestGuess(['put really on the list', 'put Ruebli on the list', 'put rüebli on the list'], names), 'put Ruebli on the list');
+  // Nothing fits, or all fit the same: the browser knows best. Short names say nothing.
+  assert.equal(bestGuess(['two begs', 'two eggs'], names), 'two begs');
+  assert.equal(bestGuess([], names), '');
 });
