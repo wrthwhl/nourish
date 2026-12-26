@@ -4,6 +4,7 @@ import type { IngredientView, RecipeSummary, RecipeView } from '../../server/db.
 import type { KitchenView, MealView } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { measure } from '../../shared/macros.ts';
+import { isAdded } from '../../shared/plan.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
 import { AlongCard } from './along.tsx';
 import { BoxRest, MealAmount, plainKey, useMealEdit } from './amount.tsx';
@@ -44,7 +45,9 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
   const remove = async () => {
     if (await removing.run('plan', { changes: [{ kind: 'meal', id: meal.id, base_version: meal.version, data: null }] })) goUp(`/day/${meal.date}`);
   };
-  const groups = [...new Set(recipe.items.map((i) => i.group))];
+  // What was added comes first: it is often there instead of something the recipe has and this meal leaves out.
+  const groups = [...new Set([...recipe.items.filter((i) => isAdded(i.key)), ...recipe.items].map((i) => i.group))];
+  const note = <NoteCard field={`meal/${meal.id}`} title="Note for this meal" value={meal.note} save={(note) => set({ note })} />;
   const add = !adding && <div class="add-row"><button onClick={() => setAdding(true)}>+ Ingredient</button></div>;
 
   return (
@@ -63,6 +66,7 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
         </div>
       )}
       {!meal.recipe_id && !eaten && recipe.items.length > 0 && <p><button class="primary" onClick={() => go(`/meal/${meal.id}/cook`)}>Make ▸</button></p>}
+      {meal.note && note}
       <MealConfirm meal={meal} reload={[`meals/${meal.id}`, week]} />
       <AlongCard meal={meal} busy={busy} set={(also_cook) => set({ also_cook })} />
       {!eaten && lost.length > 0 && (
@@ -82,7 +86,7 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
       {(meal.estimate || (!meal.recipe_id && !meal.items.length)) && <Estimate meal={meal} save={(estimate) => set({ estimate })} />}
       <MacroCard perServing={meal.macros} title={meal.estimate ? 'This meal (contains an estimate)' : 'This meal'} />
       <MealTimeCard meal={meal} reload={[`meals/${meal.id}`, week]} />
-      <NoteCard field={`meal/${meal.id}`} title="Note" value={meal.note} save={(note) => set({ note })} />
+      {!meal.note && note}
       <section class="card">
         <h2>Place in the plan</h2>
         <label class="field">Day<input type="date" value={meal.date} onChange={(e) => e.currentTarget.value && set({ date: e.currentTarget.value })} /></label>

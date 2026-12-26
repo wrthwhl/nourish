@@ -217,6 +217,10 @@ The chili of Dec 24 was planned as raw chicken and beans, so Today said to cook 
 - [x] Save the chili as a dish and its serving recipe
 - [x] Publish
 
+## Meal notes
+- [x] A meal's own note stands at the top of its page, then what was added to it. Without a note the card stays at the bottom. In a recipe they are called "Recipe notes"
+- [ ] Publish
+
 ## Maybe later
 - Saturated fat as a field: nearly every label has it. Needs a way to change existing tables first
 - An "Ask Claude" box in the app (needs a paid API key). Simpler first step: a button that opens Claude chat with the question filled in

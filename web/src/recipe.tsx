@@ -50,7 +50,7 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
           {recipe.component && <WeighCard recipe={recipe} servings={servings} />}
           <RecipeMacros recipe={recipe} servings={servings} />
           <EditableText label="Concept" recipe={recipe} value={recipe.concept} change={(concept) => ({ concept })} />
-          <EditableText label="Notes" recipe={recipe} value={recipe.notes} change={(notes) => ({ notes })} />
+          <EditableText label="Recipe notes" recipe={recipe} value={recipe.notes} change={(notes) => ({ notes })} />
           {recipe.used_in.length > 0 && (
             <section class="card"><h2>Used in</h2>{recipe.used_in.map((u) => <p key={u.id}><Link to={`/r/${u.id}`}>{u.title}</Link></p>)}</section>
           )}
