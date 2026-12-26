@@ -16,7 +16,7 @@ Last updated: Dec 26 2026. Marco decides when each stage starts.
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log, looking back, offline use | Live, part C still to be tried on the phone |
 | 7 | Claude inside the app: change a meal | Live, still to be tried on the phone |
-| 8 | Talk to Claude anywhere, and Claude speaks up after changes | Part A (speech test) built, not published |
+| 8 | Talk to Claude anywhere, and Claude speaks up after changes | Part A (speech test) published, Marco tests it on the phone |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -261,7 +261,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 **A. Speech test**
 - [x] Page "Speech test": 12 sentences with German food names, by the phone's browser or by Whisper at Cloudflare, and the phone's voice reading aloud. Results stay on the phone until Marco copies them
 - [x] Tried with an artificial voice: Whisper takes the recordings of Chrome, with and without fan noise. The names of the food at home as a hint help with German words, but not with all of them. It answered in 0.7 to 5 seconds
-- [ ] Published
+- [x] Published on Dec 26
 - [ ] Marco does the test on the phone. Good enough: foods and amounts right in 10 of 12, text there within 3 seconds, still works after opening the app again
 - [ ] Decided which one is used, then the test page and the other one go
 
