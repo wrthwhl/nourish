@@ -2,7 +2,10 @@
 
 Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What is done and what comes next: `docs/roadmap.md`.
 
+This repository is public. What is private stays on the Mac and is ignored by git: `CLAUDE.local.md` (notes for Claude), `private/` (old drafts, food values, notes), `wrangler.live.jsonc` (settings of the real app), `.mcp.json`, `data/`.
+
 ## Rules
+- Never put anything private into a commit, its message, a test or a screenshot: real meals, stock counts, supplements, places, people, addresses, paths on the Mac. Such notes go into `private/notes.md`. `.githooks/pre-push` looks for the words in `private/words.txt`, but it only knows those.
 - Build one stage at a time and ask Marco before starting the next.
 - Keep `docs/roadmap.md` current: update it in the same commit as the work.
 - Nothing is stored twice. Macros and views are calculated. If something cannot be counted, name it; never treat it as zero.
@@ -48,19 +51,20 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What
 ## Commands
 - `npm test`: type check and tests
 - `npm run build`: builds the screens into `web/dist`
+- `npm run demo`: runs the app on http://localhost:3043 with a made-up kitchen (`scripts/demo-data.ts`), new every time. Use it for screenshots
 - `npm start`: runs the app on http://localhost:3040 with `data/nourish.db`
 - `npm run dev` with `npm run dev:web`: same, with live reload of the screens
 - `npm run test:cloudflare`: the same tests plus login and connector checks in Cloudflare's engine
 - `node scripts/load.ts <file or address> <address>`: adds missing records from a draft, a backup or another copy, skips existing ones, then compares
 - `node scripts/backup.ts [address]`: saves everything to `data/backups` on the Mac. Restore with `load.ts` into an empty app
-- `node test/ai/run.ts`: asks Claude the real cases in `test/ai/cases.ts`. Costs money, ask Marco first. `--try` uses a made-up Claude and is free
+- `node test/ai/run.ts`: asks Claude the real cases in `private/ai-cases.ts` (`test/ai/cases.ts` has their shape and loads them). Costs money, ask Marco first. `--try` uses a made-up Claude and is free
 - `node scripts/new-key.ts claude|mac`: replaces a connector key. Marco runs `claude` himself, it shows a secret
 
 Settings (environment): `DB_FILE`, `BACKUP_DIR`, `PORT`, `BIND`, `HOSTS` (names the app answers to, comma-separated).
 
 ## The real app
-Runs on Cloudflare's free plan at https://nourish.example.com, data stored in the EU. `.mcp.json` points there, so connector changes are real.
-- Settings are in `wrangler.jsonc`. The fingerprints of the connector keys are secrets there. The Mac's key is in its keychain (`nourish-mac-key`).
+Runs on Cloudflare's free plan, data stored in the EU. Its address is in `wrangler.live.jsonc`. `.mcp.json` points there, so connector changes are real (`.mcp.example.json` shows its form).
+- Settings are in `wrangler.live.jsonc`. `wrangler.jsonc` is only the public example and is used by the tests: a change to one usually belongs in the other too. Never deploy without `-c wrangler.live.jsonc`. The fingerprints of the connector keys are secrets there. The Mac's key is in its keychain (`nourish-mac-key`).
 - Login is a Cloudflare Access app ("nourish", policy "Only me") where `/mcp` is a public path, because the connector has its own keys.
 - To publish: ask Marco, run `node scripts/backup.ts`, then `npm run deploy` (runs all tests first). The database object can keep running the old version for a few minutes (five on Dec 25, 2026). It drops fields it does not know, so save nothing that uses a new field until an answer shows that field.
 - To cut off access: a new key locks out the old one, removing the custom domain locks out everyone.

@@ -10,7 +10,7 @@ if (who !== 'claude' && who !== 'mac') throw new Error('Usage: node scripts/new-
 if (who === 'claude' && !process.stdout.isTTY) throw new Error('Run this in a terminal window: it shows a secret');
 
 const key = randomBytes(32).toString('base64url');
-run('npx', ['wrangler', 'secret', 'put', `${who.toUpperCase()}_KEY_SHA256`], await fingerprint(key));
+run('npx', ['wrangler', 'secret', 'put', `${who.toUpperCase()}_KEY_SHA256`, '-c', 'wrangler.live.jsonc'], await fingerprint(key));
 if (who === 'mac') {
   run('security', ['-i'], `add-generic-password -U -s ${KEYCHAIN} -a nourish -w ${key}\n`); // through stdin, so it never shows in the process list
   console.log('Done. The key is in the keychain of this Mac.');

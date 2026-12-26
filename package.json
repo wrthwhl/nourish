@@ -2,6 +2,7 @@
   "name": "nourish",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -17,10 +18,11 @@
     "dev:web": "vite web",
     "build": "vite build web",
     "start": "node server/index.ts",
+    "demo": "vite build web && node scripts/demo.ts",
     "check": "tsc --noEmit",
     "test": "tsc --noEmit && node --test 'test/*.test.ts'",
     "test:cloudflare": "vite build web && node --test 'test/cloudflare/*.check.ts'",
-    "deploy": "npm test && npm run test:cloudflare && wrangler deploy"
+    "deploy": "npm test && npm run test:cloudflare && wrangler deploy -c wrangler.live.jsonc"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

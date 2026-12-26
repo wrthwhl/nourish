@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { LIVE, source } from './records.ts';
 
 const [url = LIVE, folder = 'data/backups'] = process.argv.slice(2);
+if (!url) throw new Error('Give an address, or create wrangler.live.jsonc');
 const records = await source(url);
 if (!records.ingredients.length && !records.recipes.length) throw new Error('The app is empty, nothing saved');
 mkdirSync(folder, { recursive: true });

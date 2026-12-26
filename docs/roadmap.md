@@ -238,6 +238,11 @@ Rules in code kept covering one case and failing on the next. Claude judges such
 
 **C. Suggestions after changes**: only when a change creates a new problem, 10 minutes after the last change, at most five a day. Not started.
 
+## Public repository
+- [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)
+- [x] README, demo with a made-up kitchen, license, tests on GitHub
+- [x] The 12 real cases for Claude are in `private/ai-cases.ts`, only their shape is public
+
 ## Products and ingredients (idea, Marco Dec 26, not planned yet)
 - An ingredient is what a recipe asks for ("Chicken"), a product is what is bought: label values, pack size, Migros number. A pantry pack is always one product
 - Products are marked "regular" or "alternative". Recipe macros are estimated from the regular ones, an eaten meal keeps the product really used

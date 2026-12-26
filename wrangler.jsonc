@@ -1,6 +1,8 @@
 {
-  // Settings for Cloudflare. No secrets in here: the fingerprints of the two connector keys are set by scripts/new-key.ts.
-  "name": "nourish",
+  // Example settings for Cloudflare, also used by the tests. To publish your own copy, save this file as wrangler.live.jsonc
+  // (ignored by git) and fill in name, address, login and owners there. `npm run deploy` only uses that file.
+  // The fingerprints of the two connector keys are secrets, set by scripts/new-key.ts.
+  "name": "nourish-example",
   "main": "server/worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],

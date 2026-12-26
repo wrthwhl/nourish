@@ -1,10 +1,13 @@
 // Reads and adds records through the connector address (/mcp), the same way for the Mac, the NAS and Cloudflare.
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 
-export const LIVE = 'https://nourish.example.com';
+const settings = new URL('../wrangler.live.jsonc', import.meta.url);
+const host = existsSync(settings) && readFileSync(settings, 'utf8').match(/"HOST":\s*"([^"]+)"/)?.[1];
+/** Address of the live app, from the private settings file. Undefined without one. */
+export const LIVE = host ? `https://${host}` : undefined;
 export const KEYCHAIN = 'nourish-mac-key';
 type Rec = { id: string; [field: string]: any };
 export type PlanRecords = { days: Rec[]; meals: Rec[]; targets: Rec[]; rules: Rec | null; eaten?: Rec[]; tasks?: Rec[]; times?: Rec[]; supplements?: Rec[]; intakes?: Rec[]; batches?: Rec[]; stock?: Rec[]; shopping?: Rec[]; deleted: { ingredients: Rec[]; recipes: Rec[] } };
@@ -14,7 +17,7 @@ type Fetch = typeof fetch;
 
 /** The Mac's own key is only ever sent to the live app. */
 function macKey(url: string): string | undefined {
-  if (new URL(url).origin !== LIVE) return undefined;
+  if (!LIVE || new URL(url).origin !== LIVE) return undefined;
   return execFileSync('security', ['find-generic-password', '-s', KEYCHAIN, '-w'], { encoding: 'utf8' }).trim();
 }
 

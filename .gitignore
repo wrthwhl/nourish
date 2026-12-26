@@ -4,3 +4,11 @@ data/
 .DS_Store
 *.log
 .wrangler/
+
+# Private: real settings and notes
+wrangler.live.jsonc
+.mcp.json
+CLAUDE.local.md
+private/
+.env*
+.claude/settings.local.json
