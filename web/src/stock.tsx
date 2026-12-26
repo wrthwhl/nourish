@@ -309,7 +309,7 @@ export function Pick({ placeholder, pick, other, boxes = [] }: { placeholder: st
           {q && other && <li><button onClick={() => other(search.trim())}>“{search.trim()}” <small class="quiet">not food</small></button></li>}
         </ul>
       )}
-      {q && !found.length && !cooked.length && !other && <p class="quiet">Nothing found. Ask Claude to add it as an ingredient.</p>}
+      {q && !found.length && !cooked.length && !other && <p class="quiet">Nothing found. You can add it as an ingredient in a chat with Claude.</p>}
     </>
   );
 }

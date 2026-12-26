@@ -15,7 +15,7 @@ export function RecipeList() {
       <Title>Recipes</Title>
       <input class="search" type="search" placeholder="Search recipes" aria-label="Search recipes" value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
       {error && <p class="message bad">{error}</p>}
-      {data?.length === 0 && <p class="message">No recipes yet. Ask Claude to save one.</p>}
+      {data?.length === 0 && <p class="message">No recipes yet. You can save one in a chat with Claude.</p>}
       {!!data?.length && !found?.length && <p class="message">Nothing found.</p>}
       <Rows list={dishes} />
       {components.length > 0 && <h2>Components</h2>}

@@ -5,8 +5,10 @@ import { createApp } from './app.ts';
 import { Asks } from './asks.ts';
 import { claude } from './claude.ts';
 import { open } from './plan.ts';
+import { Purse } from './purse.ts';
 import { Reminders } from './reminders.ts';
 import { FileSql } from './sqlite.ts';
+import { Talk } from './talk.ts';
 
 const file = process.env.DB_FILE ?? './data/nourish.db';
 const port = Number(process.env.PORT ?? 3040);
@@ -16,10 +18,14 @@ const hosts = ['localhost', '127.0.0.1', ...(process.env.HOSTS ?? '').split(',')
 const sql = new FileSql(file);
 const parts = open(sql);
 const reminders = new Reminders(sql, parts.plan, 'https://nourish.example.com');
-const asks = new Asks(sql, parts, claude(process.env));
-const app = createApp({ ...parts, reminders, asks }, hosts);
+const client = claude(process.env);
+const purse = new Purse(sql, !!client);
+const asks = new Asks(sql, parts, client, purse);
+const talk = new Talk(sql, parts, client, purse);
+const app = createApp({ ...parts, reminders, asks, talk, purse }, hosts);
 setInterval(() => void reminders.run().catch((e) => console.error(e.message)), 5000).unref();
 setInterval(() => void asks.run().catch((e) => console.error(e.message)), 1000).unref();
+setInterval(() => void talk.run().catch((e) => console.error(e.message)), 250).unref();
 app.use('/assets/*', async (c, next) => {
   await next();
   if (c.res.ok) c.header('Cache-Control', 'public, max-age=31536000, immutable');

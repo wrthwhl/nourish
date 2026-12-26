@@ -3,6 +3,7 @@
 import { existsSync } from 'node:fs';
 import type { Answer, Checked } from '../../server/ask.ts';
 import type { App } from '../../server/ask-context.ts';
+import type { MealView } from '../../server/plan.ts';
 
 export type Case = {
   id: string; title: string; backup: string;
@@ -18,7 +19,20 @@ export type Case = {
   wrong: (answer: Answer, result: Checked, app: App) => string[];
 };
 
+/** What came of a conversation. Suggestions are accepted at the end, so that they can be judged like changes. */
+export type Talked = {
+  answers: string[]; text: string;
+  /** Saved at once, and only suggested. */
+  saved: string[]; suggested: string[];
+  meals: { before: MealView | null; after: MealView | null }[];
+  /** What is left at home, by food: before and after, only where it differs. A level such as "low" instead of a number. */
+  stock: Record<string, { before: number | string | null; after: number | string | null }>;
+  /** New and removed on the shopping list, by food or name. */
+  list: { added: string[]; removed: string[] };
+};
+export type Spoken = Pick<Case, 'id' | 'title' | 'backup' | 'now' | 'setup' | 'good'> & { path: string; step?: string; /** One message after the other. */ say: string[]; wrong: (t: Talked, app: App) => string[] };
+
 const file = new URL('../../private/ai-cases.ts', import.meta.url);
-if (!existsSync(file)) throw new Error('private/ai-cases.ts is missing: it has to export CASES and MORE_RULES');
+if (!existsSync(file)) throw new Error('private/ai-cases.ts is missing: it has to export CASES, SPOKEN and MORE_RULES');
 /** MORE_RULES: preferences that are not in the planning rules yet. */
-export const { CASES, MORE_RULES }: { CASES: Case[]; MORE_RULES: string[] } = await import(file.href);
+export const { CASES, SPOKEN, MORE_RULES }: { CASES: Case[]; SPOKEN: Spoken[]; MORE_RULES: string[] } = await import(file.href);

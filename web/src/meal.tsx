@@ -1,5 +1,5 @@
 // One planned meal: its own amounts, which never change the recipe.
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { IngredientView, RecipeSummary, RecipeView } from '../../server/db.ts';
 import type { KitchenView, MealView } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
@@ -7,7 +7,6 @@ import { measure } from '../../shared/macros.ts';
 import { isAdded, sameStep } from '../../shared/plan.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
 import { AlongCard } from './along.tsx';
-import { AskCard } from './ask.tsx';
 import { BoxRest, MealAmount, plainKey, useMealEdit } from './amount.tsx';
 import { Cook, Gather } from './cook.tsx';
 import { load, parseNumber, useData, useDraft, useLocal } from './data.ts';
@@ -17,6 +16,7 @@ import { MealConfirm } from './confirm.tsx';
 import { MealTimeCard } from './task.tsx';
 import { Back, NoteCard, longDate, useChange } from './plan.tsx';
 import { madeFrom, type Progress } from './recipe.tsx';
+import { AskClaude } from './talk.tsx';
 
 export function MealPage({ id, cooking }: { id: string; cooking: boolean }) {
   const { data: meal, error } = useData<MealView>(`meals/${id}`);
@@ -30,9 +30,15 @@ export function MealPage({ id, cooking }: { id: string; cooking: boolean }) {
 /** Amounts changed while cooking count for this meal. */
 function CookMeal({ View, meal, progress, update }: { View: typeof Cook; meal: MealView; progress: Progress; update: (p: Partial<Progress>) => void }) {
   const { message, busy, setAmount } = useMealEdit(meal);
-  // With new steps the page starts over, at the step where the cook is.
-  const go = (after: MealView) => update({ step: sameStep(meal.recipe.steps, after.recipe.steps, progress.step), used: {} });
-  return <View key={meal.recipe.steps.map((s) => s.text).join()} below_step={(step) => <AskCard meal={meal} step={step} accepted={go} />} recipe={meal.recipe} home={`/meal/${meal.id}`} servings={meal.servings} progress={progress} update={update} message={message} along={meal.along?.filter((a) => a.set)}
+  const { steps } = meal.recipe;
+  const text = steps.map((s) => s.text).join();
+  const before = useRef({ text, steps });
+  // Claude may change the steps meanwhile. Then the page starts over, at the step where the cook is.
+  useLayoutEffect(() => {
+    if (before.current.text !== text) update({ step: sameStep(before.current.steps, steps, progress.step), used: {} });
+    before.current = { text, steps };
+  }, [text]);
+  return <View key={text} recipe={meal.recipe} home={`/meal/${meal.id}`} servings={meal.servings} progress={progress} update={update} message={message} along={meal.along?.filter((a) => a.set)}
     amount={(i) => <MealAmount meal={meal} item={i} save={setAmount} />} below={(i) => <BoxRest meal={meal} item={i} busy={busy} save={setAmount} />} />;
 }
 
@@ -74,7 +80,7 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
           <button class="link" disabled={busy} onClick={() => set({ steps: null })}>{meal.own_steps === 'unfit' ? 'Forget them' : meal.recipe_id ? "Use the recipe's steps" : 'Remove them'}</button></p>
       )}
       {meal.note && note}
-      <AskCard meal={meal} />
+      {!eaten && <AskClaude />}
       <MealConfirm meal={meal} reload={[`meals/${meal.id}`, week]} />
       <AlongCard meal={meal} busy={busy} set={(also_cook) => set({ also_cook })} />
       {!eaten && lost.length > 0 && (
@@ -191,7 +197,7 @@ function AddFood({ meal, save, close }: { meal: MealView; save: (item: MealData[
         <>
           <input class="search" type="search" placeholder="Search" aria-label="Search ingredients" autoFocus value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
           {found.length > 0 && <ul class="rows pick">{found.map((f) => <li key={f.id}><button onClick={() => pick(f)}>{f.name}{f.component && <small class="quiet"> component</small>}</button></li>)}</ul>}
-          {q && !found.length && <p class="quiet">Nothing found. Ask Claude to add it with its values.</p>}
+          {q && !found.length && <p class="quiet">Nothing found. You can add it with its values in a chat with Claude.</p>}
           <button class="link" onClick={close}>Cancel</button>
         </>
       )}
@@ -211,7 +217,7 @@ function Estimate({ meal, save }: { meal: MealView; save: (e: MealData['estimate
     <section class="card">
       <h2>Estimate</h2>
       <div class="editable">
-        <div class="text">{e && ESTIMATED.some((n) => e[n] !== null) ? ESTIMATED.map((n) => `${NUTRIENT[n][0]} ${e[n] ?? '?'} ${NUTRIENT[n][1]}`).join(' · ') : <span class="quiet">For food without a recipe or label. Type it in, or ask Claude.</span>}</div>
+        <div class="text">{e && ESTIMATED.some((n) => e[n] !== null) ? ESTIMATED.map((n) => `${NUTRIENT[n][0]} ${e[n] ?? '?'} ${NUTRIENT[n][1]}`).join(' · ') : <span class="quiet">For food without a recipe or label. Type it in.</span>}</div>
         <button class="link" aria-label="Edit estimate" onClick={() => setDraft(typed())}>Edit</button>
       </div>
     </section>

@@ -534,8 +534,8 @@ export class Plan extends Tables {
     });
   }
   /** The same, told to Claude, so it can be undone. */
-  proposeLogged(input: unknown): { change: ChangeView; id: string; day: DayView } {
-    const { id, date, changes } = this.logging(input, false);
+  proposeLogged(input: unknown, mayAdd = false): { change: ChangeView; id: string; day: DayView } {
+    const { id, date, changes } = this.logging(input, mayAdd);
     const change = this.propose(changes, 'Ate something', true);
     return { id, change, day: this.dayView(date, this.mealsOn(date), this.lookup()) };
   }
@@ -646,6 +646,12 @@ export class Plan extends Tables {
   suggestion(id: string): ChangeView | null {
     const row = this.one("SELECT * FROM plan_changes WHERE id = ? AND status = 'open'", id);
     return row ? this.changeView(row, this.lookup()) : null;
+  }
+
+  /** What became of a change, and whether it can still be accepted or undone. */
+  outcome(id: string): { status: ChangeView['status']; current: boolean } | null {
+    const row = this.one('SELECT * FROM plan_changes WHERE id = ?', id);
+    return row ? { status: row.status, current: row.status === 'accepted' && this.untouched(row) } : null;
   }
 
   resolve(id: string, action: 'accept' | 'decline' | 'undo'): ChangeView {

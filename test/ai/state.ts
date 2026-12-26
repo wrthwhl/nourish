@@ -18,8 +18,8 @@ export function during<T>(now: string, fn: () => T): T {
   }
 }
 
-export async function load(file: string): Promise<App> {
-  const app = open(emptySql());
+export async function load(file: string, sql = emptySql()): Promise<App> {
+  const app = open(sql);
   const { fetch } = createApp(app, ['127.0.0.1']);
   const to = await connect('http://127.0.0.1', { fetch: (async (url: string | URL | Request, init?: RequestInit) => {
     const request = new Request(url, init);

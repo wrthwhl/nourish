@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import { talkContext } from '../server/ask-context.ts';
 import { Store } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { StoreError } from '../server/tables.ts';
@@ -51,6 +52,7 @@ test('a pot makes portions: one is taken out for a meal, and nothing raw is need
   cook();
   assert.deepEqual([left('c/chili'), found('c/chili')!.left!.unit, found('c/chili')!.cooked_left], [2, 'pc', 1000]);
   assert.equal(left('i/chicken'), 200);
+  assert.match(talkContext({ store, plan }, { path: '/stock', step: '' }).text, /Chili \[chili\]: 2 portions \(1 kg cooked\)/);
   assert.deepEqual(plan.prep().to_cook, []);
   const m = plan.meal('a');
   assert.deepEqual(partsOf(m, m.sources!).map((p) => p.what), ['take_out']);

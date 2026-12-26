@@ -15,15 +15,21 @@ export class FileSql implements Sql {
   all(sql: string, ...args: any[]) {
     return this.db.prepare(sql).all(...args) as Record<string, any>[];
   }
+  private depth = 0;
+  /** One inside another takes back only its own part when it fails, as on Cloudflare. */
   tx<T>(fn: () => T): T {
-    this.db.exec('BEGIN IMMEDIATE');
+    const [start, end, back] = this.depth ? ['SAVEPOINT inner', 'RELEASE inner', 'ROLLBACK TO inner; RELEASE inner'] : ['BEGIN IMMEDIATE', 'COMMIT', 'ROLLBACK'];
+    this.db.exec(start);
+    this.depth++;
     try {
       const out = fn();
-      this.db.exec('COMMIT');
+      this.db.exec(end);
       return out;
     } catch (e) {
-      this.db.exec('ROLLBACK');
+      this.db.exec(back);
       throw e;
+    } finally {
+      this.depth--;
     }
   }
   close() {

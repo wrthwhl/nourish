@@ -10,7 +10,7 @@ I made it for my own kitchen, and it is what I cook with.
   <img src="docs/images/today.png" width="19%" alt="Today: the next meal, with what to cook, reheat and add at serving">
   <img src="docs/images/week.png" width="19%" alt="The week, with a change suggested by Claude waiting for an answer">
   <img src="docs/images/cook.png" width="19%" alt="Cook mode: one step at a time with a timer">
-  <img src="docs/images/ask.png" width="19%" alt="Ask Claude: a smaller lunch, with old and new amounts, new steps and what it does to the day">
+  <img src="docs/images/ask.png" width="19%" alt="Talking to Claude: a smaller lunch, with old and new amounts and what it does to the day">
   <img src="docs/images/log.png" width="19%" alt="Looking back: averages against the targets">
 </p>
 
@@ -25,7 +25,7 @@ npm ci
 npm run demo
 ```
 
-Then open http://localhost:3043, best in a narrow window. The demo kitchen is new on every start, and nothing you change is kept. "Ask Claude" works there too, without a key: a made-up Claude suggests half of everything.
+Then open http://localhost:3043, best in a narrow window. The demo kitchen is new on every start, and nothing you change is kept. The round Claude button works there too, without a key: a made-up Claude logs "150 g quark" and suggests half of a meal.
 
 ## What is interesting about it
 
@@ -33,21 +33,24 @@ Then open http://localhost:3043, best in a narrow window. The demo kitchen is ne
 - **What cannot be counted is named.** An ingredient without values is listed under "Not counted" and the total becomes "≥ 2071 kcal". It is never treated as zero.
 - **Cooked food is weighed.** 240 g of dry lentils never weigh the same twice after cooking. Each batch keeps its own factor, so a box in the fridge shows cooked grams while the macros stay right.
 - **Claude suggests, a person decides.** The [MCP](https://modelcontextprotocol.io) connector uses the same functions as the app. Claude's own ideas wait for a yes, every change it makes can be undone, and version checks stop it from overwriting newer data.
-- **Facts are code, judgement is Claude.** Macros, stock and dates are calculated. Whether a swap or a leftover makes sense is asked. [More below](#asking-claude-about-a-meal)
+- **Facts are code, judgement is Claude.** Macros, stock and dates are calculated. Whether a swap or a leftover makes sense is asked. [More below](#talking-to-claude)
 - **It works in a shop without reception.** The installed app opens with a copy of the data. Ticks and logged food wait on the phone and are sent later, and sending them twice counts once.
 - **Reminders without a push service in between.** The app encrypts and signs web push messages itself, tested against the example in RFC 8291.
 
-## Asking Claude about a meal
+## Talking to Claude
 
-No lime at home, only 15 minutes, or a big lunch: "Ask Claude" on the meal page or in cook mode suggests other amounts, foods and steps for that one meal. The recipe stays as it is.
+A round button on every page, also while cooking: tap it and say "I had two plums", "leave out the lime" or "what could I have instead?". Claude knows which page or cooking step is open. It never listens before the tap.
 
-- **Tried out before you see it.** The answer has a fixed shape. The app applies it without saving and checks it: does the food exist, do the steps fit the amounts, do the numbers in the text match? If not, Claude gets the reason and one more try.
-- **Nothing changes without a yes.** You see old and new amounts and what it does to the day, then accept, decline or write back.
-- **The phone can be locked meanwhile.** The question is stored and asked in the background, on Cloudflare by the Durable Object's alarm.
-- **The costs have an end.** Before each question the app sets aside the most it can cost, and stops at a monthly limit. A question whose answer got lost is never sent again by itself.
-- **Health data stays out.** Supplements and medicines are not part of what Claude gets, and a question that names one from the list is refused.
+- **What you say is saved, what it thinks is suggested.** Food you ate, counts, purchases and a change you ask for are saved at once, with Undo. Claude's own ideas, changes to more than one meal, targets and rules wait for a yes. That is decided in the code, not only in the instructions.
 
-I tested it on 12 real situations from my kitchen before it went into the app, and judged 28 answers without knowing which model wrote them. None was wrong. Claude Sonnet was about as good as Opus at half the price, so the app uses Sonnet: usually about 8 seconds and 3 cents a question. In the last run 34 of 36 answers passed the automatic checks. The code is in `server/ask.ts` (one question), `server/asks.ts` (storing, background, costs) and `test/ai/` (the test, without my cases).
+- **Tried out before you see it.** The app applies a change to a meal without saving and checks it: does the food exist, do the steps fit the amounts? If not, Claude gets the reason and can correct itself.
+- **The phone can be locked meanwhile.** Each round of the conversation is stored and has its own alarm in the Durable Object. A change and what Claude is told about it are saved in one step, so a restart in between saves nothing twice.
+- **The costs have an end.** Before each request the app sets aside the most it can cost, and stops at a monthly limit. A request whose answer got lost is never sent again by itself.
+- **Health data stays out.** Supplements and medicines are not part of what Claude gets, and a message that names one from the list is refused.
+
+The first version could only change one meal. I tested it on 12 real situations from my kitchen, and judged 28 answers without knowing which model wrote them. None was wrong. Claude Sonnet was about as good as Opus at half the price, so the app uses Sonnet: usually about 8 seconds and 3 cents a question. In the last run 34 of 36 answers passed the automatic checks. The code is in `server/talk.ts` (the conversation), `server/talk-tools.ts` (what it can do), `server/purse.ts` (costs) and `test/ai/` (the tests, without my cases).
+
+For listening I compared the phone's browser with Whisper on Cloudflare, with English sentences full of German food names: 6 of 12 right against 11 of 12, so Cloudflare listens.
 
 ## How it is built
 
@@ -71,7 +74,7 @@ npm run test:cloudflare   # the same tests in Cloudflare's engine, plus login an
 
 `npm start` runs it on http://localhost:3040 with an empty database in `data/`. That version has no login, so keep it on your own computer.
 
-For Cloudflare, copy `wrangler.jsonc` to `wrangler.live.jsonc`, fill in your address, Access team, app id and email, and run `npm run deploy`. "Ask Claude" is optional and needs your own key for the Claude API: `scripts/claude-key.ts` hands it to Cloudflare. Without one the button does not appear. It is made for one person in Switzerland: time zone, wording and the shop (Migros) are fixed in the code, and the connector calls its owner Marco.
+For Cloudflare, copy `wrangler.jsonc` to `wrangler.live.jsonc`, fill in your address, Access team, app id and email, and run `npm run deploy`. Talking to Claude is optional and needs your own key for the Claude API: `scripts/claude-key.ts` hands it to Cloudflare. Without one the button does not appear. Speech needs Cloudflare's `ai` binding, without it you type. It is made for one person in Switzerland: time zone, wording and the shop (Migros) are fixed in the code, and the connector calls its owner Marco.
 
 ## How it came to be
 

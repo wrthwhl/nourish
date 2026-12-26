@@ -44,11 +44,10 @@ A personal app for Marco (batch cooks, uses the phone at the stove). One place f
 ## Integrations
 - **Claude (Decided, essential):** a connector (MCP) on the app's own API. Decided Dec 26 2026: Claude also comes into the app itself (stage 7), through its API with its own key and a monthly limit Marco sets.
   - Facts and maths stay in code: macros, stock, dates, reminders. What needs judgement goes to Claude: swaps, leftovers, whether a difference matters.
-  - Claude may look at any change and make suggestions. It never changes the plan by itself: Nourish checks every answer, Marco accepts or declines, and it can be undone.
-  - "Ask Claude" is a box on the meal page and in cook mode, for that one meal. A meal can get its own steps this way, the recipe stays.
-  - **Decided (Dec 26):** next comes one Claude for every screen that Marco can talk to (stage 8). It listens only after a tap, never by itself. What Marco clearly asks for is saved at once and can be undone, its own ideas stay suggestions. It also speaks up when a change creates a new problem.
+  - Claude may look at any change and make suggestions. Its own ideas never change the plan: Nourish checks them, Marco accepts or declines. Everything can be undone.
+  - A round button on every page opens Claude, which knows what is open. A meal can get its own steps this way, the recipe stays.
+  - **Decided (Dec 26):** one Claude for every screen that Marco can talk to (stage 8). It listens only after a tap, never by itself. What Marco clearly asks for is saved at once and can be undone. Its own ideas, changes to more than one meal, targets and planning rules are always suggestions. Later it also speaks up when a change creates a new problem.
   - Supplements and medicines are never sent. Without Claude, internet or credits, everything else works as before.
-  - Supplements and medicines are never sent.
 - **Migros:** Marco mostly shops with the Migros app. The app calculates the shopping list and Claude sends it through the Migros connector. Test with one product before building it. **Decided:** Marco ticks things off in the Migros app. The list covers what is planned. Claude adds foresight (days after the plan, closures, promotions) as suggestions.
 - Macro summaries: **Decided (Dec 23):** nothing is sent to Thymer for now. Claude writes a report from Nourish when Marco asks. The old Thymer log stays as it is, for days up to and including Dec 22. An average only uses days that are over and fully answered, and is compared with the targets of the same days.
   - **Decided:** no systematic migration. An old recipe moves when Marco wants to cook it again.

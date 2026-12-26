@@ -6,9 +6,11 @@ import type { Sql } from './db.ts';
 import { Asks } from './asks.ts';
 import { claude, type ClaudeSettings } from './claude.ts';
 import { open } from './plan.ts';
+import { Purse } from './purse.ts';
 import { Reminders } from './reminders.ts';
 import type { Ear } from './speech.ts';
 import { Watched } from './tables.ts';
+import { Talk } from './talk.ts';
 import schema from './schema.sql';
 
 type Env = AuthSettings & ClaudeSettings & {
@@ -38,6 +40,7 @@ export class Nourish extends DurableObject<Env> {
   private app: ReturnType<typeof createApp>;
   private reminders: Reminders;
   private asks: Asks;
+  private talk: Talk;
   private sql: Watched;
   /** The writes there were when the next alarm was last worked out. */
   private woken = -1;
@@ -46,8 +49,11 @@ export class Nourish extends DurableObject<Env> {
     const sql = this.sql = new Watched(new CloudSql(ctx.storage));
     const parts = open(sql);
     this.reminders = new Reminders(sql, parts.plan, `https://${env.HOST}`);
-    this.asks = new Asks(sql, parts, claude(env));
-    this.app = createApp({ ...parts, reminders: this.reminders, asks: this.asks, ear: env.AI }, [env.HOST]);
+    const client = claude(env);
+    const purse = new Purse(sql, !!client);
+    this.asks = new Asks(sql, parts, client, purse);
+    this.talk = new Talk(sql, parts, client, purse);
+    this.app = createApp({ ...parts, reminders: this.reminders, asks: this.asks, talk: this.talk, purse, ear: env.AI }, [env.HOST]);
   }
   async fetch(req: Request) {
     const res = await this.app.fetch(req);
@@ -65,8 +71,9 @@ export class Nourish extends DurableObject<Env> {
       earliest = Date.now() + 60_000;
     }
     // Waiting for Claude takes no computing time. A reminder that gets due meanwhile comes right after it.
-    try {
-      await this.asks.run();
+    for (const claude of [this.asks, this.talk]) try {
+      // Talking goes on with the next alarm after each round, so every round has its own computing time.
+      await claude.run();
     } catch (e) {
       console.error((e as Error).message);
     }
@@ -75,7 +82,7 @@ export class Nourish extends DurableObject<Env> {
   private async wake(earliest = 0) {
     const { writes } = this.sql;
     const next = this.reminders.next();
-    const times = [next === null ? null : Math.max(next, earliest), this.asks.next()].filter((t) => t !== null);
+    const times = [next === null ? null : Math.max(next, earliest), this.asks.next(), this.talk.next()].filter((t) => t !== null);
     const at = times.length ? Math.min(...times) : null;
     const set = await this.ctx.storage.getAlarm();
     if (at === null) {

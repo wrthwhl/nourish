@@ -6,12 +6,14 @@ import { addDays } from '../shared/plan.ts';
 import { boughtSchema } from '../shared/schema.ts';
 import type { Page, Plan } from './plan.ts';
 import type { Asks } from './asks.ts';
+import type { Purse } from './purse.ts';
+import type { Talk } from './talk.ts';
 import type { Reminders } from './reminders.ts';
-import { MAX_SOUND, foodNames, hintFor, transcribe, type Ear } from './speech.ts';
+import { MAX_SOUND, hintFor, transcribe, type Ear } from './speech.ts';
 import { parse } from './tables.ts';
 
 /** `hosts` are the names the app answers to. This stops other websites from reaching it through your browser. */
-export function createApp({ store, plan, reminders, asks, ear }: { store: Store; plan: Plan; reminders?: Reminders; asks?: Asks; ear?: Ear }, hosts: string[]) {
+export function createApp({ store, plan, reminders, asks, talk, purse, ear }: { store: Store; plan: Plan; reminders?: Reminders; asks?: Asks; talk?: Talk; purse?: Purse; ear?: Ear }, hosts: string[]) {
   const app = new Hono();
 
   app.use(async (c, next) => {
@@ -99,12 +101,25 @@ export function createApp({ store, plan, reminders, asks, ear }: { store: Store;
       return c.json({ ok: true });
     });
   }
-  if (asks) {
-    app.get('/api/claude', (c) => c.json(asks.overview()));
+  if (purse) {
+    app.get('/api/claude', (c) => c.json(purse.overview()));
     app.post('/api/claude', async (c) => {
-      asks.saveSettings(await body(c));
+      purse.saveSettings(await body(c));
       return c.json({ ok: true });
     });
+  }
+  if (talk) {
+    app.get('/api/talk', (c) => c.json({ ...talk.view(), hears: !!ear }));
+    app.post('/api/talk', async (c) => {
+      talk.say(await body(c));
+      return c.json({ ok: true });
+    });
+    app.post('/api/talk/close', (c) => {
+      talk.close();
+      return c.json({ ok: true });
+    });
+  }
+  if (asks) {
     app.get('/api/asks/:meal', (c) => c.json(asks.view(c.req.param('meal'))));
     app.post('/api/asks', async (c) => c.json({ id: asks.add(await body(c)) }));
     app.post('/api/asks/:id/close', (c) => {
@@ -112,7 +127,6 @@ export function createApp({ store, plan, reminders, asks, ear }: { store: Store;
       return c.json({ ok: true });
     });
   }
-  app.get('/api/speech', (c) => c.json({ ready: !!ear, names: foodNames({ store, plan }) }));
   app.post('/api/speech', async (c) => {
     if (!ear) throw new StoreError(400, 'Speech recognition is not set up');
     if (Number(c.req.header('content-length')) > MAX_SOUND) throw new StoreError(400, 'This recording is too long');

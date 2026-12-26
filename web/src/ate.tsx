@@ -117,7 +117,7 @@ export function AtePage({ date }: { date: string }) {
             <section class="card">
               {list.map((f, i) => (
                 <div class="item ate" key={i}>
-                  <span class="name">{f.name}{f.component_id && <small class="note">cooked weight</small>}{f.fresh && <small class="note">New, without values. Ask Claude to look them up.</small>}</span>
+                  <span class="name">{f.name}{f.component_id && <small class="note">cooked weight</small>}{f.fresh && <small class="note">New, without values, so it is not counted yet.</small>}</span>
                   <input class="number" inputMode="decimal" aria-label={`Amount of ${f.name}`} value={f.text} onFocus={(e) => e.currentTarget.select()} onInput={(e) => edit(i, { text: e.currentTarget.value })} />
                   {f.units.length > 1 ? <select aria-label={`Unit for ${f.name}`} value={f.unit} onChange={(e) => edit(i, { unit: e.currentTarget.value as Unit, text: '' })}>{f.units.map((u) => <option key={u}>{u}</option>)}</select> : <span>{f.unit}</span>}
                   <button type="button" class="link" aria-label={`Remove ${f.name}`} onClick={() => setList(list.filter((_, x) => x !== i))}>✕</button>

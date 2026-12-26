@@ -351,6 +351,31 @@ CREATE TABLE IF NOT EXISTS asks (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS asks_meal ON asks(meal_id);
 
+-- Talking to Claude, on any page. A conversation goes on for a while after its last message. Forgotten after 30 days, and in no backup.
+CREATE TABLE IF NOT EXISTS talks (
+  id TEXT PRIMARY KEY,
+  closed INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+-- One message and what came of it. Claude may look or save several times before it answers, each time is one round.
+CREATE TABLE IF NOT EXISTS talk_turns (
+  id TEXT PRIMARY KEY, -- made by the phone, so a message sent twice is one
+  talk_id TEXT NOT NULL REFERENCES talks(id),
+  said TEXT NOT NULL,
+  spoken INTEGER NOT NULL,
+  screen TEXT NOT NULL, -- JSON: the page that was open
+  state TEXT NOT NULL CHECK (state IN ('waiting', 'asking', 'answered', 'failed')),
+  asked_at TEXT,
+  rounds INTEGER NOT NULL,
+  work TEXT, -- JSON: the rounds so far, only until there is an answer
+  answer TEXT,
+  problem TEXT, -- why there is no answer
+  changes TEXT NOT NULL, -- JSON: ids of plan_changes and what they are called
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS talk_turns_talk ON talk_turns(talk_id);
+
 -- What Claude cost, by month such as "2026-12". While it is asked, the most it can cost counts.
 CREATE TABLE IF NOT EXISTS ask_costs (
   id TEXT PRIMARY KEY,

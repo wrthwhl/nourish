@@ -17,6 +17,9 @@ export function transition(move: Move, change: () => void) {
   t.ready.catch(() => {}); // a newer transition took over
 }
 
+/** The step the cook is at, so Claude knows what "now" means. Empty when nobody cooks. */
+export const here = { step: '' };
+
 /** Where the week with this day is loaded from. */
 export const weekPath = (date?: string) => `plan/${monday(date ?? today())}`;
 
@@ -24,7 +27,7 @@ export const weekPath = (date?: string) => `plan/${monday(date ?? today())}`;
 export function dataFor(path: string): string {
   const [, section, id] = path.split('/');
   return section === 'r' ? `recipes/${id}` : section === 'ingredients' ? 'ingredients' : section === 'meal' ? `meals/${id}` : section === 'task' ? `tasks/${id}`
-    : section === 'supplements' || section === 'supplement' ? 'supplements' : section === 'reminders' ? 'reminders' : section === 'claude' ? 'claude' : section === 'speech-test' ? 'speech' : section === 'prep' ? 'prep' : section === 'targets' ? 'planning' : ['stock', 'food', 'shopping'].includes(section!) ? 'kitchen' : section === 'log' ? `log/${[monday(id ?? today()), monday(today())].sort()[0]}` : section === 'plan' || section === 'day' ? weekPath(id) : 'recipes';
+    : section === 'supplements' || section === 'supplement' ? 'supplements' : section === 'reminders' ? 'reminders' : section === 'claude' ? 'claude' : section === 'prep' ? 'prep' : section === 'targets' ? 'planning' : ['stock', 'food', 'shopping'].includes(section!) ? 'kitchen' : section === 'log' ? `log/${[monday(id ?? today()), monday(today())].sort()[0]}` : section === 'plan' || section === 'day' ? weekPath(id) : 'recipes';
 }
 
 /** Gives the next page a moment to load first, so the title has somewhere to glide to. */

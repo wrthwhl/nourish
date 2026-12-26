@@ -111,7 +111,7 @@ test('what cannot be right is refused', () => {
 
 test('no change, another recipe and a new meal', () => {
   const { versions } = askContext(app, 'm');
-  assert.deepEqual(check(app, answer('Fine.'), versions), { meals: [], days: [], changes: [] });
+  assert.deepEqual(check(app, answer('Fine.'), versions), { meals: [], days: [], changes: [], missing: [] });
   const none = check(app, answer('', meal({ recipe_id: 'none', title: 'Tofu', add: WITHOUT_EGGS.add })), versions).meals[0]!.after;
   assert.deepEqual([none.recipe_id, none.recipe.title, none.recipe.items.length], [null, 'Tofu', 1]);
   const fresh = check(app, answer('', meal({ id: null, date: addDays(T, 2), role: 'Lunch', add: WITHOUT_EGGS.add })), versions);

@@ -3,6 +3,7 @@
 import { readdirSync } from 'node:fs';
 import { createTestHarness } from 'wrangler';
 import { addMissing, connect, source } from '../../scripts/records.ts';
+import { pretendClaude } from '../../scripts/pretend-claude.ts';
 import { fingerprint } from '../../server/auth.ts';
 import { loginService } from '../login-service.ts';
 
@@ -10,10 +11,11 @@ const SITE = 'https://nourish.example.com';
 const backups = new URL('../../data/backups/', import.meta.url).pathname;
 const file = process.argv[2] ?? backups + readdirSync(backups).filter((f) => f.endsWith('.json')).sort().at(-1);
 const login = await loginService();
+const claude = await pretendClaude();
 const app = createTestHarness({ workers: [{
   configPath: new URL('../../wrangler.jsonc', import.meta.url),
-  vars: { REGION: '', TEAM: login.url, AUD: 'app', OWNERS: 'me@example.com', CLAUDE_FROM: '' },
-  secrets: { CLAUDE_KEY_SHA256: '', MAC_KEY_SHA256: await fingerprint('mac-key') },
+  vars: { REGION: '', TEAM: login.url, AUD: 'app', OWNERS: 'me@example.com', CLAUDE_FROM: '', ANTHROPIC_BASE_URL: claude.url },
+  secrets: { CLAUDE_KEY_SHA256: '', MAC_KEY_SHA256: await fingerprint('mac-key'), ANTHROPIC_API_KEY: 'made-up' },
 }] });
 await app.listen();
 try {
@@ -61,8 +63,29 @@ try {
     if (/"error"/.test(answer)) throw new Error(answer);
   }
   for (const [name, all] of Object.entries(times)) console.log(name.padEnd(14), 'first', all[0]!.toFixed(1).padStart(6), ' middle', all.slice(5).sort((a, b) => a - b)[10]!.toFixed(1).padStart(6));
+  // Talking: what the app does between two requests to Claude, which is saving and one more alarm.
+  const line = (name: string, all: number[]) => console.log(name.padEnd(14), 'first', all[0]!.toFixed(1).padStart(6), ' middle', all.slice(3).sort((a, b) => a - b)[Math.floor((all.length - 3) / 2)]!.toFixed(1).padStart(6));
+  const talk: Record<'say' | 'to Claude' | 'round' | 'talk page', number[]> = { say: [], 'to Claude': [], round: [], 'talk page': [] };
+  for (let i = 0; i < 20; i++) {
+    const n = claude.times.length;
+    const t = performance.now();
+    const answer = await post('/api/talk', { id: `speed-message-${i}`, said: 'I had 10 g banana' });
+    if (/"error"/.test(answer)) throw new Error(answer);
+    talk.say.push(performance.now() - t);
+    while (claude.times.length < n + 2) await new Promise((ok) => setTimeout(ok, 5));
+    talk['to Claude'].push(claude.times[n]!.came - t);
+    talk.round.push(claude.times[n + 1]!.came - claude.times[n]!.left);
+    let page = '';
+    do {
+      const p = performance.now();
+      page = await get('/api/talk');
+      if (!/"state":"(waiting|asking)"/.test(page)) talk['talk page'].push(performance.now() - p);
+    } while (/"state":"(waiting|asking)"/.test(page));
+  }
+  for (const [name, all] of Object.entries(talk)) line(name, all);
   await mac.close();
 } finally {
+  claude.close();
   await app.close();
   login.close();
 }

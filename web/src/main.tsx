@@ -14,7 +14,6 @@ import { FoodPage, NewFood, StockPage } from './stock.tsx';
 import { ShoppingPage } from './shopping.tsx';
 import { OfflineBar, Safe, startOffline } from './offline.tsx';
 import { ClaudePage } from './ask.tsx';
-import { SpeechTest } from './speech-test.tsx';
 import { RemindersPage } from './reminders.tsx';
 import { SupplementPage, SupplementsPage } from './supplements.tsx';
 import { TaskForm, TaskPage } from './task.tsx';
@@ -24,6 +23,7 @@ import { RecipePage } from './recipe.tsx';
 import { PrepCook, PrepPage } from './prep.tsx';
 import { WeighPage } from './weigh.tsx';
 import './style.css';
+import { Talk } from './talk.tsx';
 import { Timers } from './timers.tsx';
 
 function App() {
@@ -58,10 +58,10 @@ function App() {
           : section === 'supplement' && id ? <SupplementPage key={id} id={id} />
           : section === 'reminders' ? <RemindersPage />
           : section === 'claude' ? <ClaudePage />
-          : section === 'speech-test' ? <SpeechTest />
           : <RecipeList />}</Safe>
       </main>
       <div class="dock">
+        <Talk path={path} />
         {useLoginExpired() && (
           <div class="login" role="alert">Your login has expired. <button class="primary" onClick={logInAgain}>Log in again</button></div>
         )}

@@ -269,9 +269,21 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Second round for the browser, because it is much faster. Chrome on Android takes no word list and only one language at a time. Two ways around that: set to Swiss German, or several guesses, of which the one with the names of the food at home is taken. 8 sentences each
 - [x] Marco did the second round: Swiss German 6 of 8 right, but it damages the English around the names and once an amount. Best guess 2 of 8, the phone never gave more than one guess. Below 7 of 8, so not the browser
 - [x] Decided: Cloudflare listens, the phone's own voice reads aloud (good enough after a change in the phone's settings)
-- [ ] The test page and the browser's way of listening go away with part B. Wait for about 1 second of silence instead of 1.5
+- [x] The test page and the browser's way of listening are gone. It waits for 1 second of silence instead of 1.5
 
-**B. One Claude everywhere**: a button on every screen that knows what is open. What Marco clearly says is saved at once and can be undone, Claude's own ideas and changes to several meals are suggestions. Replaces "Ask Claude" on the meal. Not started.
+**B. One Claude everywhere**: a button on every screen that knows what is open. What Marco clearly says is saved at once and can be undone, Claude's own ideas and changes to several meals are suggestions. Replaces "Ask Claude" on the meal. Built on Dec 26, not published yet.
+- [x] Round button above the menu, also in cook mode. A tap opens the sheet and listens, a second one stops. What it heard is shown for 2 seconds and can be corrected before it is sent. Typing always works
+- [x] Claude knows the open page and the cooking step. The sheet can be closed and the phone locked, a dot on the button says that an answer is there. A spoken message is answered aloud, with a switch
+- [x] 13 tools (`server/talk-tools.ts`): log food, mark and change meals, tasks, counts, purchases, shopping list, weighing, type of day, targets and rules, undo, and two for reading. At most 5 rounds a message
+- [x] In code, not only in the instructions: more than one meal, targets and rules are always a suggestion. A suggestion cannot be accepted by Claude before Marco has seen it
+- [x] Each round is saved and has its own alarm. A change and what Claude is told about it are saved together, so a restart loses nothing and saves nothing twice
+- [x] Supplements and medicines: a message that names one is stopped, and everything Claude gets back from a tool is filtered too
+- [x] Mixed dishes in the pantry are described to Claude in portions. Before, it read "827 g cooked (made from 2 g raw)"
+- [x] Tests with a made-up Claude in both engines, tried at phone size with a recorded voice
+- [x] Speed: pages as before (at most half a millisecond more). One round takes about 13 ms with the way to Claude and back, on Cloudflare it has to be watched
+- [ ] Test with the real Claude: `node test/ai/talk.ts`, 10 of the 12 cases and 17 spoken sentences, each three times. About $4, stops at $8. The other two cases are about the app asking by itself and belong to C
+- [ ] Then take out the old "Ask Claude" on the server (`/api/asks`, `Asks`), which no page uses any more. `ask` stays until C is decided
+- [ ] Publish, then try it on the phone, once while cooking
 
 **C. Claude speaks up**: only when a change or unplanned food creates a new problem. One minute after unplanned food, otherwise 10 minutes after the last change, at most five a day. Not started.
 

@@ -7,6 +7,7 @@ import { addMissing, connect, differences, readAll } from '../../scripts/records
 import { fingerprint } from '../../server/auth.ts';
 import type { RemindersView } from '../../server/reminders.ts';
 import type { AskView } from '../../server/asks.ts';
+import type { TalkView } from '../../server/talk.ts';
 import { pretendClaude } from '../../scripts/pretend-claude.ts';
 import { loginService, type LoginService } from '../login-service.ts';
 
@@ -108,4 +109,25 @@ test('a question to Claude is answered while nobody is looking, and only the own
   const view = (await (await get('/api/asks/asked', loggedIn())).json()) as AskView;
   assert.deepEqual([view.turns[0]!.state, view.change!.meals[0]!.after!.recipe.items[0]!.amount, claude.sent.length], ['answered', 50, 1]);
   assert.equal((await post(`/api/plan-changes/${view.change!.id}/accept`, {})).status, 200);
+});
+
+test('talking to Claude: a tool and the answer, each with its own alarm', async () => {
+  const post = (path: string, data: object, headers = loggedIn() as Record<string, string>) => get(path, { ...headers, 'content-type': 'application/json' }, { method: 'POST', body: JSON.stringify(data) });
+  const mac = await connect(SITE, { key: 'mac-key', fetch: ((url: string | URL, init: object) => app.fetch(String(url), init as never)) as unknown as typeof fetch });
+  await mac.call('save_ingredient', { ingredient: { id: 'snack', name: 'Snackbar', kcal: 100 } });
+  await mac.close();
+  const before = claude.sent.length;
+  const message = { id: 'message-one', said: 'I had 100 g of snackbar', spoken: true, screen: { path: '/stock', step: '' } };
+  assert.equal((await post('/api/talk', message, {})).status, 401);
+  assert.equal((await get('/api/talk')).status, 401);
+  const said = await post('/api/talk', message);
+  assert.equal(said.status, 200, await said.text());
+  assert.equal((await post('/api/talk', message)).status, 200);
+  // Nobody asks the app anything meanwhile.
+  for (let i = 0; i < 60 && claude.sent.length < before + 2; i++) await new Promise((ok) => setTimeout(ok, 250));
+  await new Promise((ok) => setTimeout(ok, 1000));
+  const view = (await (await get('/api/talk', loggedIn())).json()) as TalkView;
+  assert.deepEqual([view.ready, view.turns.length, view.turns[0]!.state, claude.sent.length], [true, 1, 'answered', before + 2]);
+  assert.deepEqual(view.turns[0]!.changes.map((c) => [c.text, c.status]), [['Ate 100 g Snackbar', 'accepted']]);
+  assert.equal((await post(`/api/plan-changes/${view.turns[0]!.changes[0]!.id}/undo`, {})).status, 200);
 });

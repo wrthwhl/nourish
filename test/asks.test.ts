@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { APIConnectionError, APIError } from '@anthropic-ai/sdk';
 import { half } from '../scripts/pretend-claude.ts';
 import { costOf, type Answer, type Client } from '../server/ask.ts';
-import { Asks, MODEL, type AskView } from '../server/asks.ts';
+import { Asks, type AskView } from '../server/asks.ts';
+import { MODEL, Purse } from '../server/purse.ts';
 import type { App } from '../server/ask-context.ts';
 import { open } from '../server/plan.ts';
 import type { Sql } from '../server/tables.ts';
@@ -14,6 +15,7 @@ import { emptySql } from '#empty-sql';
 let sql: Sql;
 let app: App;
 let asks: Asks;
+let purse: Purse;
 let sent: any[];
 let waited: number[];
 /** What the made-up Claude does next: an answer, an error, or half of everything. */
@@ -39,7 +41,8 @@ function start(with_: Client | null = client) {
     { kind: 'stock', id: 'eggs', data: { ingredient_id: 'egg', amount: 6, unit: 'pc', place: 'fridge' } },
     { kind: 'stock', id: 'lentils', data: { ingredient_id: 'lentils', amount: 500, unit: 'g', place: 'cupboard' } },
   ]);
-  asks = new Asks(sql, app, with_, async (ms) => void waited.push(ms));
+  purse = new Purse(sql, !!with_, async (ms) => void waited.push(ms));
+  asks = new Asks(sql, app, with_, purse);
 }
 const put = (question = 'Smaller', more = {}) => asks.add({ meal_id: 'm', question, ...more });
 const last = (v: AskView = asks.view('m')) => v.turns.at(-1)!;
@@ -59,7 +62,7 @@ test('a question is kept, asked later, and the answer is only a suggestion', asy
   assert.equal(amount('l'), 60);
   assert.equal(v.change!.meals[0]!.after!.recipe.steps.at(-1)!.text, 'Put {e#} of egg on the lentils. Serve it on a small plate.');
   assert.equal(asks.next(), null);
-  assert.equal(asks.overview().used_usd.toFixed(6), COST.toFixed(6));
+  assert.equal(purse.overview().used_usd.toFixed(6), COST.toFixed(6));
   app.plan.resolve(v.change!.id, 'accept');
   const m = app.plan.meal('m');
   assert.deepEqual([amount('l'), m.own_steps, m.recipe.steps.length], [30, 'used', 3]);
@@ -75,14 +78,14 @@ test('waking up twice asks only once', async () => {
   start();
   put();
   await Promise.all([asks.run(), asks.run()]);
-  const again = new Asks(sql, app, client);
+  const again = new Asks(sql, app, client, purse);
   await again.run();
   assert.equal(sent.length, 1);
 });
 
 test('an answer that got lost is not asked again, and counts with the most it can cost', async () => {
   start();
-  const never = new Asks(sql, app, { beta: { messages: { create: () => new Promise(() => {}) } } } as unknown as Client);
+  const never = new Asks(sql, app, { beta: { messages: { create: () => new Promise(() => {}) } } } as unknown as Client, purse);
   put();
   void never.run();
   await new Promise((ok) => setTimeout(ok, 5));
@@ -93,7 +96,7 @@ test('an answer that got lost is not asked again, and counts with the most it ca
   sql.all("UPDATE asks SET asked_at = '2026-01-01T00:00:00.000Z'");
   await asks.run();
   assert.deepEqual([last().state, last().problem, sent.length], ['failed', 'The answer got lost. Ask again', 0]);
-  assert.ok(asks.overview().used_usd > 0.1);
+  assert.ok(purse.overview().used_usd > 0.1);
 });
 
 test('busy: tried again, and what was not paid does not count', async () => {
@@ -108,7 +111,7 @@ test('busy: tried again, and what was not paid does not count', async () => {
     put();
     await asks.run();
     assert.match(last().problem!, problem);
-    assert.equal(asks.overview().used_usd, 0);
+    assert.equal(purse.overview().used_usd, 0);
   }
   // No answer at all: maybe it was paid.
   start();
@@ -117,25 +120,25 @@ test('busy: tried again, and what was not paid does not count', async () => {
   await asks.run();
   assert.match(last().problem!, /cannot be reached/);
   assert.equal(sent.length, 1);
-  assert.ok(asks.overview().used_usd > 0.1);
+  assert.ok(purse.overview().used_usd > 0.1);
 });
 
 test('the monthly limit, the switch and a missing key', async () => {
   start();
-  asks.saveSettings({ limit_usd: 0.1 });
+  purse.saveSettings({ limit_usd: 0.1 });
   assert.equal(asks.view('m').full, true);
   assert.throws(() => put(), /limit/);
-  asks.saveSettings({ limit_usd: 20 });
+  purse.saveSettings({ limit_usd: 20 });
   put();
-  asks.saveSettings({ limit_usd: 0.01 });
+  purse.saveSettings({ limit_usd: 0.01 });
   await asks.run();
-  assert.deepEqual([last().state, sent.length, asks.overview().used_usd], ['failed', 0, 0]);
-  asks.saveSettings({ limit_usd: 20, active: false });
+  assert.deepEqual([last().state, sent.length, purse.overview().used_usd], ['failed', 0, 0]);
+  purse.saveSettings({ limit_usd: 20, active: false });
   assert.throws(() => put(), /turned off/);
   assert.equal(asks.view('m').ready, false);
-  assert.throws(() => asks.saveSettings({ limit_usd: 1000 }));
+  assert.throws(() => purse.saveSettings({ limit_usd: 1000 }));
   start(null);
-  assert.deepEqual([asks.view('m').ready, asks.overview().key], [false, false]);
+  assert.deepEqual([asks.view('m').ready, purse.overview().key], [false, false]);
   assert.throws(() => put(), /not set up/);
 });
 
@@ -175,7 +178,7 @@ test('the plan changed while Claude was thinking', async () => {
   const slow = new Asks(sql, app, { beta: { messages: { create: async (p: any) => {
     app.plan.change([{ kind: 'meal', id: 'm', base_version: 1, data: { note: 'new' } }]);
     return (client.beta.messages.create as any)(p);
-  } } } } as unknown as Client);
+  } } } } as unknown as Client, purse);
   put();
   await slow.run();
   assert.deepEqual([last().problem, sent.length], ['The plan was changed meanwhile. Ask again', 1]);
@@ -194,7 +197,7 @@ test('eaten meals cannot be asked about, and old questions are forgotten', async
   sql.all("UPDATE asks SET created_at = '2026-01-01T00:00:00.000Z'");
   await asks.run();
   assert.equal(sql.all('SELECT * FROM asks').length, 0);
-  assert.ok(asks.overview().used_usd > 0);
+  assert.ok(purse.overview().used_usd > 0);
   app.plan.change([{ kind: 'eaten', id: 'm', data: { status: 'skipped', at: new Date().toISOString() } }]);
   assert.throws(() => put(), /already skipped/);
 });
