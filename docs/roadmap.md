@@ -16,7 +16,7 @@ Last updated: Dec 26 2026. Marco decides when each stage starts.
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log, looking back, offline use | Live, part C still to be tried on the phone |
 | 7 | Claude inside the app: change a meal | Live, still to be tried on the phone |
-| 8 | Talk to Claude anywhere, and Claude speaks up after changes | Parts A and B live, still to be tried on the phone. Part C built, not published |
+| 8 | Talk to Claude anywhere, and Claude speaks up after changes | Live, still to be tried on the phone |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -132,7 +132,7 @@ Open
 - [x] The open cooking task has its amount, and the packs it uses are no longer marked as emergency packs
 - [x] Decided Dec 27: the real ingredients get no section for now, because Marco shops with the Migros app. The list stays alphabetical without them
 - [x] Week: bars against the targets instead of red text, and a dish that is there every day is named once. Published on Dec 27
-- [x] Meal page: Claude only through the menu, "Start cooking" is the main button, time and note are one line while empty. Cook mode: larger text, next step in sight. Six text sizes and four corners in the whole app. Built Dec 27, not published yet
+- [x] Meal page: Claude only through the menu, "Start cooking" is the main button, time and note are one line while empty. Cook mode: larger text, next step in sight. Six text sizes and four corners in the whole app. Published on Dec 27
 - [ ] The bowl fills up during the day, small drawings for recipes
 - [ ] New pictures for the README once this is done
 - [ ] Reminder page: explain the error when a browser blocks push messages, and do not say "This phone" on a computer
