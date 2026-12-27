@@ -246,7 +246,7 @@ Rules in code kept covering one case and failing on the next. Claude judges such
 - [x] Fixed in B: when a meal without steps becomes something to prepare (a smoothie), the meal itself has to say how, not only the answer's text. When something small is asked for, it is often not much smaller
 - [x] When the app asks by itself, Claude did not see the steps of the meals and wrote its own instead of keeping them. Fixed in stage 8 C
 - [x] Decided (Dec 26): B is built, with Sonnet. The aim of 11 of 12 cases was missed by one, but Marco called no answer wrong
-- [ ] Three preferences used in the test are not in the planning rules yet: protein powder only in smoothies, a small meal after a big one, emergency packs stay in the freezer. Marco decides whether to add them
+- [x] The three preferences used in the test are in the planning rules, in Marco's words
 
 **B. "Change this meal"** (live since Dec 26)
 - [x] "Ask Claude" on the meal page and in cook mode, with "Something is missing", "Smaller" and "Less time". The page can be left and the phone locked, the answer waits
