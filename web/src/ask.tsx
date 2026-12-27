@@ -26,6 +26,10 @@ export function ClaudePage() {
           <div>Talk to Claude<small class="quiet">with the round button, on every page</small></div>
           <button class="toggle" role="switch" aria-checked={data.active} aria-label="Talk to Claude" disabled={busy} onClick={() => run('claude', { active: !data.active })}>{data.active ? 'On' : 'Off'}</button>
         </div>
+        <div class="switch">
+          <div>Speak up by itself<small class="quiet">when a change causes a new problem</small></div>
+          <button class="toggle" role="switch" aria-checked={data.notices && data.active} aria-label="Speak up by itself" disabled={busy || !data.active} onClick={() => run('claude', { notices: !data.notices })}>{data.notices && data.active ? 'On' : 'Off'}</button>
+        </div>
         {!data.key && <p class="bad">There is no key for Claude yet, so it cannot be asked.</p>}
         {talk?.hears && (
           <div class="switch">
@@ -39,6 +43,12 @@ export function ClaudePage() {
         <p><b>Save at once</b>, with Undo: what you ate, what is in the pantry or on the shopping list, and a change you ask for to one meal or task.</p>
         <p><b>Only suggest</b>: its own ideas, changes to more than one meal, targets and planning rules.</p>
         <p class="quiet">It cannot add recipes or nutrition values, and it cannot order anything.</p>
+      </section>
+      <section class="card">
+        <h2>When it speaks up</h2>
+        <p>When a day newly misses its targets, food has to be used up by the day after tomorrow and no meal needs it, or a planned meal lacks food.</p>
+        <p>Nourish looks 1 minute after unplanned food and 10 minutes after your last other change. Claude is only asked if something is new, at most 5 times a day. If it does not matter, you see nothing.</p>
+        <p class="quiet">It shows as a card on Today. You only get a notification for food that expires today or tomorrow, between 8:00 and 21:00.</p>
       </section>
       <section class="card">
         <h2>Costs</h2>

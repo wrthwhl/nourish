@@ -4,7 +4,10 @@ import { addMissing, connect, source } from '../../scripts/records.ts';
 import { createApp } from '../../server/app.ts';
 import { ask, check, type Answer, type Asking, type Checked, type Client, type Reply } from '../../server/ask.ts';
 import { askContext, withoutSupplements, type App, type Context } from '../../server/ask-context.ts';
+import { lookAhead, noticed } from '../../server/notices.ts';
 import { open } from '../../server/plan.ts';
+import { today } from '../../shared/plan.ts';
+import { newProblems, problemText, remember } from '../../shared/problems.ts';
 import { emptySql } from '../sql.ts';
 import { MORE_RULES, type Case } from './cases.ts';
 
@@ -31,14 +34,21 @@ export async function load(file: string, sql = emptySql()): Promise<App> {
   return app;
 }
 
-export type Ready = { app: App; context: Context };
+export type Ready = { app: App; context: Context; question: string };
 export async function prepare(c: Case, folder: string): Promise<Ready> {
   const app = await load(folder + c.backup);
   return during(c.now, () => {
     const rules = app.plan.rules();
     app.plan.change([{ kind: 'rules', base_version: rules?.version ?? null, data: { text: [rules?.text, ...MORE_RULES].filter(Boolean).join('\n') } }]);
+    const before = c.meal ? null : lookAhead(app);
     c.setup?.(app);
-    return { app, context: askContext(app, c.meal) };
+    const context = askContext(app, c.meal);
+    if (!before) return { app, context, question: c.question! };
+    // The same way the app finds it.
+    const now = lookAhead(app);
+    const fresh = newProblems(now.found, remember(before.days, before.found), now.days);
+    if (!fresh.length) throw new Error(`${c.id}: nothing new, so the app would not ask`);
+    return { app, context, question: noticed(fresh.map((p) => problemText(p, today()))) };
   });
 }
 
@@ -63,9 +73,9 @@ export function unknownNumbers(text: string, { context, question }: { context: s
 
 export type Run = { reply: Reply<Checked>; wrong: string[]; ms: number };
 /** One question of a case, with everything a script can judge. */
-export async function run(client: Client, c: Case, { app, context }: Ready, options: Pick<Asking<Checked>, 'model' | 'may' | 'paid' | 'effort'>): Promise<Run> {
+export async function run(client: Client, c: Case, { app, context, question }: Ready, options: Pick<Asking<Checked>, 'model' | 'may' | 'paid' | 'effort'>): Promise<Run> {
   const start = performance.now();
-  const reply = await ask(client, { ...options, context: context.text, question: c.question, check: (a: Answer) => during(c.now, () => check(app, a, context.versions)) });
+  const reply = await ask(client, { ...options, context: context.text, question, check: (a: Answer) => during(c.now, () => check(app, a, context.versions)) });
   const ms = Math.round(performance.now() - start);
   const { answer, result, problem } = reply;
   if (!answer || !result) return { reply, wrong: [problem ?? 'No answer'], ms };
@@ -73,7 +83,7 @@ export async function run(client: Client, c: Case, { app, context }: Ready, opti
   const wrong = during(c.now, () => [
     ...c.wrong(answer, result, app),
     ...result.meals.flatMap((m) => m.after.recipe.items).filter((i) => i.amount > 0 && reserve.has(i.component_id ?? i.ingredient_id)).map(() => 'Uses an emergency pack'),
-    ...unknownNumbers(answer.text, { context: context.text, question: c.question }, result).map((n) => `Unknown amount in the text: ${n}`),
+    ...unknownNumbers(answer.text, { context: context.text, question }, result).map((n) => `Unknown amount in the text: ${n}`),
     ...(/\[|\{|added_|\bkey\b/.test(answer.text) ? ['Shows a key or id in the text'] : []),
   ]);
   return { reply, wrong, ms };

@@ -13,7 +13,8 @@ const WAITS = [2000, 6000];
 
 const settingsSchema = z.object({ active: z.boolean(), limit_usd: z.number().min(0).max(100) });
 export type AskSettings = z.infer<typeof settingsSchema>;
-export type ClaudeView = AskSettings & { key: boolean; used_usd: number; full: boolean };
+/** `notices`: Claude speaks up by itself, see notices.ts. */
+export type ClaudeView = AskSettings & { key: boolean; used_usd: number; full: boolean; notices: boolean };
 
 export class Purse extends Tables {
   private key: boolean;
@@ -32,7 +33,7 @@ export class Purse extends Tables {
     const { active, limit_usd } = { ...this.settings(), ...parse(settingsSchema.partial().strict(), input) };
     this.put('ask_settings', { id: 'settings', active: +active, limit_usd });
   }
-  overview(): ClaudeView {
+  overview(): Omit<ClaudeView, 'notices'> {
     return { ...this.settings(), key: this.key, used_usd: this.used(), full: this.full() };
   }
   /** Whether there is a key and Claude is switched on. */

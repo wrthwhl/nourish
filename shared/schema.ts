@@ -139,7 +139,7 @@ const mealFields = z.object({
   date,
   position: z.number().int().describe('order in the day'),
   role: z.string().min(1).describe('e.g. "Coffee", "Lunch", "Post-gym dinner"'),
-  title: z.string().describe('leave out to use the title of the recipe'),
+  title: z.string().describe('what the meal is, in two to six words. Leave out when the name of the recipe or the role says enough'),
   recipe_id: z.string().nullable(),
   servings: z.number().positive(),
   changes: z.array(z.object({
@@ -329,7 +329,7 @@ export const loggedSchema = z.object({
   date: date.optional().describe('leave out for today'),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'use a time like 16:30').optional().describe('when he ate it, if he says so. Leave out for just now'),
   role: z.string().trim().min(1).default('Snack').describe('"Snack", or the meal it was'),
-  title: z.string().trim().default('').describe('only for an estimate, e.g. "Cake at a birthday". Otherwise the app names the foods'),
+  title: z.string().trim().default('').describe('what it was, in two to six words, e.g. "Coffee with shortbread" or "Cake at a birthday". Leave out when the role or the name of a single food says enough'),
   foods: z.array(z.object({
     ingredient_id: z.string().optional(),
     component_id: z.string().optional().describe('cooked food from the fridge'),

@@ -4,6 +4,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { COOKING, costOf, worstCost, type Client } from './ask.ts';
 import { talkContext, withoutSupplements, type App, type Screen } from './ask-context.ts';
 import { failed } from './claude.ts';
+import type { Notices } from './notices.ts';
 import type { ChangeView } from './plan.ts';
 import { MODEL, reasonOf, type Purse } from './purse.ts';
 import { StoreError, Tables, parse, type Row, type Sql } from './tables.ts';
@@ -33,6 +34,7 @@ What to do
 - If something does not fit what the app knows in a way that matters, such as eating six eggs when two were there, ask before you save. The user is sometimes wrong, and so is the speech recognition.
 - Never make up nutrition values. Food that is in no list is logged by name, without values, and you say that it is not counted. Offer to save an estimate only if the user gives or agrees to numbers.
 - The app calculates macros and what is left. Use its numbers, do not add up yourself.
+- If the user talks about what you noticed by yourself, that is what "this" or "it" means. A new suggestion replaces the old one.
 - Say it in a few words when a change causes a new problem, such as a planned meal that now lacks food. Do not look for other things to improve.
 - You cannot add recipes or nutrition values, delete recipes or foods, or order anything. Supplements and medicines are not your subject, you do not see them. Say so if asked.
 
@@ -67,12 +69,14 @@ export class Talk extends Tables {
   private app: App;
   private client: Client | null;
   private purse: Purse;
+  private notices: Notices | null;
   private running = false;
-  constructor(sql: Sql, app: App, client: Client | null, purse: Purse) {
+  constructor(sql: Sql, app: App, client: Client | null, purse: Purse, notices: Notices | null = null) {
     super(sql);
     this.app = app;
     this.client = client;
     this.purse = purse;
+    this.notices = notices;
   }
 
   // ---------- on the phone ----------
@@ -212,6 +216,9 @@ export class Talk extends Tables {
     const { app } = this;
     const clean = withoutSupplements(app.plan.supplements().supplements.map((s) => s.name));
     const earlier = this.turns(row.talk_id).filter((t) => t.id !== row.id).flatMap((t) => (JSON.parse(t.changes) as Made[]).map((c) => c.id));
+    // What Claude suggested by itself can be talked about like a suggestion from before.
+    const own = this.notices?.view()?.change;
+    if (own) earlier.push(own.id);
     const meals = calls.filter((c) => c.name === 'change_meals').flatMap((c) => ((c.input as { meals?: unknown }).meals as unknown[] | undefined) ?? []);
     const several = new Set(meals.map((m, n) => (m as { id?: string | null } | null)?.id ?? n)).size > 1;
     const had = state.changes.length;
@@ -234,9 +241,14 @@ export class Talk extends Tables {
       `You: ${clean(t.answer ?? `(no answer: ${t.problem})`)}`,
       ...this.outcomes(t).map((c) => `(${{ open: 'suggestion, not accepted yet', accepted: 'saved', declined: 'suggestion, declined', undone: 'undone' }[c.status]}: ${clean(c.text) || 'something'} [change ${c.id}])`),
     ]);
+    const own = this.notices?.view();
+    const noticed = own ? [
+      '# What you noticed by yourself and showed the user', ...own.why.map((w) => `- ${clean(w)}`), `You: ${clean(own.text) || '(only a suggestion)'}`,
+      ...(own.change ? [`(suggestion, not accepted yet: ${own.change.meals.map((m) => clean((m.after ?? m.before)!.recipe.title)).filter(Boolean).join(', ') || 'the plan'} [change ${own.change.id}])`] : []), '', '',
+    ].join('\n') : '';
     const content: Anthropic.Beta.BetaTextBlockParam[] = [
       { type: 'text', text, cache_control: { type: 'ephemeral' } },
-      { type: 'text', text: `${told.length ? `# The conversation so far\n${told.join('\n')}\n\n` : ''}# The user says now (${row.spoken ? 'spoken' : 'typed'})\n${row.said}` },
+      { type: 'text', text: `${noticed}${told.length ? `# The conversation so far\n${told.join('\n')}\n\n` : ''}# The user says now (${row.spoken ? 'spoken' : 'typed'})\n${row.said}` },
     ];
     return { messages: [{ role: 'user', content }], state: { versions, packs, changes: [], meals: [] } };
   }

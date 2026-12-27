@@ -14,7 +14,7 @@ import '../back.test.ts';
 import '../together.test.ts';
 import '../reminders.test.ts';
 import '../ask.test.ts';
-import '../asks.test.ts';
+import '../notices.test.ts';
 import '../talk.test.ts';
 
 const add = (id: string, kcal: unknown, state = 'raw') => emptySqlOnce().all(

@@ -38,6 +38,9 @@ export type ChangeView = {
 /** Pages with changes by Claude. All pages load open suggestions, `Plan.done` lists the rest. */
 const PAGES = { plan: ['meal', 'day', 'eaten', 'task', 'meal_time', 'intake'], targets: ['target', 'rules'], pantry: ['stock', 'shopping', 'batch'], supplements: ['supplement', 'intake'] } satisfies Record<string, Kind[]>;
 export type Page = keyof typeof PAGES;
+/** Who changed what: unplanned food, anything else about food, or something Claude did or was asked for. */
+export type Touched = 'food' | 'change' | 'claude';
+const FOOD: Kind[] = ['meal', 'eaten', 'day', 'stock', 'batch'];
 export type PlanningView = { targets: Target[]; rules: Rules | null; changes: ChangeView[] };
 /** `open` are past meals Marco has not confirmed yet, `late` are past tasks that are still open, `by_claude` are meals that are as Claude changed them. */
 export type WeekView = { from: string; days: DayView[]; open: OpenMeal[]; late: Task[]; changes: ChangeView[]; by_claude: string[] };
@@ -483,12 +486,21 @@ export class Plan extends Tables {
 
   /** Marco's own change, made in the app. */
   change(input: unknown): void {
-    this.tx(() => void this.apply(this.checked(input)));
+    this.tx(() => {
+      const changes = this.checked(input);
+      this.apply(changes);
+      const kinds = changes.map((c) => c.kind);
+      if (kinds.some((k) => FOOD.includes(k))) this.onChange?.('change');
+      // Other targets are wanted, not a problem that came up.
+      else if (kinds.includes('target')) this.onChange?.('claude');
+    });
   }
+  /** Told about every change that can lead to a problem with food, see notices.ts. */
+  onChange?: (what: Touched) => void;
 
   /** Marco bought something. */
   bought(items: Bought[]): void {
-    this.tx(() => void this.apply(this.checked(this.purchase(items))));
+    this.change(this.purchase(items));
   }
   /** The same, told to Claude, so it can be undone. */
   proposeBought(items: Bought[]): ChangeView {
@@ -520,7 +532,7 @@ export class Plan extends Tables {
         if (last && Date.parse(last.updated_at) > tapped) throw new StoreError(409, 'It was marked and undone since');
         if (version !== undefined && version !== meal.version) throw new StoreError(409, 'The meal was changed since');
       }
-      this.apply(this.checked([{ kind: 'eaten', id, base_version: old?.version ?? null, data: { status, at: this.eatenAt(meal, tapped) } }]));
+      this.change([{ kind: 'eaten', id, base_version: old?.version ?? null, data: { status, at: this.eatenAt(meal, tapped) } }]);
     });
   }
   /** Changes with everything that is saved, so a phone knows whether its copy is still right. */
@@ -529,7 +541,9 @@ export class Plan extends Tables {
   logged(input: unknown): string {
     return this.tx(() => {
       const { id, changes } = this.logging(input);
-      if (changes.length) this.apply(this.checked(changes));
+      if (!changes.length) return id;
+      this.apply(this.checked(changes));
+      this.onChange?.('food');
       return id;
     });
   }
@@ -622,6 +636,7 @@ export class Plan extends Tables {
         this.merged(c);
       }
       this.put('plan_changes', { id, status: agreed ? 'accepted' : 'open', reason: reason.trim(), changes: JSON.stringify(changes), applied: applied && JSON.stringify(applied) });
+      if (agreed) this.onChange?.('claude');
       return this.changeView(this.changeRow(id), this.lookup());
     });
   }
@@ -669,6 +684,7 @@ export class Plan extends Tables {
         }
         this.put('plan_changes', { id, status: 'undone' });
       }
+      if (action !== 'decline') this.onChange?.('claude');
       return this.changeView(this.changeRow(id), this.lookup());
     });
   }

@@ -334,22 +334,25 @@ CREATE TABLE IF NOT EXISTS reminder_settings (
 
 -- ---------- Claude in the app ----------
 
--- Questions to Claude about a meal. Forgotten after 30 days, and in no backup.
-CREATE TABLE IF NOT EXISTS asks (
+-- What Claude noticed by itself after a change. Forgotten after 30 days, and in no backup.
+CREATE TABLE IF NOT EXISTS notices (
   id TEXT PRIMARY KEY,
-  meal_id TEXT NOT NULL REFERENCES meals(id),
-  thread TEXT NOT NULL, -- id of the first question, the others write back to its answer
-  question TEXT NOT NULL,
-  at_step TEXT NOT NULL, -- where the cook is, empty when not cooking
-  state TEXT NOT NULL CHECK (state IN ('waiting', 'asking', 'answered', 'failed')),
+  problems TEXT NOT NULL, -- JSON: what the app noticed
+  state TEXT NOT NULL CHECK (state IN ('waiting', 'asking', 'shown', 'nothing', 'failed', 'closed', 'gone')), -- closed: read or declined. gone: solved, or replaced by a newer one
   asked_at TEXT,
-  answer TEXT, -- JSON: what Claude said
-  problem TEXT, -- why there is no answer
+  answer TEXT NOT NULL,
   change_id TEXT REFERENCES plan_changes(id),
-  closed INTEGER NOT NULL,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
-CREATE INDEX IF NOT EXISTS asks_meal ON asks(meal_id);
+
+CREATE TABLE IF NOT EXISTS notice_state (
+  id TEXT PRIMARY KEY CHECK (id = 'state'),
+  active INTEGER NOT NULL,
+  due_at TEXT, -- when to look for new problems
+  after TEXT CHECK (after IN ('food', 'change', 'claude')), -- what it waits after
+  known TEXT, -- JSON: what there was at the last look
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
 
 -- Talking to Claude, on any page. A conversation goes on for a while after its last message. Forgotten after 30 days, and in no backup.
 CREATE TABLE IF NOT EXISTS talks (

@@ -79,6 +79,7 @@ export const TOOLS = {
       })).default([]),
       estimate: z.object({ title: z.string().min(1), kcal: z.number().nullable(), protein_g: z.number().nullable(), fat_g: z.number().nullable(), carbs_g: z.number().nullable() }).nullable().default(null).describe('instead of foods, only with numbers the user gave or agreed to'),
       role: z.string().default('Snack').describe('"Snack", or the meal it was, such as "Lunch"'),
+      title: z.string().nullable().default(null).describe('what it was, in two to six words, such as "Coffee with shortbread". null for a single food, or when the role says enough'),
       time: time.nullable().default(null).describe('only if the user says when'), date: date.nullable().default(null).describe('null: today'),
     }),
     run: (i, d) => {
@@ -90,7 +91,7 @@ export const TOOLS = {
       });
       if (unweighed.length) throw new StoreError(400, `Nothing saved: the app does not know what one piece or spoon weighs of ${list(unweighed)}. Log a usual weight in g, without peel or stone, and tell the user which weight you took`);
       const { change, id, day } = app.plan.proposeLogged({
-        role: i.role, ...(i.time && { time: i.time }), ...(i.date && { date: i.date }),
+        role: i.role, ...(i.title && { title: i.title }), ...(i.time && { time: i.time }), ...(i.date && { date: i.date }),
         foods: i.foods.map((f) => ({ ...(f.food ? which(app, f.food) : { name: f.name ?? undefined }), amount: f.amount, unit: f.unit, ...(f.state && { state: f.state }) })),
         ...(i.estimate && { title: i.estimate.title, estimate: { kcal: i.estimate.kcal, protein_g: i.estimate.protein_g, fat_g: i.estimate.fat_g, carbs_g: i.estimate.carbs_g } }),
       }, true);

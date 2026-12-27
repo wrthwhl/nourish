@@ -49,7 +49,7 @@ export function page(cases: Case[], shown: Shown[]): string {
     const card = (s: Shown) => `<article>${answer(s, `${c.id}/${hidden(s)}`)}</article>`;
     const mix = (list: Shown[]) => list.toSorted((a, b) => (hidden(a) < hidden(b) ? -1 : 1)).map(card).join('');
     const rest = mine.filter((s) => !first.includes(s));
-    return `<section><h2>${n + 1}. ${esc(c.title)}</h2><p>“${esc(c.question)}”</p><p class="q">Good would be: ${esc(c.good)}</p>
+    return `<section><h2>${n + 1}. ${esc(c.title)}</h2><p>“${esc(c.question!)}”</p><p class="q">Good would be: ${esc(c.good)}</p>
       <div class="side">${mix(first)}</div>${rest.length ? `<details><summary>${rest.length} more answers</summary><div class="side">${mix(rest)}</div></details>` : ''}</section>`;
   }).join('');
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Claude's answers</title>

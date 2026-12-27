@@ -45,6 +45,7 @@ A round button on every page, also while cooking: tap it and say "I had two plum
 
 - **Tried out before you see it.** The app applies a change to a meal without saving and checks it: does the food exist, do the steps fit the amounts? If not, Claude gets the reason and can correct itself.
 - **The phone can be locked meanwhile.** Each round of the conversation is stored and has its own alarm in the Durable Object. A change and what Claude is told about it are saved in one step, so a restart in between saves nothing twice.
+- **It speaks up, but rarely.** After a change the app compares the next days with before: a day off its targets, food to use up, a meal that lacks food. That costs nothing. Claude is only asked if something is new, at most five times a day, and if it does not matter nothing is shown.
 - **The costs have an end.** Before each request the app sets aside the most it can cost, and stops at a monthly limit. A request whose answer got lost is never sent again by itself.
 - **Health data stays out.** Supplements and medicines are not part of what Claude gets, and a message that names one from the list is refused.
 

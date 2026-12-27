@@ -1,4 +1,4 @@
-// What Claude gets to see when it is asked about a meal, as plain text. Supplements and medicines never belong in here.
+// What Claude gets to see, as plain text. Supplements and medicines never belong in here.
 import { formatAmount, formatFood } from '../shared/amounts.ts';
 import { isDish, measure, recipeMacros, type Totals } from '../shared/macros.ts';
 import { addDays, today } from '../shared/plan.ts';
@@ -103,13 +103,13 @@ export function see({ store, plan }: App, versions: Context['versions'] = {}) {
   /** Food at home and in these days. */
   const known = (all: Food[], shown: DayView[]) => new Set([...all.filter((f) => pantry(f)).map((f) => f.component_id ?? f.ingredient_id!), ...shown.flatMap((d) => d.meals).flatMap((m) => m.recipe.items.map((i) => i.component_id ?? i.ingredient_id!))]);
 
-  const stepsText = (steps: MealView['recipe']['steps']) => (steps.length ? ['Steps:', ...steps.flatMap((s) => (clean(s.text) ? [`- ${s.title} (${s.phase}${s.timer_s ? `, timer ${s.timer_s} s` : ''}): ${s.text}`] : []))] : ['No steps']);
+  const stepsText = (steps: MealView['recipe']['steps']) => (steps.length ? ['Steps:', ...steps.flatMap((s) => (clean(s.text) ? [`- ${s.title} (${s.phase}${s.timer_s ? `, timer ${s.timer_s} s` : ''}): ${s.text}`] : []))].join('\n') : 'No steps');
   const mealText = (meal: MealView, head: string) => [
     `# ${head}: ${clean(meal.role) || 'Meal'} [meal ${meal.id}] on ${meal.date}`,
     ...(meal.recipe_id ? [`Recipe "${clean(meal.recipe.title)}" [${meal.recipe_id}]`] : ['No recipe']),
     ...note('Note of the meal', meal.note), ...note('Notes of the recipe', (meal.recipe_id && look.recipe(meal.recipe_id)?.notes) || ''),
     'Foods, by key:', ...foods(meal, meal.recipe.cooked),
-    ...stepsText(meal.recipe.steps),
+    stepsText(meal.recipe.steps),
   ].join('\n');
   const recipeText = (id: string) => {
     const r = store.viewRecipe(id);
@@ -117,15 +117,16 @@ export function see({ store, plan }: App, versions: Context['versions'] = {}) {
     return [
       `Recipe "${clean(r.title)}" [${r.id}], for ${r.base_servings} ${r.base_servings === 1 ? 'serving' : 'servings'}`, ...note('Notes', r.notes),
       'Foods, by key:', ...r.items.map((i) => `${i.key}: ${formatFood(i.amount, i.unit, !!i.component_id)}${i.unit === 'g' && i.state !== 'as_sold' ? ` ${i.state}` : ''}, ${names(i)} [${i.component_id ?? i.ingredient_id}]`),
-      ...stepsText(r.steps as MealView['recipe']['steps']),
+      stepsText(r.steps as MealView['recipe']['steps']),
     ].join('\n');
   };
   const now = () => `Now: ${weekday(today())} ${today()}, ${clock.format(new Date())}`;
   const rules = () => `# Planning rules of the user\n${(plan.rules()?.text ?? 'none').replace(/\bMarco\b/g, 'the user').split('\n').map(clean).filter(Boolean).join('\n')}`;
   const recipes = () => `# Recipes\n${store.listRecipes().map((r) => `${r.id}: ${clean(r.title)}`).join('\n')}`;
-  return { clean, look, days, dayText, targets, total, values, known, mealText, recipeText, now, rules, recipes, versions };
+  return { clean, look, stepsText, days, dayText, targets, total, values, known, mealText, recipeText, now, rules, recipes, versions };
 }
 
+/** What Claude sees when the app asks by itself. With a meal, that one is shown in full. */
 export function askContext(app: App, meal_id: string | null): Context {
   const { plan } = app;
   const eye = see(app);
@@ -133,11 +134,17 @@ export function askContext(app: App, meal_id: string | null): Context {
   const from = meal && meal.date < today() ? meal.date : today();
   const { days, portions } = eye.days(from, addDays(meal && meal.date > from ? meal.date : from, DAYS - 1));
   const kitchen = plan.kitchen();
+  // Claude has to keep the steps that still fit, so it has to see them.
+  const steps = days.flatMap((d) => d.meals).filter((m) => !m.eaten && m.id !== meal_id).flatMap((m) => {
+    const its = m.own_steps === 'used' ? m.steps! : (m.recipe_id && eye.look.recipe(m.recipe_id)?.steps) || [];
+    return its.length ? [`[meal ${m.id}] ${eye.stepsText(its as MealView['recipe']['steps'])}`] : [];
+  });
   return {
     versions: eye.versions,
     text: [
       eye.now(), eye.rules(),
       `# Plan\n${days.map((d) => eye.dayText(d, portions)).join('\n\n')}`,
+      ...(steps.length ? [`# Steps of the planned meals\n${steps.join('\n')}`] : []),
       `# Pantry\n${kitchen.foods.flatMap((f) => pantry(f) ?? []).join('\n')}`,
       `# Values\n${eye.values(eye.known(kitchen.foods, days)).join('\n')}`,
       eye.recipes(),

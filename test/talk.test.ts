@@ -82,6 +82,13 @@ test('food that was eaten is saved at once, comes off the pantry and can be undo
   assert.deepEqual([left('q1'), last().changes[0]!.status, app.plan.kitchen().open.length], [500, 'undone', 0]);
 });
 
+test('food with a title: two coffees can be told apart', async () => {
+  start();
+  await tell('Coffee with 20 g of quark', [['log_food', { role: 'Coffee', title: 'Coffee with quark', foods: [{ food: 'quark', amount: 20 }] }]], 'Saved.');
+  const m = app.plan.week(T).days.find((d) => d.date === T)!.meals.find((x) => x.role === 'Coffee')!;
+  assert.equal(m.recipe.title, 'Coffee with quark');
+});
+
 test('thinking and tools go back unchanged, and everything before stays the same', async () => {
   start();
   await tell('200 g quark', [['read_recipe', { id: 'egg-lentils' }]], [['log_food', { foods: [{ food: 'quark', amount: 200 }] }]], 'Saved.');

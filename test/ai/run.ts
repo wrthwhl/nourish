@@ -1,4 +1,4 @@
-// Asks Claude the cases and writes a page for judging the answers: node test/ai/run.ts [--try] [--only id,id] [--times 3] [--limit 10] [--model sonnet|opus]
+// Asks Claude about the problems the app notices by itself, and writes a page for judging the answers: node test/ai/run.ts [--try] [--only id,id] [--times 3] [--limit 10] [--model sonnet|opus]
 // Costs money. --try uses a made-up Claude instead and costs nothing.
 import Anthropic from '@anthropic-ai/sdk';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +16,8 @@ const MODELS = (['claude-sonnet-5-6', 'claude-opus-5-6'] satisfies Model[]).filt
 if (!MODELS.length) throw new Error('--model has to be sonnet or opus');
 const AT_ONCE = 4;
 const data = new URL('../../data/', import.meta.url).pathname;
-const cases = CASES.filter((c) => !options.only || options.only.split(',').includes(c.id));
+// Questions of the user go through test/ai/talk.ts.
+const cases = CASES.filter((c) => !c.meal).filter((c) => !options.only || options.only.split(',').includes(c.id));
 if (!cases.length) throw new Error(`No such case. There are: ${CASES.map((c) => c.id).join(', ')}`);
 for (const c of cases) if (!existsSync(`${data}backups/${c.backup}`)) throw new Error(`${c.id}: the backup ${c.backup} is missing`);
 
@@ -36,7 +37,7 @@ const claude = client();
 const ready = new Map<string, Awaited<ReturnType<typeof prepare>>>();
 for (const c of cases) {
   const r = await prepare(c, `${data}backups/`);
-  const found = leaks(r.app, `${r.context.text}\n${c.question}`);
+  const found = leaks(r.app, `${r.context.text}\n${r.question}`);
   if (found.length) throw new Error(`${c.id}: ${found.length} lines about supplements would be sent. Nothing was sent.`);
   ready.set(c.id, r);
 }
@@ -50,7 +51,7 @@ async function worker() {
   for (let job = jobs.shift(); job && !stopped; job = jobs.shift()) {
     const { c, model, i } = job;
     const r = ready.get(c.id)!;
-    const worst = options.try ? 0 : worstCost(model, r.context.text.length + c.question.length + 20_000);
+    const worst = options.try ? 0 : worstCost(model, r.context.text.length + r.question.length + 20_000);
     let holding = false;
     // The most a try can cost is set aside before it starts, so tries at the same time cannot pass the limit together.
     const may = () => {
@@ -82,7 +83,7 @@ mkdirSync(folder, { recursive: true });
 const name = `${folder}${new Date().toISOString().slice(0, 16).replace(':', '-')}${options.try ? '-try' : ''}`;
 const order = shown.sort((a, b) => cases.findIndex((c) => c.id === a.case) - cases.findIndex((c) => c.id === b.case) || a.model.localeCompare(b.model) || a.i - b.i);
 writeFileSync(`${name}.json`, JSON.stringify(order.map((s) => ({ id: `${s.case}/${hidden(s)}`, ...s, reply: { ...s.reply, result: undefined } })), null, 1));
-writeFileSync(`${name}.html`, page(cases, order));
+writeFileSync(`${name}.html`, page(cases.map((c) => ({ ...c, question: ready.get(c.id)!.question })), order));
 
 console.log(`\n${stopped || 'All asked'}. Cost $${spent.toFixed(2)}`);
 const middle = (list: number[]) => list.toSorted((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;

@@ -1,5 +1,6 @@
 // The round button on every page and the sheet behind it: talking to Claude. It only listens after a tap.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { NoticeView } from '../../server/notices.ts';
 import type { TalkChange, TalkTurn, TalkView } from '../../server/talk.ts';
 import { load, reloadShown, send, useData, useLocal, useNet } from './data.ts';
 import { go, here } from './nav.tsx';
@@ -7,9 +8,10 @@ import { Suggested, useChange } from './plan.tsx';
 import { STOPPED, canListen, listen, quiet, speak, type Doing, type Listening } from './speech.ts';
 
 /** `hears`: speech can be turned into text. */
-export type TalkData = TalkView & { hears: boolean };
+export type TalkData = TalkView & { hears: boolean; /** What Claude noticed by itself. */ notice: NoticeView | null };
 export const ALOUD = 'nourish.aloud';
 const SEEN = 'nourish.talk';
+const NOTICED = 'nourish.noticed';
 /** Time to stop a wrong text before it is sent. */
 const CORRECT = 2000;
 
@@ -31,6 +33,34 @@ export function AskClaude() {
   const { offline } = useNet();
   return data?.ready ? <p><button class="ask-claude" disabled={offline} onClick={openTalk}>Ask Claude</button>{offline && <small class="quiet"> Needs internet</small>}</p> : null;
 }
+
+/** What Claude noticed by itself: on Today, and in the sheet when it opens from another page. */
+export function Notice({ reload = [], talk }: { reload?: string[]; talk?: () => void }) {
+  const { data } = useData<TalkData>('talk');
+  const { offline } = useNet();
+  const { message, busy, run } = useChange('talk', ...reload);
+  const n = data?.notice;
+  useEffect(() => { if (n && !isSeen(n)) { try { localStorage.setItem(NOTICED, n.id); } catch {} noticeSeen(); } }, [n?.id]);
+  if (!n) return message ? <p class="bad" role="alert">{message}</p> : null;
+  const c = n.change;
+  return (
+    <section class="card suggestion" aria-label="Claude noticed something">
+      <h2>Claude noticed</h2>
+      {n.why.map((w) => <p class="quiet" key={w}>{w}</p>)}
+      {n.text && <p>{n.text}</p>}
+      {c && <Suggested change={c} />}
+      {message && <p class="bad" role="alert">{message}</p>}
+      <div class="row">
+        {c?.current && <button class="primary" disabled={busy} onClick={() => run(`plan-changes/${c.id}/accept`, {})}>Accept</button>}
+        <button class={c?.current ? 'link' : ''} disabled={busy} onClick={() => run(`notices/${n.id}/close`, {})}>{c?.current ? 'Decline' : 'OK'}</button>
+        <button class="link" disabled={busy || offline} onClick={talk ?? openTalk}>Talk about it</button>
+      </div>
+    </section>
+  );
+}
+const isSeen = (n: NoticeView) => { try { return localStorage.getItem(NOTICED) === n.id; } catch { return true; } };
+/** The round button loses its dot. */
+let noticeSeen = () => {};
 
 /** Where Claude cannot know what is meant, the text is only begun. */
 const QUICK: [name: string, text: string, ask: boolean][] = [
@@ -65,7 +95,11 @@ export function Talk({ path }: { path: string }) {
   const turns = data?.over && all.at(-1)?.id === seen && !shown ? [] : all;
   const last = turns.at(-1);
   const thinking = isThinking(last);
-  const news = !!last && !thinking && last.id !== seen;
+  const [, again] = useState(0);
+  noticeSeen = () => again((n) => n + 1);
+  const [own, setOwn] = useState(false);
+  const newNotice = !!data?.notice && !isSeen(data.notice);
+  const news = (!!last && !thinking && last.id !== seen) || newNotice;
   const hears = !!data?.hears && canListen();
   const [, section, , mode] = path.split('/');
 
@@ -74,8 +108,8 @@ export function Talk({ path }: { path: string }) {
     const t = setInterval(() => document.visibilityState === 'visible' && void load('talk').catch(() => {}), shown ? 800 : 3000);
     return () => clearInterval(t);
   }, [thinking, shown]);
-  // Saved, undone, accepted: the page behind shows it.
-  const state = all.flatMap((t) => t.changes.map((c) => c.id + c.status)).join();
+  // Saved, undone, accepted, noticed: the page behind shows it.
+  const state = [data?.notice?.id, ...all.flatMap((t) => t.changes.map((c) => c.id + c.status))].join();
   const known = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!data) return;
@@ -114,9 +148,11 @@ export function Talk({ path }: { path: string }) {
   open = () => {
     setProblem('');
     setShown(true);
+    setOwn(newNotice);
     if (hears && !thinking && !news && !data?.full && !offline) hear();
   };
   const close = () => {
+    setOwn(false);
     ear.current?.cancel();
     quiet();
     setGoing(false);
@@ -150,7 +186,7 @@ export function Talk({ path }: { path: string }) {
   const locked = sending || offline;
   return (
     <>
-      <button class={`claude ${thinking ? 'thinking' : ''}`} aria-label={thinking ? 'Claude is thinking' : news ? 'Claude has answered' : 'Talk to Claude'} onClick={openTalk}><Bubble />{news && <i />}</button>
+      <button class={`claude ${thinking ? 'thinking' : ''}`} aria-label={thinking ? 'Claude is thinking' : newNotice ? 'Claude noticed something' : news ? 'Claude has answered' : 'Talk to Claude'} onClick={openTalk}><Bubble />{news && <i />}</button>
       <dialog class="sheet" ref={sheet} aria-label="Claude" onCancel={(e) => { e.preventDefault(); close(); }} onClick={(e) => e.target === e.currentTarget && close()}>
         <div class="inside">
           <header>
@@ -159,7 +195,8 @@ export function Talk({ path }: { path: string }) {
             <button class="link" aria-label="Close" onClick={close}>✕</button>
           </header>
           <div class="said" aria-live="polite">
-            {!turns.length && !doing && !text && <p class="quiet">Say what you ate, what is left, or what you want instead. Claude sees the page you have open.</p>}
+            {own && <Notice talk={() => (hears && !thinking ? hear() : field.current?.focus())} />}
+            {!turns.length && !own && !doing && !text && <p class="quiet">Say what you ate, what is left, or what you want instead. Claude sees the page you have open.</p>}
             {turns.map((t) => <div key={t.id} ref={t === last ? end : undefined}><Said turn={t} busy={busy || isThinking(t)} act={act} /></div>)}
             {thinking && <p role="status">Claude is thinking… <small class="quiet">You can close this, the button shows when there is an answer.</small></p>}
           </div>

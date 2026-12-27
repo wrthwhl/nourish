@@ -16,7 +16,7 @@ Last updated: Dec 26 2026. Marco decides when each stage starts.
 | 5 | Today view with basic food log | Later |
 | 6 | Full food log, looking back, offline use | Live, part C still to be tried on the phone |
 | 7 | Claude inside the app: change a meal | Live, still to be tried on the phone |
-| 8 | Talk to Claude anywhere, and Claude speaks up after changes | Part A done: Cloudflare listens, the phone's voice reads aloud. Part B not started |
+| 8 | Talk to Claude anywhere, and Claude speaks up after changes | Parts A and B live, still to be tried on the phone. Part C built, not published |
 
 ## 1. Recipes, components, Claude connector
 Done
@@ -235,7 +235,7 @@ Rules in code kept covering one case and failing on the next. Claude judges such
 - [x] Marco judged 28 answers without knowing the model (Dec 26): none wrong. Sonnet 13 good and 1 usable, Opus 12 good and 2 usable. Sonnet costs about half ($0.033 a question, Opus $0.063) and is as fast
 - [x] Cases that always passed the script's checks, after one wrong check was corrected: Sonnet 10 of 12, Opus 11. Sonnet missed the small dinner (usable) and once changed a second meal (Marco: good)
 - [x] Fixed in B: when a meal without steps becomes something to prepare (a smoothie), the meal itself has to say how, not only the answer's text. When something small is asked for, it is often not much smaller
-- [ ] To fix before C: when the app asks by itself, Claude does not see the steps of the meals and writes its own instead of keeping them
+- [x] When the app asks by itself, Claude did not see the steps of the meals and wrote its own instead of keeping them. Fixed in stage 8 C
 - [x] Decided (Dec 26): B is built, with Sonnet. The aim of 11 of 12 cases was missed by one, but Marco called no answer wrong
 - [ ] Three preferences used in the test are not in the planning rules yet: protein powder only in smoothies, a small meal after a big one, emergency packs stay in the freezer. Marco decides whether to add them
 
@@ -286,11 +286,24 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
   - Found by reading the answers and fixed: a piece of fruit without a known weight counted as nothing, now a usual weight in grams is logged and named; missing fibre was reported as "not counted"; the day total Claude got for a suggestion still had the removed meal in it; a lost connection after saving did not say that something was saved
   - After that, with the affected cases asked again: 79 of 81. The two left suggest a change to a second meal nobody asked about. Nothing wrong was saved in any run
   - Usually 5 seconds for a spoken sentence and 1 to 5 cents, 12 seconds for a change to a meal
-- [ ] Then take out the old "Ask Claude" on the server (`/api/asks`, `Asks`), which no page uses any more. `ask` stays until C is decided
+- [x] The old "Ask Claude" on the server is gone (`/api/asks`, `Asks`). `ask` stays, part C uses it
 - [x] Published on Dec 26
 - [ ] Try it on the phone, once while cooking. Watch the computing time on Cloudflare
 
-**C. Claude speaks up**: only when a change or unplanned food creates a new problem. One minute after unplanned food, otherwise 10 minutes after the last change, at most five a day. Not started.
+**C. Claude speaks up**: only when a change or unplanned food creates a new problem. Built on Dec 27, not published.
+- [x] Code finds the problems of the next three days (`shared/problems.ts`): off the targets, food to use up that no meal needs, a meal that lacks food. Only what is new or worse counts
+- [x] One minute after unplanned food, otherwise 10 minutes after the last change. Changes made with Claude are taken in without a question
+- [x] A dot on the button and a card on Today: accept, decline or talk about it. One at a time, at most five questions a day. What was declined does not come back, what is solved goes away
+- [x] If it does not matter, Claude leaves the answer empty and nothing is shown
+- [x] A notification only for food that expires today or tomorrow, between 8:00 and 21:00
+- [x] Own switch in "Claude in the app". Without a key, over the limit or switched off nothing is asked, and nothing is caught up on
+- [x] Claude sees the steps of the planned meals when the app asks by itself
+- [x] Tests, also with the real minute in Cloudflare's engine. The made-up Claude in the demo answers too
+- [ ] Test with the real Claude (`test/ai/run.ts`, four cases)
+- [ ] Publish, then see for a week whether it speaks up too often
+
+**Titles of meals** (Dec 27): two different coffees were both called "Coffee".
+- [x] Rules for Claude on when a meal needs its own title, what goes in and when to change it, in the app and the connector (`TITLES` in `server/ask.ts`). Food logged outside the plan can get one too
 
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)

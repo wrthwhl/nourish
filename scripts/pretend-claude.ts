@@ -5,13 +5,23 @@ import type { Answer } from '../server/ask.ts';
 
 type Step = NonNullable<Answer['meals'][number]['steps']>[number];
 export function half(context: string): Answer {
-  const own = context.slice(context.search(/^# The meal the user (asks about|has open)/m));
+  const at = context.search(/^# The meal the user (asks about|has open)/m);
+  if (at < 0) return next(context);
+  const own = context.slice(at);
   const id = own.match(/\[meal ([\w-]+)\]/)?.[1];
   const amounts = [...own.matchAll(/^(\w+): (\d+(?:\.\d+)?) (?:g|ml|portions?)\b/gm)].map((m) => ({ key: m[1]!, amount: Math.round(+m[2]! * 50) / 100 }));
   const steps = [...own.matchAll(/^- (.*?) \((\w+)(?:, timer (\d+) s)?\): (.*)$/gm)].map((m): Step => ({ title: m[1]!, phase: m[2] as Step['phase'], timer_s: m[3] ? +m[3] : null, text: m[4]! }));
   if (steps.length) steps.at(-1)!.text += ' Serve it on a small plate.';
   if (!id || !amounts.length) return { text: 'Made-up answer: it is fine as it is.', meals: [] };
   return { text: 'Made-up answer: half of everything, on a small plate.', meals: [{ id, date: null, role: null, title: null, recipe_id: null, amounts, add: [], steps: steps.length ? steps : null }] };
+}
+
+/** Without an open meal: less of the first food of the next planned meal without steps. */
+function next(context: string): Answer {
+  const plan = context.slice(context.indexOf('# Plan'), context.search(/^# (Steps|Pantry)/m));
+  const [, id, key, amount] = plan.match(/^- .*?\[meal ([\w-]+)\](?!.* recipe ).*, planned: .*?\. (\w+): (\d+)/m) ?? [];
+  if (!id) return { text: 'Made-up answer: nothing planned can be changed.', meals: [] };
+  return { text: 'Made-up answer: have less of this later.', meals: [{ id, date: null, role: null, title: null, recipe_id: null, amounts: [{ key: key!, amount: Math.round(+amount! / 2) }], add: [], steps: null }] };
 }
 
 type Block = { type: string; [key: string]: unknown };

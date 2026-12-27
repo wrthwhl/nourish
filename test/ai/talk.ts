@@ -22,8 +22,8 @@ if (!(times >= 1) || !(limit > 0) || limit > 8) throw new Error('--times has to 
 const AT_ONCE = 5;
 const data = new URL('../../data/', import.meta.url).pathname;
 
-/** The cases of "Ask Claude" about a meal, now typed. Those the app asks by itself belong to a later part. */
-const typed = CASES.filter((c) => c.meal).map((c): Spoken => ({ ...c, path: `/meal/${c.meal}`, say: [c.question], wrong: (t, app) => {
+/** The cases of "Ask Claude" about a meal, now typed. Those the app asks by itself are in run.ts. */
+const typed = CASES.filter((c) => c.meal).map((c): Spoken => ({ ...c, path: `/meal/${c.meal}`, say: [c.question!], wrong: (t, app) => {
   const meals = t.meals.flatMap(({ before, after }) => (after ? [{ before, after, steps: after.own_steps ? after.recipe.steps : null }] : []));
   const day = { date: c.now.slice(0, 10), before: { meals: t.day.before }, after: { meals: t.day.after } };
   return c.wrong({ text: t.text, meals } as unknown as Answer, { meals, days: [day], changes: [], missing: [] } as never, app);

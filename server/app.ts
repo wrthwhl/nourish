@@ -5,7 +5,7 @@ import { mcpHandler } from './mcp.ts';
 import { addDays } from '../shared/plan.ts';
 import { boughtSchema } from '../shared/schema.ts';
 import type { Page, Plan } from './plan.ts';
-import type { Asks } from './asks.ts';
+import type { Notices } from './notices.ts';
 import type { Purse } from './purse.ts';
 import type { Talk } from './talk.ts';
 import type { Reminders } from './reminders.ts';
@@ -13,7 +13,7 @@ import { MAX_SOUND, hintFor, transcribe, type Ear } from './speech.ts';
 import { parse } from './tables.ts';
 
 /** `hosts` are the names the app answers to. This stops other websites from reaching it through your browser. */
-export function createApp({ store, plan, reminders, asks, talk, purse, ear }: { store: Store; plan: Plan; reminders?: Reminders; asks?: Asks; talk?: Talk; purse?: Purse; ear?: Ear }, hosts: string[]) {
+export function createApp({ store, plan, reminders, notices, talk, purse, ear }: { store: Store; plan: Plan; reminders?: Reminders; notices?: Notices; talk?: Talk; purse?: Purse; ear?: Ear }, hosts: string[]) {
   const app = new Hono();
 
   app.use(async (c, next) => {
@@ -102,14 +102,17 @@ export function createApp({ store, plan, reminders, asks, talk, purse, ear }: { 
     });
   }
   if (purse) {
-    app.get('/api/claude', (c) => c.json(purse.overview()));
+    app.get('/api/claude', (c) => c.json({ ...purse.overview(), notices: notices?.active() ?? false }));
     app.post('/api/claude', async (c) => {
-      purse.saveSettings(await body(c));
+      const { notices: on, ...settings } = await body(c);
+      if (on !== undefined && typeof on !== 'boolean') throw new StoreError(400, 'notices: true or false');
+      if (on !== undefined) notices?.setActive(on);
+      if (Object.keys(settings).length) purse.saveSettings(settings);
       return c.json({ ok: true });
     });
   }
   if (talk) {
-    app.get('/api/talk', (c) => c.json({ ...talk.view(), hears: !!ear }));
+    app.get('/api/talk', (c) => c.json({ ...talk.view(), notice: notices?.view() ?? null, hears: !!ear }));
     app.post('/api/talk', async (c) => {
       talk.say(await body(c));
       return c.json({ ok: true });
@@ -119,11 +122,9 @@ export function createApp({ store, plan, reminders, asks, talk, purse, ear }: { 
       return c.json({ ok: true });
     });
   }
-  if (asks) {
-    app.get('/api/asks/:meal', (c) => c.json(asks.view(c.req.param('meal'))));
-    app.post('/api/asks', async (c) => c.json({ id: asks.add(await body(c)) }));
-    app.post('/api/asks/:id/close', (c) => {
-      asks.close(c.req.param('id'));
+  if (notices) {
+    app.post('/api/notices/:id/close', (c) => {
+      notices.close(c.req.param('id'));
       return c.json({ ok: true });
     });
   }

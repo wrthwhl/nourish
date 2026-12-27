@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { INSTRUCTIONS, ask, check, costOf, type Answer, type Client } from '../server/ask.ts';
 import { askContext, withoutSupplements, type App } from '../server/ask-context.ts';
 import { open } from '../server/plan.ts';
-import { addDays, today } from '../shared/plan.ts';
+import { addDays, sameStep, today } from '../shared/plan.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -132,4 +132,32 @@ test('broken answers, a refusal by Claude and the limit', async () => {
   assert.equal(stopped.sent.length, 0);
   // What a model that stepped in used counts too, at the highest price when we have none for it.
   assert.equal(costOf('claude-opus-5-6', { input_tokens: 0, output_tokens: 0, iterations: [{ model: 'claude-opus-5-6', input_tokens: 1e6, output_tokens: 0 }, { model: 'someone', input_tokens: 1e6, output_tokens: 0 }] }), 14);
+});
+
+test('own steps count while they fit, and go with the recipe', () => {
+  const { plan } = app;
+  const change = (data: object) => plan.change([{ kind: 'meal', id: 'm', base_version: plan.meal('m').version, data }]);
+  const steps = [{ title: 'Pan', text: 'Fry {added_p} with {l}.', phase: 'cook_now' as const }];
+  change({ items: [{ key: 'p', ingredient_id: 'pepper', amount: 1, unit: 'g' }], steps });
+  assert.deepEqual([plan.meal('m').own_steps, plan.meal('m').recipe.steps.length], ['used', 1]);
+  const day = plan.week(addDays(T, 1)).days.find((d) => d.date === addDays(T, 1))!;
+  assert.deepEqual([day.meals[0]!.own_steps, day.meals[0]!.can_cook], ['used', true]);
+  // Left out is not gone: cook mode skips it.
+  change({ changes: [{ key: 'l', amount: 0 }] });
+  assert.equal(plan.meal('m').own_steps, 'used');
+  change({ items: [] });
+  assert.deepEqual([plan.meal('m').own_steps, plan.meal('m').recipe.steps.length], ['unfit', 3]);
+  assert.equal(plan.export().meals[0]!.steps.length, 1);
+  change({ steps: null });
+  assert.equal(plan.meal('m').own_steps, null);
+  change({ steps: [{ text: 'Fry {e}.', phase: 'cook_now' }] });
+  change({ recipe_id: 'cooked-lentils', changes: [] });
+  assert.deepEqual([plan.meal('m').own_steps, plan.meal('m').recipe.steps.length], [null, 2]);
+});
+
+test('cooking goes on at the same step, or at the first new one', () => {
+  const s = (...texts: string[]) => texts.map((text) => ({ text }));
+  assert.equal(sameStep(s('a', 'b', 'c'), s('a', 'x', 'b'), 1), 2);
+  assert.equal(sameStep(s('a', 'b', 'c'), s('a', 'x', 'c'), 1), 1);
+  assert.equal(sameStep([], s('x'), 0), 0);
 });

@@ -9,11 +9,11 @@ export type Case = {
   id: string; title: string; backup: string;
   /** The moment it happens. */
   now: string;
-  /** null for a change the app noticed by itself. */
+  /** null for problems the app notices by itself after `setup`. Then it also writes the question. */
   meal: string | null;
   /** Brings the plan into the state from before the change. */
   setup?: (app: App) => void;
-  question: string;
+  question?: string;
   good: string;
   /** What is wrong with an answer Nourish accepted. */
   wrong: (answer: Answer, result: Checked, app: App) => string[];

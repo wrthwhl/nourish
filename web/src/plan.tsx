@@ -15,6 +15,7 @@ import { LoggedLater } from './offline.tsx';
 import { withWaiting } from './waiting.ts';
 import { StepText } from './recipe.tsx';
 import { TakeCard } from './supplements.tsx';
+import { Notice, type TalkData } from './talk.tsx';
 import { LateTasks } from './task.tsx';
 import { NextMeal } from './today.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
@@ -130,13 +131,16 @@ export function DayPage({ date }: { date: string }) {
   const path = weekPath(date);
   const { data: saved, error } = useData<WeekView>(path);
   const week = saved && withWaiting(saved);
+  const { data: talk } = useData<TalkData>('talk');
   const { message, busy, sending, change } = useChange(path);
   const [retime, setRetime] = useState<{ from: number; to: number; time: string; hint: string }>();
   const askRef = useRef<HTMLFormElement>(null);
   useEffect(() => askRef.current?.scrollIntoView({ block: 'center' }), [retime?.from, retime?.to]);
   const day = week?.days.find((d) => d.date === date);
   if (!week || !day) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
-  const changes = week.changes.filter((c) => c.dates.includes(date));
+  // What Claude noticed has its own card on Today.
+  const noticed = date === today() ? talk?.notice?.change?.id : undefined;
+  const changes = week.changes.filter((c) => c.dates.includes(date) && c.id !== noticed);
   const byClaude = new Set(week.by_claude);
   const entries = entriesOf(day);
   const reorder = (from: number, to: number, time?: string) => {
@@ -171,6 +175,7 @@ export function DayPage({ date }: { date: string }) {
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       <DayType key={date} type={day.type} busy={busy} set={(type) => set({ type })} />
       {message && <p class="bad" role="alert">{message}</p>}
+      {date === today() && <Notice reload={[path]} />}
       <Suggestions changes={changes} reload={path} />
       {date === today() && <LateTasks tasks={week.late} reload={path} />}
       {date === today() && <NextMeal day={day} reload={path} />}

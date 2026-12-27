@@ -15,6 +15,6 @@ const sql = new FileSql(process.env.DB_FILE);
 const { store, plan } = open(sql);
 demo(store, plan);
 sql.close();
-// "Ask Claude" works in the demo too, with made-up answers.
+// Claude works in the demo too, with made-up answers.
 Object.assign(process.env, { ANTHROPIC_API_KEY: 'demo', ANTHROPIC_BASE_URL: (await pretendClaude(3000)).url });
 await import('../server/index.ts');

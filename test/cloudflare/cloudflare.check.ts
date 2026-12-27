@@ -6,9 +6,10 @@ import { createTestHarness } from 'wrangler';
 import { addMissing, connect, differences, readAll } from '../../scripts/records.ts';
 import { fingerprint } from '../../server/auth.ts';
 import type { RemindersView } from '../../server/reminders.ts';
-import type { AskView } from '../../server/asks.ts';
+import type { NoticeView } from '../../server/notices.ts';
 import type { TalkView } from '../../server/talk.ts';
 import { pretendClaude } from '../../scripts/pretend-claude.ts';
+import { today } from '../../shared/plan.ts';
 import { loginService, type LoginService } from '../login-service.ts';
 
 const SITE = 'https://nourish.example.com';
@@ -90,25 +91,27 @@ test('the alarm goes off by itself, and strangers cannot reach the reminders', a
   assert.equal((await view()).test!.due_at, null);
 });
 
-test('a question to Claude is answered while nobody is looking, and only the owner can ask', async () => {
+test('unplanned food: the app looks a minute later and Claude suggests something, while nobody is looking', async () => {
   const post = (path: string, data: object, headers = loggedIn() as Record<string, string>) => get(path, { ...headers, 'content-type': 'application/json' }, { method: 'POST', body: JSON.stringify(data) });
   const mac = await connect(SITE, { key: 'mac-key', fetch: ((url: string | URL, init: object) => app.fetch(String(url), init as never)) as unknown as typeof fetch });
   await mac.call('save_ingredient', { ingredient: { id: 'asked', name: 'Asked', kcal: 100 } });
-  const date = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-  await mac.call('change_plan', { reason: 'test', changes: [{ kind: 'meal', id: 'asked', data: { date, role: 'Dinner', items: [{ key: 'a', ingredient_id: 'asked', amount: 100, unit: 'g' }] } }] });
+  const date = today();
+  await mac.call('change_plan', { reason: 'test', changes: [
+    { kind: 'target', id: `rest/${date}`, data: { kcal_max: 200 } }, { kind: 'day', id: date, data: { type: 'rest' } },
+    { kind: 'meal', id: 'asked', data: { date, role: 'Dinner', items: [{ key: 'a', ingredient_id: 'asked', amount: 150, unit: 'g' }] } },
+  ] });
+  await mac.call('change_stock', { reason: 'test', changes: [{ kind: 'stock', data: { ingredient_id: 'asked', amount: 900, unit: 'g', place: 'cupboard' } }] });
   await mac.close();
-  const question = { meal_id: 'asked', question: 'Smaller' };
-  assert.equal((await post('/api/asks', question, {})).status, 401);
-  assert.equal((await get('/api/asks/asked')).status, 401);
-  const asked = await post('/api/asks', question);
-  assert.equal(asked.status, 200, await asked.text());
-  assert.equal(claude.sent.length, 0);
-  // Nobody asks the app anything meanwhile: the alarm does it alone.
-  for (let i = 0; i < 40 && !claude.sent.length; i++) await new Promise((ok) => setTimeout(ok, 250));
+  // Time to take in what Claude did.
   await new Promise((ok) => setTimeout(ok, 1500));
-  const view = (await (await get('/api/asks/asked', loggedIn())).json()) as AskView;
-  assert.deepEqual([view.turns[0]!.state, view.change!.meals[0]!.after!.recipe.items[0]!.amount, claude.sent.length], ['answered', 50, 1]);
-  assert.equal((await post(`/api/plan-changes/${view.change!.id}/accept`, {})).status, 200);
+  assert.equal((await post('/api/notices/x/close', {}, {})).status, 401);
+  assert.equal((await post('/api/logged', { foods: [{ ingredient_id: 'asked', amount: 100, unit: 'g' }] })).status, 200);
+  for (let i = 0; i < 75 && !claude.sent.length; i++) await new Promise((ok) => setTimeout(ok, 1000));
+  await new Promise((ok) => setTimeout(ok, 1500));
+  const { notice } = (await (await get('/api/talk', loggedIn())).json()) as { notice: NoticeView };
+  assert.deepEqual([notice.why, notice.change!.meals[0]!.after!.recipe.items[0]!.amount, claude.sent.length], [['Today: 250 kcal, 50 over the target'], 75, 1]);
+  assert.equal((await post(`/api/plan-changes/${notice.change!.id}/accept`, {})).status, 200);
+  assert.equal(((await (await get('/api/talk', loggedIn())).json()) as { notice: NoticeView | null }).notice, null);
 });
 
 test('talking to Claude: a tool and the answer, each with its own alarm', async () => {

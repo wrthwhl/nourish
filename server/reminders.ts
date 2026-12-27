@@ -32,6 +32,8 @@ export class Reminders extends Tables {
   private plan: Plan;
   private site: string;
   private sender: Sender;
+  /** What Claude noticed, when it cannot wait until the app is opened. */
+  notices: () => Reminder[] = () => [];
   constructor(sql: Sql, plan: Plan, site: string, sender: Sender = send) {
     super(sql);
     this.plan = plan;
@@ -113,6 +115,7 @@ export class Reminders extends Tables {
     const all = [
       ...tasks.filter((t) => settings[t.about]).map((t) => ({ reminder: taskReminder(t), since: Date.parse(t.updated_at) })),
       ...(settings.cook ? cooking.map((m) => ({ reminder: cookReminder(m), since: Date.parse(m.updated_at) })) : []),
+      ...this.notices().map((reminder) => ({ reminder, since: 0 })),
       ...take.flatMap(({ date, take }) => takeReminders(date, take).map((reminder) => ({ reminder, since: Math.max(...take.map((d) => Date.parse(d.created_at))) }))),
     ];
     const sent = new Map(this.all("SELECT id, due_at, sent_at, answer FROM reminders WHERE deleted_at IS NULL").map((r) => [r.id as string, r as Sent]));
