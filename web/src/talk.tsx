@@ -58,6 +58,9 @@ export function Notice({ reload = [], talk }: { reload?: string[]; talk?: () => 
 const isSeen = (n: NoticeView) => { try { return localStorage.getItem(NOTICED) === n.id; } catch { return true; } };
 /** The round button loses its dot. */
 let noticeSeen = () => {};
+let atStart = false;
+/** Opens the sheet once the app is there. It does not listen yet: a link from anywhere could lead here. */
+export const talkAtStart = () => void (atStart = true);
 
 /** Where Claude cannot know what is meant, the text is only begun. */
 const QUICK: [name: string, text: string, ask: boolean][] = [
@@ -121,6 +124,12 @@ export function Talk({ path, menu }: { path: string; menu?: (claude?: ComponentC
     asked.current = '';
     if (last.spoken && aloud && last.answer && document.visibilityState === 'visible') speak(last.answer);
   }, [shown, last?.id, thinking]);
+  useEffect(() => {
+    if (!data || !atStart) return;
+    atStart = false;
+    setOwn(newNotice);
+    setShown(true);
+  }, [!data]);
   useLayoutEffect(() => {
     if (shown && !sheet.current?.open) sheet.current?.showModal();
     if (shown) end.current?.scrollIntoView({ block: 'start' });

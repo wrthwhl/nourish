@@ -1,6 +1,7 @@
 // What was ticked or logged without internet: kept on the phone, sent in order later. Also keeps the copies up to date.
 import type { MealView, WeekView } from '../../server/plan.ts';
 import { addDays, monday, today } from '../../shared/plan.ts';
+import type { Task } from '../../shared/schema.ts';
 import { ApiError, changed, fetchCopy, isOffline, reloadShown, request, send } from './data.ts';
 import { keepOnly, keeping } from './keep.ts';
 
@@ -84,15 +85,44 @@ async function run() {
   } else changed();
 }
 
-/** Shows ticks that are not sent yet. Version 0 means: only on this phone. The totals stay as Nourish calculated them. */
-export function withWaiting(week: WeekView, list = waiting()): WeekView {
-  const ticks = new Map(list.flatMap((w) => (w.kind === 'tick' && !w.refused ? [[w.id, w] as const] : [])));
+// ---------- ticks on their way ----------
+
+/** Shown as ticked from the tap on, while they are being sent. Not kept: they are done in a moment, or wait above. */
+export type OnItsWay = { id: string; status: 'eaten' | 'skipped' | 'done' | 'dropped' | 'open'; at: string };
+let onTheirWay: OnItsWay[] = [];
+export const isOnItsWay = (id: string) => onTheirWay.some((t) => t.id === id);
+let line: Promise<unknown> = Promise.resolve();
+
+/** Shows the ticks at once and sends them after those before, so an older answer never replaces a newer one. */
+export function atOnce<T>(ticks: OnItsWay[], sendThem: () => Promise<T>): Promise<T> {
+  onTheirWay = [...onTheirWay, ...ticks];
+  changed();
+  const mine = line.then(sendThem).finally(() => {
+    onTheirWay = onTheirWay.filter((t) => !ticks.includes(t));
+    changed();
+  });
+  line = mine.catch(() => {});
+  return mine;
+}
+/** After everything that is on its way. */
+export const afterTicks = <T>(what: () => Promise<T>): Promise<T> => atOnce([], what);
+
+/** Shows ticks that are not saved yet. Version 0 means: only on this phone, -1: on its way. The totals stay as Nourish calculated them. */
+export function withWaiting(week: WeekView, list = waiting(), moving = onTheirWay): WeekView {
+  const ticks = new Map<string, { status: OnItsWay['status']; at: string; version: number }>([
+    ...list.flatMap((w) => (w.kind === 'tick' && !w.refused ? [[w.id, { status: w.status, at: w.at, version: 0 }] as const] : [])),
+    ...moving.map((t) => [t.id, { ...t, version: -1 }] as const),
+  ]);
   if (!ticks.size) return week;
   const meal = (m: MealView): MealView => {
     const t = ticks.get(m.id);
-    return !t || m.eaten ? m : { ...m, eaten: { id: m.id, status: t.status, at: t.at, version: 0, created_at: t.at, updated_at: t.at } };
+    return !t || m.eaten || (t.status !== 'eaten' && t.status !== 'skipped') ? m : { ...m, eaten: { id: m.id, status: t.status, at: t.at, version: t.version, created_at: t.at, updated_at: t.at } };
   };
-  return { ...week, days: week.days.map((d) => ({ ...d, meals: d.meals.map(meal) })) };
+  const task = (x: Task): Task => {
+    const t = ticks.get(x.id);
+    return t && (t.status === 'done' || t.status === 'dropped' || t.status === 'open') ? { ...x, status: t.status } : x;
+  };
+  return { ...week, days: week.days.map((d) => ({ ...d, meals: d.meals.map(meal), tasks: d.tasks.map(task) })) };
 }
 
 // ---------- the copies ----------

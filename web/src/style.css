@@ -164,11 +164,19 @@ small { font-size: 0.9rem; }
 .bowl .moves { transition: transform 1.2s cubic-bezier(0.3, 0.7, 0.3, 1); }
 @media (prefers-reduced-motion: reduce) { .bowl .moves { transition: none; } }
 /* Room for the bowl below timers and the login message. */
-.timers ~ nav, .login ~ nav { margin-top: 28px; }
+.timers ~ nav, .login ~ nav, .undo ~ nav { margin-top: 28px; }
 .dock .today[aria-current] .bowl { background: var(--card); border: 2px solid var(--teal); }
 .timers { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .timers button { background: var(--teal); color: var(--on-teal); border-radius: 12px; padding: 0 14px; font-variant-numeric: tabular-nums; }
 .timers .done { background: var(--bad); color: var(--bg); }
+.timers small { width: 100%; }
+.undo { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 8px; padding: 0 6px 0 14px; min-height: 48px; border-radius: 12px; background: var(--ink); color: var(--bg); animation: rise 0.2s; }
+/* A card whose question turned out not to be needed. */
+.card:empty { display: none; }
+.undo span { flex: 1; min-width: 0; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.undo button, .undo a { flex: none; display: flex; align-items: center; min-height: 48px; padding: 0 8px; font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .undo { animation: none; } }
 .cook-buttons { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
 .cook-buttons button { min-height: 68px; border-radius: 16px; font-weight: 700; font-size: 1.15rem; }
 .cook-buttons button:not(.primary) { background: var(--card); border: 1px solid var(--line); }

@@ -5,6 +5,12 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "shortcuts": [
+    { "name": "Ate something", "url": "/?go=ate", "icons": [{ "src": "/shortcut-ate.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Talk to Claude", "short_name": "Claude", "url": "/?go=claude", "icons": [{ "src": "/shortcut-claude.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Shopping list", "short_name": "Shopping", "url": "/?go=shopping", "icons": [{ "src": "/shortcut-shopping.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Pantry", "url": "/?go=pantry", "icons": [{ "src": "/shortcut-pantry.png", "sizes": "96x96", "type": "image/png" }] }
+  ],
   "background_color": "#0E1613",
   "theme_color": "#0E1613",
   "icons": [

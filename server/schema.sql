@@ -300,6 +300,15 @@ CREATE TABLE IF NOT EXISTS reminders (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- Timers that are running in cook mode, so they also ring when the phone is locked. Forgotten a day after they rang.
+CREATE TABLE IF NOT EXISTS timers (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  url TEXT NOT NULL, -- the page it was started on
+  due_at TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 -- Things to do on a day besides meals, such as prep or shopping. Shares the order of the day with the meals.
 CREATE TABLE IF NOT EXISTS tasks (
   id TEXT PRIMARY KEY,

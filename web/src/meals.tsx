@@ -5,9 +5,12 @@ import type { DayView, MealView } from '../../server/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
 import type { Task } from '../../shared/schema.ts';
 import { useConfirm, type Ticked } from './confirm.tsx';
-import { useNet } from './data.ts';
+import { load, post, useNet } from './data.ts';
+import { feel } from './feel.ts';
 import { Link } from './nav.tsx';
-import { forgetWaiting, isSending } from './waiting.ts';
+import { useChange } from './plan.tsx';
+import { offerUndo } from './undo.tsx';
+import { afterTicks, atOnce, forgetWaiting, isOnItsWay, isSending } from './waiting.ts';
 
 /** No steps, but enough ingredients to want the list open. Not for a coffee with milk. */
 export const makes = (m: MealView) => m.recipe.items.filter((i) => i.amount > 0).length > 2;
@@ -33,13 +36,28 @@ export async function clearNotifications(start: string) {
 type Props = { entries: Entry[]; reload: string; confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren; add: ComponentChildren; /** Some rows of the day are not in the list, so there is no "All eaten". */ part?: boolean };
 
 export function MealList({ entries, reload, confirm, busy: moving, move, info, add, part = false }: Props) {
-  const { eat, skip, change, busy: saving, message, result } = useConfirm([reload], (id) => ticked(entries.find((m) => m.id === id)!.meal!));
-  const busy = saving || moving;
+  const { eat, skip, change, message: refused, result } = useConfirm([reload], (id) => ticked(entries.find((m) => m.id === id)!.meal!));
+  const tasks = useChange('kitchen', reload);
+  const message = refused || tasks.message;
+  const busy = moving;
   /** Without internet only meals can be ticked. */
   const { offline } = useNet();
   const setTask = (t: Task, status: Task['status']) => {
     if (status !== 'open') void clearNotifications(`task/${t.id}/`).catch(() => {});
-    return change({ kind: 'task', id: t.id, base_version: t.version, data: { status } });
+    if (isOnItsWay(t.id)) return;
+    feel('tick');
+    const saved = atOnce([{ id: t.id, status, at: '' }], () => tasks.change({ kind: 'task', id: t.id, base_version: t.version, data: { status } }));
+    if (status !== 'open') offerUndo(`${status === 'done' ? 'Done' : 'Not needed'}: ${t.title}`, saved, async () => {
+      if (!(await saved)) return;
+      try {
+        await afterTicks(async () => {
+          const { version } = await load<Task>(`tasks/${t.id}`);
+          await post('plan', { changes: [{ kind: 'task', id: t.id, base_version: version, data: { status: 'open' } }] }, ['kitchen', reload]);
+        });
+      } catch (e) {
+        return `Not undone: ${(e as Error).message}`;
+      }
+    });
   };
   const list = useRef<HTMLUListElement>(null);
   const [drag, setDrag] = useState<{ from: number; to: number; dy: number; height: number }>();
@@ -51,6 +69,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
     const rows = [...list.current!.children].slice(0, entries.length).map((li) => li.getBoundingClientRect());
     start.current = { x: e.clientX, y: e.clientY + scrollY, middles: rows.map((r) => r.top + scrollY + r.height / 2), height: rows[from]!.height };
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    feel('grab');
   };
   /** Up or down moves the row. Sideways it is a swipe that began on the handle. */
   const pull = (e: PointerEvent, from: number) => {
@@ -93,7 +112,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
           const words = t ? ['Done', 'Not needed'] as const : ['Eaten', 'Skipped'] as const;
           const yes = () => (t ? setTask(t, 'done') : eat([e.id]));
           const unsent = m?.eaten?.version === 0;
-          const locked = busy || (unsent ? isSending(e.id) : offline && (!!t || !!state));
+          const locked = busy || isOnItsWay(e.id) || (unsent ? isSending(e.id) : offline && (!!t || !!state));
           const undo = () => (unsent ? forgetWaiting(e.id) : t ? setTask(t, 'open') : change({ kind: 'eaten', id: e.id, base_version: m!.eaten!.version, data: null }));
           return (
             <li key={e.id} class={`${state} ${t ? 'task' : ''} ${drag?.from === i ? 'dragged' : drag ? 'giving-way' : ''}`} style={{ transform: shift(i) }}>
@@ -128,7 +147,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
       {((confirm && open.length > 0) || entries.some((e) => e.task?.status === 'open')) && (
         <div class="row under">
           <small class="quiet">{confirm && open.length > 0 ? 'Swipe right: eaten. Left: skipped.' : 'Swipe right: done. Left: not needed.'}</small>
-          {confirm && !part && open.length > 1 && <button class="link" disabled={busy} onClick={() => eat(open.map((m) => m.id))}>All eaten</button>}
+          {confirm && !part && open.length > 1 && <button class="link" onClick={() => eat(open.map((m) => m.id))}>All eaten</button>}
         </div>
       )}
     </>
@@ -164,6 +183,8 @@ export function Swipe({ on, words, right, left, children }: { on: boolean; words
             s.sideways = swiped.current = true;
             e.currentTarget.setPointerCapture(e.pointerId);
           }
+          // Felt where letting go starts to count.
+          if (Math.abs(x) >= FAR && Math.abs(dx) < FAR) feel('far');
           setDx(x);
         }}
         onPointerUp={() => end(true)} onPointerCancel={() => end(false)}

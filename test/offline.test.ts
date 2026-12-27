@@ -29,7 +29,7 @@ put('caches', {
 
 const data = await import('../web/src/data.ts');
 const { removeAll, recall, keepAgain } = await import('../web/src/keep.ts');
-const { check, flush, later, refreshCopies, tryAgain, waiting, withWaiting, arrivedMeals, seenArrived, freshAt, forgetWaiting } = await import('../web/src/waiting.ts');
+const { check, flush, later, refreshCopies, tryAgain, waiting, withWaiting, arrivedMeals, seenArrived, freshAt, forgetWaiting, atOnce, afterTicks, isOnItsWay } = await import('../web/src/waiting.ts');
 
 type Net = 'on' | 'off' | 'answer lost' | 'login expired' | 'broken' | 'hotel page';
 let net: Net;
@@ -186,4 +186,25 @@ test('only the installed app keeps a copy by itself', async () => {
   await refreshCopies();
   installed = false;
   assert.ok(copies.size > 5);
+});
+
+test('a tick shows from the tap on, goes out after the one before, and is gone when it was refused', async () => {
+  plan.change([{ kind: 'task', id: 't', base_version: null, data: { date: today(), title: 'Thaw' } }]);
+  const week = plan.week(today()) as WeekView;
+  const day = () => withWaiting(week).days.find((d) => d.date === today())!;
+  const order: string[] = [];
+  let go = () => {};
+  const first = atOnce([{ id: tick().id, status: 'eaten', at: '' }], () => new Promise<void>((ok) => { go = () => { order.push('first'); ok(); }; }));
+  const second = atOnce([{ id: 't', status: 'done', at: '' }], async () => { order.push('second'); throw new Error('refused'); });
+  const undo = afterTicks(async () => void order.push('undo'));
+  assert.deepEqual([day().meals[0]!.eaten!.status, day().meals[0]!.eaten!.version, day().tasks[0]!.status], ['eaten', -1, 'done']);
+  await new Promise((ok) => setTimeout(ok));
+  assert.deepEqual(order, []);
+  go();
+  await first;
+  await assert.rejects(second, /refused/);
+  await undo;
+  assert.deepEqual(order, ['first', 'second', 'undo']);
+  assert.ok(!isOnItsWay('t'));
+  assert.deepEqual([day().meals[0]!.eaten, day().tasks[0]!.status], [null, 'open']);
 });

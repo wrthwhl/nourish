@@ -12,6 +12,14 @@ const phoneSchema = z.object({
   p256dh: z.string().regex(/^[\w-]{87}$/),
   auth: z.string().regex(/^[\w-]{22}$/),
 });
+const timerSchema = z.object({
+  id: z.string().regex(/^[\w-]{1,40}$/),
+  label: z.string().trim().min(1).transform((s) => s.slice(0, 100)),
+  /** Seconds from now, because the clock of the phone can be wrong. */
+  seconds: z.number().positive().max(48 * 3600),
+  /** A page of the app, nothing else. */
+  url: z.string().max(200).regex(/^\/(?![/\\])/),
+});
 const answerSchema = z.object({ id: z.string(), action: z.enum(['done', 'later']) });
 
 export type Reply = 'done' | 'later' | null;
@@ -24,6 +32,10 @@ const TEST_REMINDER: Reminder = {
   id: TEST, times: [], useful: 600_000, later: 60_000, title: 'Test reminder', body: 'It works. Try the buttons.', url: '/reminders',
   actions: [{ action: 'done', title: 'Done' }, { action: 'later', title: 'Later' }],
 };
+/** The notification of a timer has this in front of its id. sw.js knows it too. */
+const TIMER = 'timer/';
+/** Later than this, a timer that rings only confuses. */
+const TIMER_USEFUL = 10 * 60_000;
 /** What was sent is forgotten after this time. */
 const KEEP = 30 * 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -72,6 +84,17 @@ export class Reminders extends Tables {
   test(now = Date.now()) {
     if (!this.phones().length) throw new StoreError(400, 'Turn on reminders first');
     this.put('reminders', { id: TEST, due_at: iso(now + TEST_IN), sent: 0, sent_at: null, answer: null, answered_at: null });
+  }
+
+  /** Also rings for a timer that is running on the phone. Sent twice, it is still one. `rings` is false when no phone gets reminders. */
+  startTimer(input: unknown, now = Date.now()): { rings: boolean } {
+    const { id, label, seconds, url } = parse(timerSchema, input);
+    this.sql.all('DELETE FROM timers WHERE due_at < ?', iso(now - 86_400_000));
+    this.put('timers', { id, label, url, due_at: iso(now + seconds * 1000) });
+    return { rings: this.phones().length > 0 };
+  }
+  stopTimer(id: string) {
+    this.sql.all('DELETE FROM timers WHERE id = ?', id);
   }
 
   answer(input: unknown, now = Date.now()) {
@@ -124,6 +147,12 @@ export class Reminders extends Tables {
     if (test?.due_at) out.push({ at: Date.parse(test.due_at), id: TEST, reminder: TEST_REMINDER, until: now + TEST_REMINDER.useful });
     // Without a phone there is nobody to remind.
     if (!this.phones().length) return out;
+    for (const t of this.all('SELECT id, label, url, due_at FROM timers WHERE deleted_at IS NULL')) {
+      const id = TIMER + t.id;
+      const at = Date.parse(t.due_at);
+      if (sent.has(id) || at + TIMER_USEFUL <= now) continue;
+      out.push({ at, id, until: at + TIMER_USEFUL, reminder: { id, times: [at], useful: TIMER_USEFUL, later: 0, title: 'Time is up', body: t.label, url: t.url, actions: [] } });
+    }
     for (const { reminder: r, since } of all) {
       if (!r) continue;
       const at = nextTime(r, sent.get(r.id), now, since);

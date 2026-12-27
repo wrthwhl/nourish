@@ -38,7 +38,7 @@ export function SoFar({ day }: { day: DayView }) {
 export function NextMeal({ day, reload }: { day: DayView; reload: string }) {
   const meal = nextMeal(day.meals);
   const confirm = useConfirm([reload], (id) => ticked(day.meals.find((m) => m.id === id)!), true);
-  const { eat, skip, busy, message, result } = confirm;
+  const { eat, skip, message, result } = confirm;
   if (!meal) return result ? <section class="card">{result}</section> : null;
   const title = meal.recipe.title;
   const cooks = meal.can_cook || makes(meal);
@@ -55,8 +55,8 @@ export function NextMeal({ day, reload }: { day: DayView; reload: string }) {
         {message && <p class="bad" role="alert">{message}</p>}
         <div class="row">
           {cooks && <Link class="button primary" to={`/meal/${meal.id}/cook`}>{meal.can_cook ? 'Start cooking' : 'Make it'}</Link>}
-          <button class={cooks ? 'button' : 'primary'} disabled={busy} onClick={() => eat([meal.id])}>Eaten</button>
-          <button class="link" disabled={busy} onClick={() => skip(meal.id)}>Skip</button>
+          <button class={cooks ? 'button' : 'primary'} onClick={() => eat([meal.id])}>Eaten</button>
+          <button class="link" onClick={() => skip(meal.id)}>Skip</button>
         </div>
       </section>
     </>

@@ -394,3 +394,41 @@ test('stopped ones leave the day but keep their history, and Claude can be undon
   plan.resolve(c.id, 'undo');
   assert.equal(plan.supplements().supplements.length, 0);
 });
+
+test('a timer rings once on the phone, at the right second', async () => {
+  ready();
+  const timer = { id: 'a1', label: 'Simmer the lentils', seconds: 90, url: '/meal/x/cook' };
+  assert.deepEqual(r.startTimer(timer, T), { rings: true });
+  // Sent again because the answer got lost.
+  r.startTimer({ ...timer, seconds: 80 }, T + 10_000);
+  assert.equal(r.next(T), T + 90_000);
+  await r.run(T + 89_000);
+  assert.equal(sent.length, 0);
+  await Promise.all([r.run(T + 90_000), r.run(T + 90_000)]);
+  assert.deepEqual(sent, [{ id: 'timer/a1', title: 'Time is up', body: 'Simmer the lentils', url: '/meal/x/cook', actions: [] }]);
+  assert.equal(r.next(T + 90_000), null);
+});
+
+test('a stopped timer stays quiet, one that failed is tried again, but not for long', async () => {
+  ready();
+  const timer = { id: 'a1', label: 'Rice', seconds: 60, url: '/r/x/cook' };
+  r.startTimer(timer, T);
+  r.stopTimer('a1');
+  assert.equal(r.next(T), null);
+  r.startTimer(timer, T);
+  result = 'failed';
+  await assert.rejects(r.run(T + 60_000));
+  assert.equal(r.next(T + 60_000), T + 60_000);
+  assert.equal(r.next(T + 60_000 + 10 * 60_000), null);
+});
+
+test('a timer without a phone that gets reminders says so', () => {
+  start();
+  assert.deepEqual(r.startTimer({ id: 'a1', label: 'Rice', seconds: 60, url: '/r/x/cook' }, T), { rings: false });
+});
+
+test('a timer only opens pages of the app', () => {
+  ready();
+  for (const url of ['https://evil.example', '//evil.example', '/\\evil.example', 'r/x']) assert.throws(() => r.startTimer({ id: 'a1', label: 'Rice', seconds: 60, url }, T), url);
+  for (const seconds of [0, -5, 1e9]) assert.throws(() => r.startTimer({ id: 'a1', label: 'Rice', seconds, url: '/' }, T));
+});

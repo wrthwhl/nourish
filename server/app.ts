@@ -101,6 +101,13 @@ export function createApp({ store, plan, reminders, notices, talk, purse, ear }:
       return c.json({ ok: true });
     });
   }
+  if (reminders) {
+    app.post('/api/timers', async (c) => c.json(reminders.startTimer(await body(c))));
+    app.post('/api/timers/stop', async (c) => {
+      reminders.stopTimer(String((await body(c)).id));
+      return c.json({ ok: true });
+    });
+  }
   if (purse) {
     app.get('/api/claude', (c) => c.json({ ...purse.overview(), notices: notices?.active() ?? false }));
     app.post('/api/claude', async (c) => {

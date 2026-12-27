@@ -5,34 +5,61 @@ import { formatAmount, formatFood } from '../../shared/amounts.ts';
 import { today } from '../../shared/plan.ts';
 import type { PlanChangeInput } from '../../shared/schema.ts';
 import type { LeftNow, LessInBox, OpenMeal } from '../../shared/stock.ts';
-import { load, useChanges } from './data.ts';
+import { load, post, useChanges } from './data.ts';
+import { feel } from './feel.ts';
 import { Link } from './nav.tsx';
 import { shortDate, useChange } from './plan.tsx';
-import { forgetWaiting, isSending, later, waiting, type Tick } from './waiting.ts';
+import { offerUndo } from './undo.tsx';
+import { afterTicks, atOnce, forgetWaiting, isOnItsWay, isSending, later, waiting, type Tick } from './waiting.ts';
 
 /** What is known about a meal when it is ticked. `version` as it is on the screen. */
 export type Ticked = { title: string; date: string; version?: number };
 
 /** `link`: offers to correct a meal right after it was eaten. `busy` is for ticking, which also works without internet, `locked` for the rest. */
 export function useConfirm(reload: string[], meal: (id: string) => Ticked, link = false) {
-  const { message, busy: locked, sending: busy, run, change } = useChange('kitchen', ...reload);
+  const { message, busy: locked, run, change } = useChange('kitchen', ...reload);
   const [done, setDone] = useState<{ ids: string[]; title: string }>();
-  const tick = (ids: string[], status: Tick['status']) => {
+  const tick = async (all: string[], status: Tick['status']) => {
+    // A second tap on the same meal.
+    const ids = all.filter((id) => !isOnItsWay(id));
+    if (!ids.length) return;
     const at = new Date().toISOString();
-    setDone(undefined);
-    return run('plan', { changes: ids.map((id): PlanChangeInput => ({ kind: 'eaten', id, data: { status } })) },
-      () => later(...ids.map((id): Tick => ({ kind: 'tick', id, status, at, ...meal(id) }))));
-  };
-  const eat = async (ids: string[]) => {
     const name = ids.length === 1 ? meal(ids[0]!).title : `${ids.length} meals`;
-    if ((await tick(ids, 'eaten')) === true) setDone({ ids, title: `${name}: eaten` });
+    const known = ids.map((id): Tick => ({ kind: 'tick', id, status, at, ...meal(id) }));
+    feel('tick');
+    setDone(undefined);
+    const saved = atOnce(ids.map((id) => ({ id, status, at })), () => run('plan', { changes: ids.map((id): PlanChangeInput => ({ kind: 'eaten', id, data: { status } })) }, () => later(...known)));
+    offerUndo(`${status === 'eaten' ? 'Eaten' : 'Skipped'}: ${name}`, saved, async () => {
+      if (!(await saved)) return;
+      const problem = await afterTicks(() => takeBack(ids, reload));
+      if (!problem) setDone(undefined);
+      return problem;
+    }, link && status === 'eaten' && ids.length === 1 ? `/meal/${ids[0]}` : undefined);
+    if ((await saved) === true && status === 'eaten') setDone({ ids, title: `${name}: eaten` });
   };
   const then = (...changes: PlanChangeInput[]) => {
     setDone(undefined);
     return change(...changes);
   };
   const result = done && <Left key={done.ids.join()} {...done} link={link} reload={reload} close={() => setDone(undefined)} />;
-  return { eat, skip: (id: string) => tick([id], 'skipped'), change: then, busy, locked, message, result };
+  return { eat: (ids: string[]) => tick(ids, 'eaten'), skip: (id: string) => tick([id], 'skipped'), change: then, locked, message, result };
+}
+
+/** Undoes ticks that were just made. Gives back what went wrong. */
+async function takeBack(ids: string[], reload: string[]): Promise<string | undefined> {
+  const kept = ids.filter((id) => waiting().some((w) => w.id === id));
+  if (kept.some(isSending)) return 'It is being sent. Undo it on the meal in a moment.';
+  kept.forEach(forgetWaiting);
+  try {
+    const changes: PlanChangeInput[] = [];
+    for (const id of ids.filter((i) => !kept.includes(i))) {
+      const { eaten } = await load<MealView>(`meals/${id}`);
+      if (eaten) changes.push({ kind: 'eaten', id, base_version: eaten.version, data: null });
+    }
+    if (changes.length) await post('plan', { changes }, ['kitchen', ...reload, ...ids.map((id) => `meals/${id}`)]);
+  } catch (e) {
+    return `Not undone: ${(e as Error).message}`;
+  }
 }
 
 /** Boxes that had less than planned, and food counted the same day: what should be left, so Marco can compare it with what is there. */
@@ -73,7 +100,7 @@ export function Left({ ids, title, link = false, reload, close }: { ids: string[
   // One question per food: an almost empty box has its own.
   const foods = data?.left.filter((f) => !data.rest.some((r) => f.key === `c/${r.component_id}`));
   if (!foods?.length && (less?.length || asking)) return <div class="ask" role="status"><p><b>{title}.</b></p>{message && <p class="bad" role="alert">{message}</p>}{less}{asked}<div class="row"><button class="link" onClick={close}>OK</button>{correct}</div></div>;
-  if (!foods?.length) return correct ? <div class="confirm" role="status"><span class="name"><b>{title}</b></span>{correct}</div> : null;
+  if (!foods?.length) return null;
   const pick = async (f: LeftNow) => {
     if (await change(...f.fix.map(({ id, base_version, amount }): PlanChangeInput => ({ kind: 'stock', id, base_version, data: { amount } })))) setPicked([...picked, f.key]);
   };
@@ -102,8 +129,8 @@ export function Left({ ids, title, link = false, reload, close }: { ids: string[
 /** Meals that are still open, by day. */
 export function ConfirmCard({ meals: all, reload, folded = false }: { meals: OpenMeal[]; reload: string[]; folded?: boolean }) {
   useChanges();
-  const meals = all.filter((m) => !waiting().some((w) => w.id === m.id && !w.refused));
-  const { eat, skip, busy, message, result } = useConfirm(reload, (id) => all.find((m) => m.id === id)!);
+  const meals = all.filter((m) => !isOnItsWay(m.id) && !waiting().some((w) => w.id === m.id && !w.refused));
+  const { eat, skip, message, result } = useConfirm(reload, (id) => all.find((m) => m.id === id)!);
   if (!meals.length) return result ? <section class="card">{result}</section> : null;
   const days = [...Map.groupBy(meals, (m) => m.date)];
   const heading = `${meals.length} ${meals.length === 1 ? 'meal' : 'meals'} not confirmed`;
@@ -117,11 +144,11 @@ export function ConfirmCard({ meals: all, reload, folded = false }: { meals: Ope
           {list.map((m) => (
             <div class="confirm" key={m.id}>
               <span class="name">{m.title}{m.role !== m.title && <small> {m.role}</small>}</span>
-              <button disabled={busy} aria-label={`Eaten: ${m.title}`} onClick={() => eat([m.id])}>Eaten</button>
-              <button disabled={busy} aria-label={`Skipped: ${m.title}`} onClick={() => skip(m.id)}>Skipped</button>
+              <button aria-label={`Eaten: ${m.title}`} onClick={() => eat([m.id])}>Eaten</button>
+              <button aria-label={`Skipped: ${m.title}`} onClick={() => skip(m.id)}>Skipped</button>
             </div>
           ))}
-          {list.length > 1 && <button class="link" disabled={busy} onClick={() => eat(list.map((m) => m.id))}>All eaten</button>}
+          {list.length > 1 && <button class="link" onClick={() => eat(list.map((m) => m.id))}>All eaten</button>}
         </div>
       ))}
     </>
@@ -131,9 +158,10 @@ export function ConfirmCard({ meals: all, reload, folded = false }: { meals: Ope
 
 export function MealConfirm({ meal, reload }: { meal: MealView; reload: string[] }) {
   useChanges();
-  const { eat, skip, change, busy, locked, message, result } = useConfirm(reload, () => ({ title: meal.recipe.title, date: meal.date, version: meal.version }));
+  const { eat, skip, change, locked, message, result } = useConfirm(reload, () => ({ title: meal.recipe.title, date: meal.date, version: meal.version }));
   const e = meal.eaten;
   const w = e ? undefined : waiting().find((x): x is Tick => x.kind === 'tick' && x.id === meal.id && !x.refused);
+  const moving = !e && isOnItsWay(meal.id);
   if (meal.date > today() && !e) return null;
   return (
     <>
@@ -144,7 +172,8 @@ export function MealConfirm({ meal, reload }: { meal: MealView; reload: string[]
           <button class="link" disabled={locked} onClick={() => change({ kind: 'eaten', id: meal.id, base_version: e.version, data: null })}>Undo</button></>
           : w ? <><span class="name"><b>{w.status === 'eaten' ? 'Eaten' : 'Skipped'}</b><small class="note">Not sent yet. To change amounts, wait until it is.</small></span>
             <button class="link" disabled={isSending(w.id)} onClick={() => forgetWaiting(w.id)}>Undo</button></>
-          : <><span class="name">Did you have this?</span><button disabled={busy} onClick={() => eat([meal.id])}>Eaten</button><button disabled={busy} onClick={() => skip(meal.id)}>Skipped</button></>}
+          : moving ? <span class="name" role="status"><b>Saving…</b></span>
+          : <><span class="name">Did you have this?</span><button onClick={() => eat([meal.id])}>Eaten</button><button onClick={() => skip(meal.id)}>Skipped</button></>}
       </div>
     </>
   );

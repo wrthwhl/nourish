@@ -24,8 +24,9 @@ import { RecipePage } from './recipe.tsx';
 import { PrepCook, PrepPage } from './prep.tsx';
 import { WeighPage } from './weigh.tsx';
 import './style.css';
-import { Talk } from './talk.tsx';
+import { Talk, talkAtStart } from './talk.tsx';
 import { Timers } from './timers.tsx';
+import { Undo } from './undo.tsx';
 
 function App() {
   const path = usePath();
@@ -66,6 +67,7 @@ function App() {
         {useLoginExpired() && (
           <div class="login" role="alert">Your login has expired. <button class="primary" onClick={logInAgain}>Log in again</button></div>
         )}
+        <Undo />
         <Timers />
         <Talk path={path} menu={cooking ? undefined : (claude) => <Menu path={path} claude={claude} />} />
         <div id="dock-slot" />
@@ -76,6 +78,12 @@ function App() {
 
 // Only there to reach the login, see logInAgain.
 if (location.search === '?login') history.replaceState(history.state, '', location.pathname);
+// From the shortcuts on the app icon, see manifest.webmanifest.
+const shortcut = new URLSearchParams(location.search).get('go');
+if (shortcut) {
+  history.replaceState(history.state, '', { ate: `/day/${today()}/ate`, shopping: '/shopping', pantry: '/stock' }[shortcut] ?? '/');
+  if (shortcut === 'claude') talkAtStart();
+}
 // The app opens on today. The opening screen stays until there is something to show.
 if (location.pathname === '/') history.replaceState(history.state, '', `/day/${today()}`);
 startOffline();

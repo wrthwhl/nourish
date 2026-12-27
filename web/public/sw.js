@@ -49,12 +49,30 @@ async function page(request) {
 }
 
 self.addEventListener('push', (e) => {
-  const m = e.data.json();
-  // The same tag replaces the older notification instead of adding a second one.
-  e.waitUntil(self.registration.showNotification(m.title, {
-    body: m.body, tag: m.id, renotify: true, icon: '/icon-192.png', badge: '/badge.png', data: m, actions: m.actions,
-  }));
+  e.waitUntil(show(e.data.json()));
 });
+
+async function show(m) {
+  const timer = m.id.startsWith('timer/');
+  if (timer && (await ringsInApp(m.id.slice('timer/'.length)))) return;
+  // The same tag replaces the older notification instead of adding a second one.
+  await self.registration.showNotification(m.title, {
+    body: m.body, tag: m.id, renotify: true, icon: '/icon-192.png', badge: '/badge.png', data: m, actions: m.actions,
+    ...(timer && { requireInteraction: true, vibrate: [300, 150, 300, 150, 500] }),
+  });
+}
+
+/** A timer that rings on the open screen needs no notification. Without an answer it gets one. */
+async function ringsInApp(timer) {
+  const open = (await self.clients.matchAll({ type: 'window' })).filter((c) => c.visibilityState === 'visible');
+  const answers = open.map((c) => new Promise((ok) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = (e) => ok(e.data === true);
+    setTimeout(() => ok(false), 1000);
+    c.postMessage({ timer }, [port2]);
+  }));
+  return (await Promise.all(answers)).includes(true);
+}
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
@@ -67,7 +85,8 @@ async function clicked(action, m) {
   const [open] = await self.clients.matchAll({ type: 'window' });
   if (!open) return self.clients.openWindow(m.url);
   await open.focus();
-  return open.navigate(m.url);
+  // Already there, as with most timers: loading it again would only take time.
+  return new URL(open.url).pathname === m.url ? undefined : open.navigate(m.url);
 }
 
 async function answer(action, id) {
