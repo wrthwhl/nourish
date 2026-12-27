@@ -290,7 +290,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Published on Dec 26
 - [ ] Try it on the phone, once while cooking. Watch the computing time on Cloudflare
 
-**C. Claude speaks up**: only when a change or unplanned food creates a new problem. Built on Dec 27, not published.
+**C. Claude speaks up**: only when a change or unplanned food creates a new problem. Built and published on Dec 27.
 - [x] Code finds the problems of the next three days (`shared/problems.ts`): off the targets, food to use up that no meal needs, a meal that lacks food. Only what is new or worse counts
 - [x] One minute after unplanned food, otherwise 10 minutes after the last change. Changes made with Claude are taken in without a question
 - [x] A dot on the button and a card on Today: accept, decline or talk about it. One at a time, at most five questions a day. What was declined does not come back, what is solved goes away
@@ -300,7 +300,8 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Claude sees the steps of the planned meals when the app asks by itself
 - [x] Tests, also with the real minute in Cloudflare's engine. The made-up Claude in the demo answers too
 - [ ] Test with the real Claude (`test/ai/run.ts`, four cases)
-- [ ] Publish, then see for a week whether it speaks up too often
+- [x] Published on Dec 27
+- [ ] See for a week whether it speaks up too often
 
 **One suggestion at a time** (Marco, Dec 27): two for the same day were open, each added up without the other.
 - [x] For the same days only one suggestion is open, wherever it comes from. A newer one replaces it, and Claude is told what got lost. Other days and planning rules stay separate
