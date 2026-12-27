@@ -348,7 +348,7 @@ test('Claude knows the open page, also when it is gone', async () => {
   const text = await seen('/stock');
   assert.match(text, /Magerquark \[quark\]: pack 1: 500 g.* \| pack 2: 250 g/);
   assert.match(text, /\[task thaw\] "Thaw the bread"/);
-  assert.match(text, /not at home\n.*Black pepper \[pepper\]/s);
+  assert.match(text, /not at home\n.*Black pepper \[pepper\]: (kcal|values unknown)/s);
 });
 
 test('the limit is reached in the middle: what is saved stays', async () => {

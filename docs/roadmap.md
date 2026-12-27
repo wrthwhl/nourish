@@ -306,6 +306,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] For the same days only one suggestion is open, wherever it comes from. A newer one replaces it, and Claude is told what got lost. Other days and planning rules stay separate
 - [x] What Claude suggests at the same time for one day becomes one suggestion, also tasks with meals, and the totals include all of it
 - [x] Claude sees open suggestions, also from earlier conversations
+- [x] Claude sees the values of every food the app knows. Before, it only had the name of what was neither at home nor planned, so it could not say what a beer would do to the day
 - [x] The buttons of the next meal no longer show through the menu
 
 **Titles of meals** (Dec 27): two different coffees were both called "Coffee".

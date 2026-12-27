@@ -1,4 +1,5 @@
 // What Claude gets to see, as plain text. Supplements and medicines never belong in here.
+import type { Ingredient } from '../shared/schema.ts';
 import { formatAmount, formatFood } from '../shared/amounts.ts';
 import { isDish, measure, recipeMacros, type Totals } from '../shared/macros.ts';
 import { addDays, today } from '../shared/plan.ts';
@@ -98,6 +99,10 @@ export function see({ store, plan }: App, versions: Context['versions'] = {}) {
     return list.length ? [`# Open suggestions, not accepted yet\n${list.join('\n')}`] : [];
   };
 
+  const perAmount = (i: Ingredient) => {
+    const all = (['kcal', 'protein_g', 'fat_g', 'carbs_g'] as const).map((n) => [n.replace('_g', ''), i[n]] as const);
+    return `${all.every(([, v]) => v === null) ? 'values unknown' : `${all.map(([n, v]) => `${n} ${v ?? 'unknown'}`).join(', ')} per 100 g ${i.values_state}`}${i.g_per_pc ? `, 1 piece = ${i.g_per_pc} g` : ''}`;
+  };
   const values = (known: Set<string>) => [...known].sort().flatMap((id) => {
     const [r, i] = [look.recipe(id), look.ingredient(id)];
     const by = r && measure(r);
@@ -106,9 +111,7 @@ export function see({ store, plan }: App, versions: Context['versions'] = {}) {
       const per = by.unit === 'pc' ? 1 : 100;
       return [`${id}: ${macros(Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, (v / by.size) * per])) as Totals)} per ${isDish(r) ? 'portion' : `100 g ${by.state}`}`];
     }
-    if (!i) return [];
-    const v = (['kcal', 'protein_g', 'fat_g', 'carbs_g'] as const).map((n) => `${n.replace('_g', '')} ${i[n] ?? 'unknown'}`).join(', ');
-    return [`${id}: ${v} per 100 g ${i.values_state}${i.g_per_pc ? `, 1 piece = ${i.g_per_pc} g` : ''}`];
+    return i ? [`${id}: ${perAmount(i)}`] : [];
   });
   /** Food at home and in these days. */
   const known = (all: Food[], shown: DayView[]) => new Set([...all.filter((f) => pantry(f)).map((f) => f.component_id ?? f.ingredient_id!), ...shown.flatMap((d) => d.meals).flatMap((m) => m.recipe.items.map((i) => i.component_id ?? i.ingredient_id!))]);
@@ -126,6 +129,7 @@ export function see({ store, plan }: App, versions: Context['versions'] = {}) {
     const names = (i: (typeof r.items)[number]) => (i.component_id ? look.recipe(i.component_id)?.title : look.ingredient(i.ingredient_id!)?.name) ?? i.key;
     return [
       `Recipe "${clean(r.title)}" [${r.id}], for ${r.base_servings} ${r.base_servings === 1 ? 'serving' : 'servings'}`, ...note('Notes', r.notes),
+      `One serving: ${macros(r.macros_per_serving.totals)}`,
       'Foods, by key:', ...r.items.map((i) => `${i.key}: ${formatFood(i.amount, i.unit, !!i.component_id)}${i.unit === 'g' && i.state !== 'as_sold' ? ` ${i.state}` : ''}, ${names(i)} [${i.component_id ?? i.ingredient_id}]`),
       stepsText(r.steps as MealView['recipe']['steps']),
     ].join('\n');
@@ -133,7 +137,7 @@ export function see({ store, plan }: App, versions: Context['versions'] = {}) {
   const now = () => `Now: ${weekday(today())} ${today()}, ${clock.format(new Date())}`;
   const rules = () => `# Planning rules of the user\n${(plan.rules()?.text ?? 'none').replace(/\bMarco\b/g, 'the user').split('\n').map(clean).filter(Boolean).join('\n')}`;
   const recipes = () => `# Recipes\n${store.listRecipes().map((r) => `${r.id}: ${clean(r.title)}`).join('\n')}`;
-  return { clean, look, stepsText, days, dayText, targets, total, values, known, mealText, recipeText, open, now, rules, recipes, versions };
+  return { clean, look, stepsText, days, dayText, targets, total, values, perAmount, known, mealText, recipeText, open, now, rules, recipes, versions };
 }
 
 /** What Claude sees when the app asks by itself. With a meal, that one is shown in full. */
@@ -227,7 +231,7 @@ export function talkContext(app: App, screen: Screen): TalkContext {
     `# Pantry\n${kitchen.foods.flatMap((f) => pantry(f, true) ?? []).filter(clean).join('\n')}`,
     `# Shopping list\n${lines.join('\n') || 'empty'}`,
     `# Values\n${eye.values(known).join('\n')}`,
-    `# Other foods the app knows, not at home\n${rest.map((i) => `${i.name} [${i.id}]`).join('\n') || 'none'}`,
+    `# Other foods the app knows, not at home\n${rest.map((i) => `${i.name} [${i.id}]: ${eye.perAmount(i)}`).join('\n') || 'none'}`,
     eye.recipes(), page(),
   ].filter(Boolean).join('\n\n');
   return { text, versions: eye.versions, packs };
