@@ -64,7 +64,13 @@ test('strangers are refused, the owner gets in', async () => {
 test('the connector works, and records survive a full round trip', async () => {
   await assert.rejects(connect(SITE, { key: 'wrong', fetch: viaApp }));
   const mac = await connect(SITE, { key: 'mac-key', fetch: viaApp });
-  const draft = JSON.parse(readFileSync(new URL('../../drafts/first-recipes.json', import.meta.url), 'utf8'));
+  const draft = {
+    ingredients: [{ id: 'lentils', name: 'Lentils', values_state: 'dry', kcal: 300, protein_g: 25, source: 'made up' }, { id: 'egg', name: 'Egg', g_per_pc: 50 }],
+    recipes: [
+      { id: 'eggs-on-lentils', title: 'Eggs on lentils', items: [{ key: 'e', ingredient_id: 'egg', amount: 2, unit: 'pc' }, { key: 'l', component_id: 'boiled-lentils', amount: 60, unit: 'g', state: 'dry' }], steps: [{ title: 'Eggs', phase: 'cook_now', timer_s: 120, text: 'Fry {e} and put them on {l}.' }] },
+      { id: 'boiled-lentils', title: 'Boiled lentils', component: { basis: 'dry', main_item: 'l', fridge_days: 4 }, items: [{ key: 'l', ingredient_id: 'lentils', amount: 200, unit: 'g', state: 'dry' }], steps: [{ title: 'Boil', phase: 'batch', text: 'Boil {l}.' }] },
+    ],
+  };
   await addMissing(mac, draft);
   const all = await readAll(mac);
   assert.equal(all.recipes.length, draft.recipes.length);

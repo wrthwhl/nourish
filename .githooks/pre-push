@@ -1,12 +1,13 @@
 #!/bin/sh
-# Stops a push that contains private words, in files or commit messages. Turn on with: git config core.hooksPath .githooks
-words=private/words.txt
-[ -s "$words" ] || { echo "pre-push: $words is missing, so nothing can be checked. Nothing pushed." >&2; exit 1; }
-found=0
-while read -r _ new _ old; do
-  case "$new" in *[!0]*) ;; *) continue ;; esac # a branch is deleted
-  case "$old" in *[!0]*) range="$old..$new" ;; *) range="$new" ;; esac
-  log=$(git log -p --format='%an %ae%n%B' "$range" --) || { echo "pre-push: cannot read $range. Pull first. Nothing pushed." >&2; exit 1; }
-  if printf '%s\n' "$log" | grep -v '^-' | grep -nEi -f "$words" >&2; then found=1; fi
+# Nothing private gets public: compares everything new with the real data before each push (scripts/check-private.ts).
+# It refuses when it cannot compare. Turn on with: git config core.hooksPath .githooks
+new=''
+while read -r ref hash _ _; do
+  case "$hash" in *[!0]*) ;; *) continue ;; esac # a branch is deleted
+  case "$ref" in refs/heads/main|HEAD) ;; *) echo "pre-push: only main is published, not $ref. Nothing pushed." >&2; exit 1 ;; esac
+  new="$new $hash"
 done
-[ $found = 0 ] || { echo "pre-push: private words found (above). Nothing pushed." >&2; exit 1; }
+[ -n "$new" ] || exit 0
+# Compared with what the server had at the last fetch. After a rewrite that is everything new.
+# shellcheck disable=SC2086
+node scripts/check-private.ts $new --not --remotes="$1" >&2 || { echo "pre-push: nothing pushed. What is fine goes into private/allowed.txt, with the reason." >&2; exit 1; }

@@ -136,6 +136,7 @@ Open
 - [x] Pantry: a box that is empty except for a rounding rest no longer stays on the list as "~0 g". Published on Dec 27
 - [x] The bowl in the menu fills up with the energy eaten, full where the target zone starts. Small drawings for recipes and meals, worked out from their foods. Published on Dec 27
 - [ ] More like a native app: timers that ring on a locked phone, shortcuts on the app icon, vibration, ticks that show at once with Undo (in progress: native-feel, since Dec 27)
+- [x] Before each push everything new is compared with the real data, and stopped if any of it is in there (`scripts/check-private.ts`). Real weights, targets and a first recipe draft are replaced by made-up ones
 - [ ] New pictures for the README once this is done
 - [ ] Reminder page: explain the error when a browser blocks push messages, and do not say "This phone" on a computer
 

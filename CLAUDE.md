@@ -5,7 +5,7 @@ Marco's kitchen app. What it should do and what is decided: `docs/spec.md`. What
 This repository is public. What is private stays on the Mac and is ignored by git: `CLAUDE.local.md` (notes for Claude), `private/` (old drafts, food values, notes), `wrangler.live.jsonc` (settings of the real app), `.mcp.json`, `data/`.
 
 ## Rules
-- Never put anything private into a commit, its message, a test or a screenshot: real meals, stock counts, supplements, places, people, addresses, paths on the Mac. Such notes go into `private/notes.md`. `.githooks/pre-push` looks for the words in `private/words.txt`, but it only knows those.
+- Never put anything private into a commit, its message, a test or a screenshot: real meals, stock counts, supplements, places, people, addresses, paths on the Mac. Such notes go into `private/notes.md`. Before each push `scripts/check-private.ts` compares everything new with the real data (last backup, `private/`, settings) and stops it. Checking is Claude's job, never Marco's: look at every finding, replace what is real with made-up values, and only then add what is harmless to `private/allowed.txt` with the reason. Look at a new picture before adding it to `private/pictures.txt`. It cannot see numbers that are nowhere in the data, or a meaning in other words, so read the changes too.
 - Build one stage at a time and ask Marco before starting the next.
 - Keep `docs/roadmap.md` current: update it in the same commit as the work.
 - Nothing is stored twice. Macros and views are calculated. If something cannot be counted, name it; never treat it as zero.
