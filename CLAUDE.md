@@ -15,6 +15,15 @@ This repository is public. What is private stays on the Mac and is ignored by gi
 - The app refuses everyone when a login setting is missing. Keep it that way.
 - Wording in the app: short, plain, metric. Phone first, big tap targets.
 
+## Working in parallel
+Several sessions may work here at the same time. So:
+- A session that changes files works in its own worktree with its own short-lived branch. Only reading needs none.
+- Create it from the local `main`, which is often ahead of GitHub: `git worktree add .claude/worktrees/<name> -b <name> main`, then `EnterWorktree` with that `path`. Not with `name`: that starts from GitHub's older state.
+- The main folder stays on `main` and is only for merging, pushing and publishing, by one session at a time. The private files are only there, so a push or deploy from a worktree fails. Never copy them over to get around that.
+- When the work is done and tested: show Marco, merge into `main` after his OK, run the tests again there, then remove the worktree and its branch. Never remove one with work that is not merged, or one of another session, without asking.
+- Commit only files you changed yourself, by name, never `git add -A`. If there are changes you did not make, leave them and tell Marco.
+- Packages come from the main folder's `node_modules`. Only a branch that changes packages needs its own `npm install`.
+
 ## Where things are
 - `shared/schema.ts`: the shape of every record. Start here for data changes, then `server/schema.sql`.
 - `shared/amounts.ts`, `shared/macros.ts`: scaling, units, macros.
