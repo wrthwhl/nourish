@@ -301,13 +301,17 @@ function DayTotal({ day }: { day: DayView }) {
   );
 }
 
+/** Nothing there yet: one line instead of an empty card. */
+export const Add = ({ what, open }: { what: string; open: () => void }) => <p class="add-row"><button onClick={open}>+ {what}</button></p>;
+
 export function NoteCard({ field, title, value, save }: { field: string; title: string; value: string; save: (v: string) => Promise<boolean> }) {
   const [draft, setDraft] = useDraft<string | undefined>(`${field}/note`, undefined);
+  if (!value && draft === undefined) return <Add what={title} open={() => setDraft('')} />;
   return (
     <section class="card">
       <h2>{title}</h2>
       {draft === undefined ? (
-        <div class="editable"><div class="text">{value || <span class="quiet">Nothing yet</span>}</div><button class="link" aria-label={`Edit ${title.toLowerCase()}`} onClick={() => setDraft(value)}>Edit</button></div>
+        <div class="editable"><div class="text">{value}</div><button class="link" aria-label={`Edit ${title.toLowerCase()}`} onClick={() => setDraft(value)}>Edit</button></div>
       ) : (
         <form onSubmit={async (e) => {
           e.preventDefault();

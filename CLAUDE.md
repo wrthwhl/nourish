@@ -13,7 +13,7 @@ This repository is public. What is private stays on the Mac and is ignored by gi
 - Data changes: show Marco first, save after his OK, never delete without asking. Use the connector or API, not SQL, so version checks apply.
 - Never invent nutrition values. Leave them empty and name the source of those you add.
 - The app refuses everyone when a login setting is missing. Keep it that way.
-- Wording in the app: short, plain, metric. Phone first, big tap targets.
+- Wording in the app: short, plain, metric. Phone first, big tap targets. Use the text sizes and corners named at the top of `web/src/style.css`, no others.
 
 ## Working in parallel
 Several sessions may work here at the same time. So:

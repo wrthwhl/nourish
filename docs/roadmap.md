@@ -130,9 +130,9 @@ Open
 - [x] Shopping list: one line per food, by section of the shop, ticked ones at the bottom. A tap on a line shows which meals need it. Ticks stay when the app is closed. Published on Dec 27
 - [x] Shopping list: a cooking task says how much it cooks, so the whole pot is on the list and not only what planned meals eat of it. Published on Dec 27
 - [x] The open cooking task has its amount, and the packs it uses are no longer marked as emergency packs
-- [ ] Give the real ingredients their section, after Marco has checked a list. Until then they are all under one list
+- [x] Decided Dec 27: the real ingredients get no section for now, because Marco shops with the Migros app. The list stays alphabetical without them
 - [x] Week: bars against the targets instead of red text, and a dish that is there every day is named once. Published on Dec 27
-- [ ] Meal page: one way to ask Claude, empty cards become one line. Cook mode: larger text, next step in sight. Fewer text sizes and corners (in progress: meal-cook, since Dec 27)
+- [x] Meal page: Claude only through the menu, "Start cooking" is the main button, time and note are one line while empty. Cook mode: larger text, next step in sight. Six text sizes and four corners in the whole app. Built Dec 27, not published yet
 - [ ] The bowl fills up during the day, small drawings for recipes
 - [ ] New pictures for the README once this is done
 - [ ] Reminder page: explain the error when a browser blocks push messages, and do not say "This phone" on a computer

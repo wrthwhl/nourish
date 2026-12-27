@@ -16,7 +16,6 @@ import { MealConfirm } from './confirm.tsx';
 import { MealTimeCard } from './task.tsx';
 import { Back, NoteCard, longDate, useChange } from './plan.tsx';
 import { madeFrom, type Progress } from './recipe.tsx';
-import { AskClaude } from './talk.tsx';
 
 export function MealPage({ id, cooking }: { id: string; cooking: boolean }) {
   const { data: meal, error } = useData<MealView>(`meals/${id}`);
@@ -71,16 +70,14 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
           <button aria-label="Fewer servings" disabled={busy || meal.servings <= 0.5} onClick={() => set({ servings: meal.servings - 0.5 })}>−</button>
           <output>{meal.servings} {meal.servings === 1 ? 'serving' : 'servings'}</output>
           <button aria-label="More servings" disabled={busy} onClick={() => set({ servings: meal.servings + 0.5 })}>+</button>
-          <button class="primary" style={{ marginLeft: 'auto' }} disabled={!recipe.items.length && !recipe.steps.length} onClick={() => go(`/meal/${meal.id}/cook`)}>{meal.can_cook ? 'Cook' : 'Make'} ▸</button>
         </div>
       )}
-      {!meal.recipe_id && !eaten && recipe.items.length > 0 && <p><button class="primary" onClick={() => go(`/meal/${meal.id}/cook`)}>Make ▸</button></p>}
+      {!eaten && (recipe.items.length > 0 || (meal.recipe_id && recipe.steps.length > 0)) && <button class="primary start-cooking" onClick={() => go(`/meal/${meal.id}/cook`)}>{meal.can_cook ? 'Start cooking' : 'Make it'}</button>}
       {meal.own_steps && !eaten && (
         <p class="quiet">{meal.own_steps === 'unfit' ? `The steps made for this meal no longer fit its foods${meal.recipe_id ? ', so those of the recipe count' : ''}.` : meal.recipe_id ? 'Steps changed for this meal.' : 'This meal has its own steps.'}{' '}
           <button class="link" disabled={busy} onClick={() => set({ steps: null })}>{meal.own_steps === 'unfit' ? 'Forget them' : meal.recipe_id ? "Use the recipe's steps" : 'Remove them'}</button></p>
       )}
       {meal.note && note}
-      {!eaten && <AskClaude />}
       <MealConfirm meal={meal} reload={[`meals/${meal.id}`, week]} />
       <AlongCard meal={meal} busy={busy} set={(also_cook) => set({ also_cook })} />
       {!eaten && lost.length > 0 && (
@@ -99,10 +96,11 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
       {adding && <AddFood meal={meal} save={(item) => (eaten ? setFoods([...recipe.items, { ...item, key: `added_${item.key}` }]) : set({ items: [...meal.items, item] }))} close={() => setAdding(false)} />}
       {(meal.estimate || (!meal.recipe_id && !meal.items.length)) && <Estimate meal={meal} save={(estimate) => set({ estimate })} />}
       <MacroCard perServing={meal.macros} title={meal.estimate ? 'This meal (contains an estimate)' : 'This meal'} />
-      <MealTimeCard meal={meal} reload={[`meals/${meal.id}`, week]} />
-      {!meal.note && note}
+      <div class="adds">
+        <MealTimeCard meal={meal} reload={[`meals/${meal.id}`, week]} />
+        {!meal.note && note}
+      </div>
       <section class="card">
-        <h2>Place in the plan</h2>
         <label class="field">Day<input type="date" value={meal.date} onChange={(e) => e.currentTarget.value && set({ date: e.currentTarget.value })} /></label>
         <div class="row">
           {sure ? <><span>Remove this meal?</span><button class="danger" onClick={remove}>Remove</button><button class="link" onClick={() => setSure(false)}>Keep</button></>

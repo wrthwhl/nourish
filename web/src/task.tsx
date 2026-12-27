@@ -9,7 +9,7 @@ import { timeText } from '../../shared/reminders.ts';
 import { today } from '../../shared/plan.ts';
 import { parseNumber, useData, useDraft } from './data.ts';
 import { go, goUp, weekPath } from './nav.tsx';
-import { Back, newId, shortDate, useChange } from './plan.tsx';
+import { Add, Back, newId, shortDate, useChange } from './plan.tsx';
 
 type When = { time: string; exact: boolean; important: boolean };
 
@@ -134,12 +134,14 @@ export function MealTimeCard({ meal, reload }: { meal: MealView; reload: string[
   const { message, busy, change } = useChange(...reload);
   const [draft, setDraft] = useDraft<(When & { start: string }) | undefined>(`meal/${meal.id}/time`, undefined);
   const t = meal.time;
+  const edit = () => setDraft({ time: t?.time ?? '', exact: t?.exact ?? false, important: t?.important ?? false, start: t?.start_min?.toString() ?? '' });
+  if (!draft && !t) return <Add what="Time" open={edit} />;
   if (!draft) return (
     <section class="card">
       <h2>Time</h2>
       <div class="editable">
-        <div class="text">{t ? `${timeText(t)}${t.start_min === null ? '' : `, start cooking ${t.start_min} min before`}${t.important ? ', important' : ''}` : <span class="quiet">Only if it matters</span>}</div>
-        <button class="link" aria-label="Edit time" onClick={() => setDraft({ time: t?.time ?? '', exact: t?.exact ?? false, important: t?.important ?? false, start: t?.start_min?.toString() ?? '' })}>Edit</button>
+        <div class="text">{`${timeText(t!)}${t!.start_min === null ? '' : `, start cooking ${t!.start_min} min before`}${t!.important ? ', important' : ''}`}</div>
+        <button class="link" aria-label="Edit time" onClick={edit}>Edit</button>
       </div>
     </section>
   );

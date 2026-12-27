@@ -30,12 +30,6 @@ const Mic = () => (
 );
 
 /** On the page of a meal. Only there when Claude can be asked. */
-export function AskClaude() {
-  const { data } = useData<TalkData>('talk');
-  const { offline } = useNet();
-  return data?.ready ? <p><button class="ask-claude" disabled={offline} onClick={openTalk}>Ask Claude</button>{offline && <small class="quiet"> Needs internet</small>}</p> : null;
-}
-
 /** What Claude noticed by itself: on Today, and in the sheet when it opens from another page. */
 export function Notice({ reload = [], talk }: { reload?: string[]; talk?: () => void }) {
   const { data } = useData<TalkData>('talk');

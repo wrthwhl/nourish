@@ -46,6 +46,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
 
   const at = visible.indexOf(index);
   const last = at === visible.length - 1;
+  const coming = last ? undefined : recipe.steps[visible[at + 1]!];
   const keys = stepKeys(step.text);
   // Those since the step before, and at the last step also what would come after it.
   const passed = skipped.filter((i) => (i < index && i > (visible[at - 1] ?? -1)) || (last && i > index));
@@ -113,7 +114,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
         <p class="step-head"><span class={`phase ${step.phase}`}>{PHASE[step.phase]}</span> <span class="quiet">Step {at + 1} of {visible.length}</span></p>
         {passed.map((i) => <p class="quiet" key={i}>Skipped, left out of this meal: {recipe.steps[i]!.title || `step ${i + 1}`} <button class="link" onClick={() => open(i)}>Show</button></p>)}
         {step.title && <h1>{step.title}</h1>}
-        <p class="big"><StepText text={step.text} recipe={recipe} servings={servings} /></p>
+        <p class={`big ${step.text.length > 220 ? 'long' : ''}`}><StepText text={step.text} recipe={recipe} servings={servings} /></p>
         {extra.length > 0 && <p class="quiet">Added to this meal: {extra.map((i) => `${itemAmount(recipe, i, servings)} ${recipe.names[i.key]}`).join(', ')}</p>}
         {step.timer_s && <button class="timer" onClick={() => startTimer(step.title || `Step ${index + 1}`, step.timer_s!)}>Start {clock(step.timer_s)} timer</button>}
         {items.length > 0 && (
@@ -134,6 +135,12 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
         {nowAlong.map((a) => <CookAlong key={a.component_id} along={a} recipe={recipe} servings={servings} />)}
         {last && along.map((a) => <PutAway key={a.component_id} along={a} />)}
         {step.phase === 'store' && recipe.component && <><WeighCard recipe={recipe} servings={servings} open /><Storage component={recipe.component} /></>}
+        {coming && (
+          <section class="coming" aria-label="Next step">
+            <p><b>Next: {coming.title || PHASE[coming.phase]}</b>{coming.timer_s && <span> · {clock(coming.timer_s)}</span>}</p>
+            <p><StepText text={coming.text} recipe={recipe} servings={servings} /></p>
+          </section>
+        )}
         {step.components.map((id) => <LinkedStorage key={id} id={id} />)}
       </article>
       </>}
