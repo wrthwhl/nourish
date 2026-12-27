@@ -25,7 +25,7 @@ npm ci
 npm run demo
 ```
 
-Then open http://localhost:3043, best in a narrow window. The demo kitchen is new on every start, and nothing you change is kept. The round Claude button works there too, without a key: a made-up Claude logs "150 g quark" and suggests half of a meal.
+Then open http://localhost:3043, best in a narrow window. The demo kitchen is new on every start, and nothing you change is kept. The Claude button works there too, without a key: a made-up Claude logs "150 g quark" and suggests half of a meal.
 
 ## What is interesting about it
 
@@ -39,7 +39,7 @@ Then open http://localhost:3043, best in a narrow window. The demo kitchen is ne
 
 ## Talking to Claude
 
-A round button on every page, also while cooking: tap it and say "I had two plums", "leave out the lime" or "what could I have instead?". Claude knows which page or cooking step is open. It never listens before the tap.
+A button on every page, also while cooking: tap it and say "I had two plums", "leave out the lime" or "what could I have instead?". Claude knows which page or cooking step is open. It never listens before the tap.
 
 - **What you say is saved, what it thinks is suggested.** Food you ate, counts, purchases and a change you ask for are saved at once, with Undo. Claude's own ideas, changes to more than one meal, targets and rules wait for a yes. That is decided in the code, not only in the instructions.
 

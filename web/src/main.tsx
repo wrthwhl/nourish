@@ -10,6 +10,7 @@ import { DayPage, NewMeal, PlanPage } from './plan.tsx';
 import { AtePage } from './ate.tsx';
 import { LookBack } from './log.tsx';
 import { MealPage } from './meal.tsx';
+import { MorePage } from './more.tsx';
 import { FoodPage, NewFood, StockPage } from './stock.tsx';
 import { ShoppingPage } from './shopping.tsx';
 import { OfflineBar, Safe, startOffline } from './offline.tsx';
@@ -58,15 +59,15 @@ function App() {
           : section === 'supplement' && id ? <SupplementPage key={id} id={id} />
           : section === 'reminders' ? <RemindersPage />
           : section === 'claude' ? <ClaudePage />
+          : section === 'more' ? <MorePage />
           : <RecipeList />}</Safe>
       </main>
       <div class="dock">
-        <Talk path={path} />
         {useLoginExpired() && (
           <div class="login" role="alert">Your login has expired. <button class="primary" onClick={logInAgain}>Log in again</button></div>
         )}
         <Timers />
-        {!cooking && <Menu path={path} />}
+        <Talk path={path} menu={cooking ? undefined : (claude) => <Menu path={path} claude={claude} />} />
         <div id="dock-slot" />
       </div>
     </>

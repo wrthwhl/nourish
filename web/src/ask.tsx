@@ -15,10 +15,10 @@ export function ClaudePage() {
   const { message, busy, run } = useChange('claude', 'talk');
   const [limit, setLimit] = useDraft<string | undefined>('claude/limit', undefined);
   const [wrong, setWrong] = useState('');
-  if (!data) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
+  if (!data) return <><Back to="/more" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   return (
     <>
-      <Back to="/plan" />
+      <Back to="/more" />
       <h1>Claude in the app</h1>
       {(message || wrong) && <p class="bad" role="alert">{message || wrong}</p>}
       <section class="card">

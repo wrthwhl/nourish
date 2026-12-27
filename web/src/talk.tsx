@@ -1,4 +1,5 @@
-// The round button on every page and the sheet behind it: talking to Claude. It only listens after a tap.
+// The button in the menu, round while cooking, and the sheet behind it: talking to Claude. It only listens after a tap.
+import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { NoticeView } from '../../server/notices.ts';
 import type { TalkChange, TalkTurn, TalkView } from '../../server/talk.ts';
@@ -69,8 +70,9 @@ const QUICK: [name: string, text: string, ask: boolean][] = [
   ['Something is missing', "I don't have ", false], ['Smaller', 'I want something smaller.', true], ['Less time', 'I have less time than this needs. Make it quicker.', true],
 ];
 
-export function Talk({ path }: { path: string }) {
-  const { data } = useData<TalkData>('talk');
+/** `menu` draws the menu around the button. Without it, while cooking, the button floats above the page. */
+export function Talk({ path, menu }: { path: string; menu?: (claude?: ComponentChildren) => ComponentChildren }) {
+  const { data, error } = useData<TalkData>('talk');
   const { offline } = useNet();
   const { message: refused, busy, run } = useChange('talk');
   const [shown, setShown] = useState(false);
@@ -184,11 +186,13 @@ export function Talk({ path }: { path: string }) {
   }
   const act = (c: TalkChange, what: 'accept' | 'decline' | 'undo') => run(`plan-changes/${c.id}/${what}`, {});
 
-  if (!data || (!data.ready && !shown)) return null;
+  const button = <button class={`${menu ? 'talk' : 'claude'} ${thinking ? 'thinking' : ''}`} disabled={!data} aria-label={thinking ? 'Claude is thinking' : newNotice ? 'Claude noticed something' : news ? 'Claude has answered' : 'Talk to Claude'} onClick={openTalk}><Bubble />{menu && 'Claude'}{news && <i />}</button>;
+  // Until it is known whether Claude is on, its place in the menu stays.
+  if (!data || (!data.ready && !shown)) return <>{menu?.(data || error ? undefined : button)}</>;
   const locked = sending || offline;
   return (
     <>
-      <button class={`claude ${thinking ? 'thinking' : ''}`} aria-label={thinking ? 'Claude is thinking' : newNotice ? 'Claude noticed something' : news ? 'Claude has answered' : 'Talk to Claude'} onClick={openTalk}><Bubble />{news && <i />}</button>
+      {menu ? menu(button) : button}
       <dialog class="sheet" ref={sheet} aria-label="Claude" onCancel={(e) => { e.preventDefault(); close(); }} onClick={(e) => e.target === e.currentTarget && close()}>
         <div class="inside">
           <header>

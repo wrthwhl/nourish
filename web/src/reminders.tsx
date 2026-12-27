@@ -55,12 +55,12 @@ export function RemindersPage() {
     setHere(null);
   };
 
-  if (!data) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p><CopiesCard /></>;
+  if (!data) return <><Back to="/more" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p><CopiesCard /></>;
   const on = !!here && data.phones.includes(here);
   const { test } = data;
   return (
     <>
-      <Back to="/plan" />
+      <Back to="/more" />
       <h1>Reminders</h1>
       {(message || problem) && <p class="bad" role="alert">{message || problem}</p>}
       <section class="card">

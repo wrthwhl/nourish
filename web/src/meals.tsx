@@ -15,6 +15,7 @@ export const makes = (m: MealView) => m.recipe.items.filter((i) => i.amount > 0)
 export const ticked = (m: MealView): Ticked => ({ title: m.recipe.title, date: m.date, version: m.version });
 
 const FAR = 90; // px to swipe before it counts
+const FLICK = { px: 40, ms: 250 }; // a quick one may be shorter
 
 /** One row of the day: a meal or a task. */
 export type Entry = { id: string; position: number; title: string; time: { time: string | null; exact: boolean } | null } & ({ meal: MealView; task?: undefined } | { task: Task; meal?: undefined });
@@ -42,27 +43,32 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
   };
   const list = useRef<HTMLUListElement>(null);
   const [drag, setDrag] = useState<{ from: number; to: number; dy: number; height: number }>();
-  const start = useRef<{ y: number; middles: number[] } | undefined>(undefined);
+  const start = useRef<{ x: number; y: number; middles: number[]; height: number } | undefined>(undefined);
   const open = entries.flatMap((e) => (e.meal && !e.meal.eaten ? [e.meal] : []));
 
   const grab = (e: PointerEvent, from: number) => {
     if (busy || offline || e.button) return;
     const rows = [...list.current!.children].slice(0, entries.length).map((li) => li.getBoundingClientRect());
-    start.current = { y: e.clientY + scrollY, middles: rows.map((r) => r.top + scrollY + r.height / 2) };
+    start.current = { x: e.clientX, y: e.clientY + scrollY, middles: rows.map((r) => r.top + scrollY + r.height / 2), height: rows[from]!.height };
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    setDrag({ from, to: from, dy: 0, height: rows[from]!.height });
   };
-  const pull = (e: PointerEvent) => {
-    if (!drag || !start.current) return;
-    const { y, middles } = start.current;
+  /** Up or down moves the row. Sideways it is a swipe that began on the handle. */
+  const pull = (e: PointerEvent, from: number) => {
+    if (!start.current) return;
+    const { x, y, middles, height } = start.current;
     const dy = e.clientY + scrollY - y;
-    const at = middles[drag.from]! + dy;
-    const to = middles.filter((m, i) => i !== drag.from && m < at).length;
-    setDrag({ ...drag, dy, to });
+    if (!drag) {
+      const dx = Math.abs(e.clientX - x);
+      if (dx >= 10 && dx >= Math.abs(dy)) start.current = undefined;
+      if (Math.abs(dy) < 6 || Math.abs(dy) <= dx) return;
+    }
+    const at = middles[from]! + dy;
+    const to = middles.filter((m, i) => i !== from && m < at).length;
+    setDrag({ from, height, dy, to });
   };
   const drop = async () => {
-    if (!drag || !start.current) return;
     start.current = undefined;
+    if (!drag) return;
     // Rows stay where they were dropped until the new order is loaded.
     if (drag.to !== drag.from) await move(drag.from, drag.to);
     setDrag(undefined);
@@ -91,7 +97,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
           const undo = () => (unsent ? forgetWaiting(e.id) : t ? setTask(t, 'open') : change({ kind: 'eaten', id: e.id, base_version: m!.eaten!.version, data: null }));
           return (
             <li key={e.id} class={`${state} ${t ? 'task' : ''} ${drag?.from === i ? 'dragged' : drag ? 'giving-way' : ''}`} style={{ transform: shift(i) }}>
-              <Swipe on={(!!t || confirm) && !state && !locked} words={words} right={yes} left={() => (t ? setTask(t, 'dropped') : skip(e.id))}>
+              <Swipe on={(!!t || confirm) && !state && !locked && !drag} words={words} right={yes} left={() => (t ? setTask(t, 'dropped') : skip(e.id))}>
                 {(t || confirm) && (
                   <button class="mark" disabled={locked} aria-label={state ? `${words[state === 'eaten' ? 0 : 1]}: ${e.title}. Tap to undo` : `${words[0]}: ${e.title}`}
                     onClick={state ? undo : yes}><span>{state === 'eaten' ? '✓' : state ? '–' : ''}</span></button>
@@ -105,7 +111,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
                 </Link>
                 {!state && (t ? t.recipe_id : m!.can_cook || makes(m!)) && <Link class="cook-now" to={t ? `/r/${t.recipe_id}/cook` : `/meal/${e.id}/cook`} draggable={false} aria-label={`${m && !m.can_cook ? 'Make' : 'Cook'}: ${e.title}`}>{m && !m.can_cook ? 'Make' : 'Cook'}</Link>}
                 {entries.length > 1 && (
-                  <button class="handle" aria-label={`Move ${e.title}. Drag, or use the arrow keys`} onPointerDown={(ev) => grab(ev, i)} onPointerMove={pull} onPointerUp={drop} onPointerCancel={cancel}
+                  <button class="handle" aria-label={`Move ${e.title}. Drag, or use the arrow keys`} onPointerDown={(ev) => grab(ev, i)} onPointerMove={(ev) => pull(ev, i)} onPointerUp={drop} onPointerCancel={cancel}
                     onKeyDown={(ev) => {
                       const to = i + (ev.key === 'ArrowUp' ? -1 : ev.key === 'ArrowDown' ? 1 : 0);
                       if (to === i) return;
@@ -130,12 +136,13 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
 }
 
 /** Slides a row sideways. Up and down still scrolls the page. */
-function Swipe({ on, words, right, left, children }: { on: boolean; words: readonly [string, string]; right: () => unknown; left: () => unknown; children: ComponentChildren }) {
-  const from = useRef<{ x: number; y: number; sideways: boolean } | undefined>(undefined);
+export function Swipe({ on, words, right, left, children }: { on: boolean; words: readonly [string, string]; right: () => unknown; left: () => unknown; children: ComponentChildren }) {
+  const from = useRef<{ x: number; y: number; at: number; sideways: boolean } | undefined>(undefined);
   const swiped = useRef(false);
   const [dx, setDx] = useState(0);
   const end = (done: boolean) => {
-    const far = done && from.current?.sideways && Math.abs(dx) >= FAR;
+    const s = from.current;
+    const far = done && s?.sideways && (Math.abs(dx) >= FAR || (Math.abs(dx) >= FLICK.px && performance.now() - s.at <= FLICK.ms));
     from.current = undefined;
     setDx(0);
     if (far) (dx > 0 ? right : left)();
@@ -146,11 +153,11 @@ function Swipe({ on, words, right, left, children }: { on: boolean; words: reado
       <div class="front" style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: dx ? 'none' : undefined }}
         onPointerDown={(e) => {
           swiped.current = false;
-          if (on && !e.button && !(e.target as Element).closest('.handle')) from.current = { x: e.clientX, y: e.clientY, sideways: false };
+          if (on && !e.button) from.current = { x: e.clientX, y: e.clientY, at: performance.now(), sideways: false };
         }}
         onPointerMove={(e) => {
           const s = from.current;
-          if (!s) return;
+          if (!s || !on) return;
           const x = e.clientX - s.x;
           if (!s.sideways) {
             if (Math.abs(x) < 10 || Math.abs(x) < Math.abs(e.clientY - s.y)) return;

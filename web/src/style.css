@@ -9,7 +9,9 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.45 'Manrope Variable', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
-main { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px 190px; }
+main { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px 130px; }
+/* While cooking the round button floats above the dock. */
+main:has(.cooking) { padding-bottom: 190px; }
 h1 { font: 700 1.6rem/1.15 var(--title); margin: 4px 0 14px; text-wrap: balance; }
 /* The opening screen. The text only comes when it takes long. */
 .start { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; text-align: center; }
@@ -58,6 +60,8 @@ small { font-size: 0.85rem; }
 .rows a { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; min-height: 60px; padding: 10px 14px; color: inherit; text-decoration: none; font-weight: 700; }
 .rows a:active { background: var(--bg); }
 .flag { color: var(--bad); }
+.more a { flex-wrap: nowrap; }
+.more .note { font-weight: 400; }
 
 .toggle { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 0 16px; font-weight: 700; margin-bottom: 12px; }
 .toggle[aria-checked='true'] { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
@@ -131,7 +135,10 @@ small { font-size: 0.85rem; }
 .dock { position: fixed; z-index: 3; inset: auto 0 0; background: var(--bg); border-top: 1px solid var(--line); padding: 8px max(8px, calc(50vw - 304px)) calc(6px + env(safe-area-inset-bottom)); view-transition-name: dock; }
 .login { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 10px; font-weight: 700; }
 .dock nav { display: grid; grid-template-columns: repeat(5, 1fr); }
-.dock nav a { min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 3px; font: 700 0.75rem/1.3 'Manrope Variable', sans-serif; color: var(--mute); text-decoration: none; border-radius: 12px; }
+.dock nav a, .dock .talk { min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 3px; font: 700 0.75rem/1.3 'Manrope Variable', sans-serif; color: var(--mute); text-decoration: none; border-radius: 12px; }
+.dock .talk { position: relative; width: 100%; }
+.dock .talk:disabled { opacity: 1; }
+.dock .talk i { position: absolute; top: 4px; left: calc(50% + 8px); width: 14px; height: 14px; border-radius: 50%; background: var(--acc); border: 2px solid var(--bg); }
 .dock nav svg { width: 56px; height: 32px; padding: 4px 0; border-radius: 16px; }
 .dock nav [aria-current] { color: var(--teal); }
 .dock nav [aria-current] svg { background: color-mix(in srgb, var(--teal) 18%, transparent); }
@@ -245,7 +252,6 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .take details[open] > summary::before { content: '▾'; }
 .take summary::-webkit-details-marker { display: none; }
 .take details .quiet { font-weight: 400; }
-.take li { display: flex; align-items: center; }
 .history { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .history a { display: grid; place-items: center; min-height: 48px; border-radius: 10px; font-size: 0.8rem; line-height: 1.2; text-decoration: none; background: var(--bg); color: var(--mute); font-variant-numeric: tabular-nums; }
 .history a span { font-weight: 700; font-size: 1rem; min-height: 1.2em; }
@@ -405,11 +411,11 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .new-steps ol { margin: 0; padding-left: 22px; }
 .new-steps li { margin-bottom: 6px; }
 
-/* Talking to Claude: the round button above the menu, and the sheet. */
+/* Talking to Claude: the button in the menu, round while cooking, and the sheet. */
 .claude { position: absolute; right: max(14px, calc(50vw - 306px)); bottom: calc(100% + 14px); width: 56px; height: 56px; border-radius: 50%; background: var(--teal); color: var(--on-teal); box-shadow: 0 3px 12px rgb(0 0 0 / 0.28); display: grid; place-items: center; }
 .claude svg { width: 30px; }
 .claude i { position: absolute; top: 1px; right: 1px; width: 16px; height: 16px; border-radius: 50%; background: var(--acc); border: 2px solid var(--bg); }
-.claude.thinking svg, .mic.listening { animation: breathe 1.4s ease-in-out infinite; }
+.claude.thinking svg, .talk.thinking svg, .mic.listening { animation: breathe 1.4s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: 0.45; } }
 .sheet { width: 100%; max-width: 640px; max-height: 88dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 22px 22px 0 0; background: var(--bg); color: var(--ink); overflow: hidden; }
 .sheet::backdrop { background: rgb(0 0 0 / 0.45); }
@@ -433,4 +439,4 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .going { margin: 6px 0 0; color: var(--mute); font-size: 0.9rem; }
 .going i { display: block; height: 4px; margin-bottom: 4px; border-radius: 2px; background: var(--acc); transform-origin: 0 50%; animation: going linear both; }
 @keyframes going { to { transform: scaleX(0); } }
-@media (prefers-reduced-motion: reduce) { .claude.thinking svg, .mic.listening { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .claude.thinking svg, .talk.thinking svg, .mic.listening { animation: none; } }

@@ -5,6 +5,7 @@ import { NUTRIENTS, type Nutrient } from '../../shared/schema.ts';
 import { ApiError, load, parseNumber, save, useData, useDraft } from './data.ts';
 import { NUTRIENT } from './macros.tsx';
 import { Link, goUp } from './nav.tsx';
+import { Back } from './plan.tsx';
 
 const missing = (i: IngredientView) => NUTRIENTS.filter((n) => i[n] === null).length;
 
@@ -16,6 +17,7 @@ export function IngredientList() {
   const found = data?.filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase()) && (!onlyMissing || missing(i)));
   return (
     <>
+      <Back to="/more" />
       <Title>Ingredients</Title>
       <input class="search" type="search" placeholder="Search ingredients" aria-label="Search ingredients" value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
       {(count > 0 || onlyMissing) && <button class="toggle" role="switch" aria-checked={onlyMissing} onClick={() => setOnlyMissing(!onlyMissing)}>Missing values ({count})</button>}

@@ -214,7 +214,6 @@ export function DayPage({ date }: { date: string }) {
       <LoggedLater date={date} />
       {day.meals.length > 0 && <DayTotal day={saved.days.find((d) => d.date === date)!} />}
       <NoteCard field={`day/${date}`} title="Note for the day" value={day.note} save={(note) => set({ note })} />
-      <div class="row"><Link to="/supplements" class="link">Supplements</Link><Link to="/reminders" class="link">Reminders</Link><Link to="/claude" class="link">Claude</Link></div>
       <ByClaude key={date} page={`plan/${week.from}`} reload={path} date={date} />
     </>
   );

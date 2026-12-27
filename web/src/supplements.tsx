@@ -5,7 +5,7 @@ import { today } from '../../shared/plan.ts';
 import { SUPPLEMENT_DEFAULTS, type Supplement } from '../../shared/schema.ts';
 import { doseText, lowText, type Due } from '../../shared/supplements.ts';
 import { parseNumber, useData, useDraft } from './data.ts';
-import { clearNotifications } from './meals.tsx';
+import { Swipe, clearNotifications } from './meals.tsx';
 import { Link, goUp } from './nav.tsx';
 import { Back, ByClaude, newId, shortDate, useChange } from './plan.tsx';
 
@@ -32,9 +32,11 @@ export function TakeCard({ day, reload }: { day: DayView; reload: string }) {
     const state = d.intake?.status;
     return (
       <li key={d.id} class={state === 'taken' ? 'eaten' : state ?? ''}>
-        {can && <button class="mark" disabled={busy} aria-label={state ? `${state === 'taken' ? 'Taken' : 'Skipped'}: ${d.name}. Tap to undo` : `Taken: ${d.name}`} onClick={() => set([d], state ? null : 'taken')}><span>{state === 'taken' ? '✓' : state ? '–' : ''}</span></button>}
-        <Link to={`/supplement/${d.id}`}><span class="name"><span class="title">{d.name}</span> <small>{d.dose}</small><small class="sum">{state === 'skipped' && <b>Skipped · </b>}{whenText(d)}</small></span></Link>
-        {can && !state && d.at && <button class="link quiet" disabled={busy} aria-label={`Skip: ${d.name}`} onClick={() => set([d], 'skipped')}>Skip</button>}
+        <Swipe on={can && !state && !busy} words={['Taken', 'Skipped']} right={() => set([d], 'taken')} left={() => set([d], 'skipped')}>
+          {can && <button class="mark" disabled={busy} aria-label={state ? `${state === 'taken' ? 'Taken' : 'Skipped'}: ${d.name}. Tap to undo` : `Taken: ${d.name}`} onClick={() => set([d], state ? null : 'taken')}><span>{state === 'taken' ? '✓' : state ? '–' : ''}</span></button>}
+          <Link to={`/supplement/${d.id}`}><span class="name"><span class="title">{d.name}</span> <small>{d.dose}</small><small class="sum">{state === 'skipped' && <b>Skipped · </b>}{whenText(d)}</small></span></Link>
+          {can && !state && d.at && <button class="link quiet" disabled={busy} aria-label={`Skip: ${d.name}`} onClick={() => set([d], 'skipped')}>Skip</button>}
+        </Swipe>
       </li>
     );
   };
@@ -63,12 +65,12 @@ const plan = (s: Supplement) => (s.timing === 'time' ? `Daily, by ${clockText(s.
 
 export function SupplementsPage() {
   const { data, error } = useData<SupplementsView>('supplements');
-  if (!data) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
+  if (!data) return <><Back to="/more" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const now = data.supplements.filter((s) => !s.until_date || s.until_date >= data.today);
   const sections: [string, SupplementView[]][] = [['Medicines', now.filter((s) => s.medicine)], ['Supplements', now.filter((s) => !s.medicine)], ['Stopped', data.supplements.filter((s) => !now.includes(s))]];
   return (
     <>
-      <Back to="/plan" />
+      <Back to="/more" />
       <h1>Supplements and medicines</h1>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {!data.supplements.length && <p class="message">Nothing entered yet. Add it here, or tell Claude what you take.</p>}

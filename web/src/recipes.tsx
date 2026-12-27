@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import type { RecipeSummary } from '../../server/db.ts';
 import { useData } from './data.ts';
 import { Link } from './nav.tsx';
+import { Back } from './plan.tsx';
 
 export function RecipeList() {
   const { data, error } = useData<RecipeSummary[]>('recipes');
@@ -12,6 +13,7 @@ export function RecipeList() {
   const components = found?.filter((r) => r.is_component) ?? [];
   return (
     <>
+      <Back to="/more" />
       <Title>Recipes</Title>
       <input class="search" type="search" placeholder="Search recipes" aria-label="Search recipes" value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
       {error && <p class="message bad">{error}</p>}

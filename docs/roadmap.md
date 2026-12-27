@@ -124,7 +124,8 @@ Open
 ## Design
 - [x] Marco's own icon for the home screen, browser tab and notifications, the bowl on the main pages. Artwork in `graphics/`, his originals in `graphics/original/`
 - [x] New Today screen: how far the day is, the next meal, then suggestions in one line and the rest of the day. "Start cooking" is the main button. Built Dec 27, not published yet
-- [ ] Menu: Plan, Pantry, the bowl in the middle, Claude, and "More" with recipes, ingredients and settings (Marco, Dec 27). The round button no longer covers anything
+- [x] Menu: Plan, Pantry, the bowl in the middle, Claude, and "More" with recipes, ingredients, look back and settings (Marco, Dec 27). Claude's button is only round while cooking. Not published yet
+- [x] Swipes: a swipe may start on the handle, a quick short one counts, and supplements can be swiped too. Not published yet
 - [ ] Shopping list: one line per food, by section of the shop, ticked ones at the bottom
 - [ ] Week: bars against the targets instead of red text
 - [ ] Meal page: one way to ask Claude, empty cards become one line. Cook mode: larger text, next step in sight. Fewer text sizes and corners
