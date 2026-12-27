@@ -1,8 +1,13 @@
 // The menu at the bottom. The bowl opens today, Claude has its place next to it. Artwork of the bowl: graphics/.
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
-import { today } from '../../shared/plan.ts';
-import { Link } from './nav.tsx';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { WeekView } from '../../server/plan.ts';
+import { fullness } from '../../shared/drawing.ts';
+import { dayMacros, today } from '../../shared/plan.ts';
+import { Bowl } from './bowl.tsx';
+import { useShared } from './data.ts';
+import { Link, weekPath } from './nav.tsx';
+import { withWaiting } from './waiting.ts';
 
 const Icon = ({ children }: { children: ComponentChildren }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{children}</svg>
@@ -24,6 +29,13 @@ export function Menu({ path, claude }: { path: string; claude?: ComponentChildre
     document.addEventListener('visibilitychange', look);
     return () => document.removeEventListener('visibilitychange', look);
   }, []);
+  const data = useShared<WeekView>(weekPath(date));
+  const day = data && withWaiting(data).days.find((d) => d.date === date);
+  const level = day && fullness(dayMacros(day.meals.filter((m) => m.eaten?.status === 'eaten').map((m) => m.macros)), day.target);
+  // The first level is just there. Only what is eaten from then on moves it.
+  const before = useRef<number | null>(null);
+  useEffect(() => { before.current = level ?? null; }, [level]);
+  const moves = before.current !== null;
   const section = path.split('/')[1]!;
   const here = path === `/day/${date}` ? 'today' : PLAN.includes(section) ? 'plan' : PANTRY.includes(section) ? 'pantry' : !claude && ['recipes', 'r'].includes(section) ? 'recipes' : 'more';
   const current = (name: string) => (here === name ? 'page' as const : undefined);
@@ -31,7 +43,7 @@ export function Menu({ path, claude }: { path: string; claude?: ComponentChildre
     <nav>
       <Link to="/plan" aria-current={current('plan')}>{CALENDAR}Plan</Link>
       <Link to="/stock" aria-current={current('pantry')}>{JAR}Pantry</Link>
-      <Link class="today" to={`/day/${date}`} aria-current={current('today')}><img src="/bowl.svg" alt="" width="62" height="62" />Today</Link>
+      <Link class="today" to={`/day/${date}`} aria-current={current('today')}>{/* Full like its picture as long as nothing is known. */}<Bowl level={level ?? 1} moves={moves} />Today</Link>
       {claude ?? <Link to="/recipes" aria-current={current('recipes')}>{BOOK}Recipes</Link>}
       <Link to="/more" aria-current={current('more')}>{DOTS}More</Link>
     </nav>

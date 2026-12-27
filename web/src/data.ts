@@ -9,7 +9,7 @@ export const changed = () => listeners.forEach((l) => l());
 const copies = new Map<string, unknown>();
 const net = { offline: false, slow: false };
 const peek = (path: string) => cache.get(path) ?? (net.offline || net.slow ? copies.get(path) : undefined);
-const active = new Set<() => Promise<unknown>>();
+const active = new Map<() => Promise<unknown>, string>();
 const SLOW = 3500;
 export const NEEDS = 'This needs internet';
 const NO_PAGE = 'This page needs internet';
@@ -95,7 +95,7 @@ export async function fetchCopy<T>(path: string): Promise<T> {
 }
 
 /** Loads everything on the screen again. */
-export const reloadShown = () => Promise.all([...active].map((f) => f()));
+export const reloadShown = () => Promise.all([...active.keys()].map((f) => f()));
 
 export async function save<T>(path: string, change: object, base_version: number): Promise<T> {
   if (net.offline) throw new ApiError(0, NEEDS);
@@ -137,7 +137,7 @@ export function useData<T>(path: string): { data?: T; error?: string } {
     const onVisible = () => document.visibilityState === 'visible' && refresh();
     listeners.add(onChange);
     document.addEventListener('visibilitychange', onVisible);
-    active.add(refresh);
+    active.set(refresh, path);
     refresh();
     return () => {
       live = false;
@@ -149,6 +149,24 @@ export function useData<T>(path: string): { data?: T; error?: string } {
   const data = peek(path) as T | undefined;
   // Without internet the line on top already says it.
   return { data, error: error?.status !== 0 ? error?.message : data ? undefined : NO_PAGE };
+}
+
+/** Data that often belongs to the page as well. It is only loaded here when the page does not do it. */
+export function useShared<T>(path: string): T | undefined {
+  useChanges();
+  useEffect(() => {
+    const byPage = () => [...active].some(([f, p]) => f !== refresh && p === path);
+    const refresh = async () => { if (!byPage()) await load<T>(path).catch(() => {}); };
+    const onVisible = () => document.visibilityState === 'visible' && void refresh();
+    document.addEventListener('visibilitychange', onVisible);
+    active.set(refresh, path);
+    if (!cache.has(path)) void refresh();
+    return () => {
+      active.delete(refresh);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [path]);
+  return peek(path) as T | undefined;
 }
 
 /** Loads several answers one after another, so each stays a small request, until `done` says that no more are needed. */

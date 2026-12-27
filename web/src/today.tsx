@@ -1,12 +1,14 @@
 // Today's next meal, opened: what to do for each part of it.
 import { useEffect } from 'preact/hooks';
 import type { DayView, MealView } from '../../server/plan.ts';
+import { drawingOf } from '../../shared/drawing.ts';
 import { dayMacros } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
 import { nextMeal, partsOf, type Part } from '../../shared/today.ts';
 import { useConfirm } from './confirm.tsx';
 import { inAll } from './along.tsx';
 import { load, useData } from './data.ts';
+import { Drawing } from './drawing.tsx';
 import { makes, ticked } from './meals.tsx';
 import { Link } from './nav.tsx';
 import { Bar, range, shortDate, shown } from './plan.tsx';
@@ -40,10 +42,12 @@ export function NextMeal({ day, reload }: { day: DayView; reload: string }) {
   if (!meal) return result ? <section class="card">{result}</section> : null;
   const title = meal.recipe.title;
   const cooks = meal.can_cook || makes(meal);
+  const drawn = drawingOf(meal.recipe);
   return (
     <>
       {result && <section class="card">{result}</section>}
       <section class="card next" aria-label="Next meal">
+        {drawn.length > 0 && <Drawing foods={drawn} large />}
         <p class="quiet">Next{meal.role !== title && ` · ${meal.role}`}{meal.time && ` · ${timeText(meal.time)}`}</p>
         <h2><Link to={`/meal/${meal.id}`}>{title} <span aria-hidden="true">▸</span></Link></h2>
         <Parts key={meal.id} id={meal.id} version={`${meal.version}`} />
