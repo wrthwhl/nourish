@@ -9,6 +9,7 @@ import '../plan.test.ts';
 import '../prep.test.ts';
 import '../today.test.ts';
 import '../stock.test.ts';
+import '../shopping.test.ts';
 import '../log.test.ts';
 import '../back.test.ts';
 import '../together.test.ts';

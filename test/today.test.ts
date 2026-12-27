@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { Store } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { addDays, today } from '../shared/plan.ts';
-import { barOf, clockNow, inShort, nextMeal, partsOf, placeInDay } from '../shared/today.ts';
+import { barOf, clockNow, everyDay, inShort, nextMeal, partsOf, placeInDay } from '../shared/today.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -121,4 +121,10 @@ test('a suggestion in one line', () => {
   assert.equal(inShort([{ before: m('Rice'), after: null }], []), 'Leave out Rice?');
   assert.equal(inShort([{ before: m('Rice'), after: null }], ['Task: thaw']), 'Claude suggests 2 changes');
   assert.equal(inShort([], ['Task: thaw']), 'Claude suggests a change');
+});
+
+test('the week names once what is there every day', () => {
+  assert.deepEqual(everyDay([['Oats', 'Soup'], [], ['Oats', 'Fish'], ['Eggs', 'Oats']]), ['Oats']);
+  assert.deepEqual(everyDay([['Oats'], ['Oats'], ['Soup']]), []);
+  assert.deepEqual(everyDay([['Oats'], ['Oats'], []]), []); // two days say nothing yet
 });

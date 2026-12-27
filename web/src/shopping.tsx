@@ -2,9 +2,12 @@
 import { useState } from 'preact/hooks';
 import type { KitchenView } from '../../server/plan.ts';
 import { PLACES, type Place } from '../../shared/schema.ts';
+import { briefly, bySection } from '../../shared/shopping.ts';
 import type { Bought, Line } from '../../shared/stock.ts';
 import { ConfirmCard } from './confirm.tsx';
-import { forget, parseNumber, useData } from './data.ts';
+import { SECTION } from './ingredients.tsx';
+import { Link } from './nav.tsx';
+import { forget, parseNumber, useData, useLocal } from './data.ts';
 import { Suggestions, newId, useChange } from './plan.tsx';
 import { PLACE, PackDate, Pick, Tabs, amount, mealText, swissDay } from './stock.tsx';
 
@@ -13,18 +16,56 @@ export function ShoppingPage() {
   const path = until ? `kitchen?until=${until}` : 'kitchen';
   const { data, error } = useData<KitchenView>(path);
   const { message, busy, change } = useChange('kitchen', path);
-  const [ticked, setTicked] = useState<string[]>([]);
+  // Kept on the phone: in the shop it is locked and unlocked all the time.
+  const [{ ticked }, setTicks] = useLocal<{ ticked: string[] }>('nourish-basket', { ticked: [] });
+  const [open, setOpen] = useState('');
   const [adding, setAdding] = useState(false);
   const [buying, setBuying] = useState(false);
   if (!data) return <><Tabs shopping /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const { lines, unsure } = data.shopping;
   const chosen = lines.filter((l) => ticked.includes(l.key));
+  const groups = bySection(lines.filter((l) => !ticked.includes(l.key)));
+  /** Forgets ticks of what is no longer on the list. */
+  const tick = (key: string) => setTicks({ ticked: ticked.includes(key) ? ticked.filter((k) => k !== key) : [...ticked.filter((k) => lines.some((l) => l.key === k)), key] });
   const extra = (d: object) => change({ kind: 'shopping', id: newId(), data: d }).then((ok) => ok && setAdding(false));
   const remove = (l: Line) => {
     const row = data.items.find((i) => i.id === l.shopping_id)!;
     return change({ kind: 'shopping', id: row.id, base_version: row.version, data: null });
   };
-  if (buying && chosen.length) return <BoughtForm lines={chosen} kitchen={data} path={path} close={(done) => { setBuying(false); if (done) setTicked([]); }} />;
+  const rows = (list: Line[]) => (
+    <ul class="rows">
+      {list.map((l) => {
+        const on = ticked.includes(l.key);
+        const shown = open === l.key;
+        const extraRow = data.items.find((i) => i.id === l.shopping_id)?.wanted;
+        return (
+          <li key={l.key}>
+            <div class={`tickable ${on}`}>
+              <button class="tick" role="checkbox" aria-checked={on} aria-label={`In the basket: ${l.name}`} onClick={() => tick(l.key)}>{on && '✓'}</button>
+              <button class="line" aria-expanded={shown} onClick={() => setOpen(shown ? '' : l.key)}>
+                <span class="name"><b>{l.name}</b><small>{briefly(l).join(' · ')}</small></span>
+                <b class="much">{l.packs ? `${l.packs} ${l.packs === 1 ? 'pack' : 'packs'}` : l.buy ? `${l.about ? '~' : ''}${amount(l.buy)}` : l.if_eaten ? amount(l.if_eaten) : ''}</b>
+              </button>
+            </div>
+            {shown && (
+              <div class="why">
+                {l.why.length > 0 && <ul>{l.why.map((w) => <li key={w}>{mealText(w)}</li>)}</ul>}
+                {l.packs && l.buy && <p>You need {l.about && '~'}{amount(l.buy)}{l.pack_g && `, a pack has ${amount({ amount: l.pack_g, unit: 'g' })}`}</p>}
+                {l.if_eaten && l.buy && <p class="bad">{amount(l.if_eaten)} if you ate the open meals</p>}
+                {data.foods.some((f) => f.key === l.key && f.lots.some((x) => x.reserve)) && <p>You have an emergency pack</p>}
+                {l.sent && <p>On your Migros list since {swissDay(l.sent.at)}</p>}
+                <div class="row">
+                  {l.ingredient_id && <Link class="link" to={`/ingredients/${l.ingredient_id}`}>{l.section ? 'Edit food' : 'Set section'}</Link>}
+                  {extraRow && <button class="link" disabled={busy} onClick={() => remove(l)}>{l.ingredient_id ? 'Remove extra' : 'Remove'}</button>}
+                </div>
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+  if (buying && chosen.length) return <BoughtForm lines={chosen} kitchen={data} path={path} close={(done) => { setBuying(false); if (done) setTicks({ ticked: [] }); }} />;
   return (
     <>
       <Tabs shopping />
@@ -33,25 +74,10 @@ export function ShoppingPage() {
       <ConfirmCard meals={data.open} reload={[path]} folded />
       <Suggestions changes={data.changes} reload={path} />
       <label class="field">For meals until<input type="date" min={data.today} value={data.until} onChange={(e) => { forget('kitchen?'); setUntil(e.currentTarget.value); }} /></label>
-      {lines.length > 0 ? (
-        <ul class="rows" style={{ marginTop: '8px' }}>
-          {lines.map((l) => (
-            <li key={l.key} class={`tickable ${ticked.includes(l.key)}`}>
-              <button class="tick" role="checkbox" aria-checked={ticked.includes(l.key)} aria-label={`Bought: ${l.name}`} onClick={() => setTicked((t) => (t.includes(l.key) ? t.filter((k) => k !== l.key) : [...t, l.key]))}>{ticked.includes(l.key) && '✓'}</button>
-              <span class="name"><b>{l.name}</b>
-                {l.sent && <small class="quiet">On your Migros list since {swissDay(l.sent.at)}</small>}
-                <small>{l.why.map(mealText).join(' · ')}</small>
-                {data.foods.some((f) => f.key === l.key && f.lots.some((x) => x.reserve)) && <small>You have an emergency pack</small>}
-                {l.if_eaten && <small class="bad">{l.buy ? `${amount(l.if_eaten)} if you ate the open meals` : 'Only if you ate the open meals'}</small>}
-              </span>
-              <span class="end"><b>{l.packs ? `${l.packs} ${l.packs === 1 ? 'pack' : 'packs'}` : l.buy ? `${l.about ? '~' : ''}${amount(l.buy)}` : l.if_eaten ? amount(l.if_eaten) : ''}</b>
-                {l.packs && l.buy && <small class="quiet">need {l.about && '~'}{amount(l.buy)}</small>}
-                {l.shopping_id && data.items.find((i) => i.id === l.shopping_id)?.wanted && <button class="link" disabled={busy} aria-label={`Take ${l.name} off the list`} onClick={() => remove(l)}>{l.ingredient_id ? 'Remove extra' : 'Remove'}</button>}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : <p class="message">{data.foods.length ? 'Nothing to buy.' : 'Enter what is in your pantry first, then the list shows what is missing.'}</p>}
+      {lines.length > 0 && <div class="basket"><div class="bar" aria-hidden="true"><i style={{ width: `${(chosen.length / lines.length) * 100}%` }} /></div><small class="quiet" role="status">{chosen.length} of {lines.length} in the basket</small></div>}
+      {groups.map(([s, list]) => <section key={s}>{(groups.length > 1 || s !== 'other') && <h2 class="aisle">{SECTION[s]}</h2>}{rows(list)}</section>)}
+      {chosen.length > 0 && <section class="in-basket"><h2 class="aisle">In the basket</h2>{rows(chosen)}</section>}
+      {!lines.length && <p class="message">{data.foods.length ? 'Nothing to buy.' : 'Enter what is in your pantry first, then the list shows what is missing.'}</p>}
       <div style={{ marginTop: '12px' }}>
         {adding ? <section class="card"><Pick placeholder="What do you need?" pick={(i) => extra({ ingredient_id: i.id })} other={(name) => extra({ name })} /><button class="link" onClick={() => setAdding(false)}>Cancel</button></section>
           : <p class="add-row"><button onClick={() => setAdding(true)}>+ Item</button></p>}

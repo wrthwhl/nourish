@@ -36,6 +36,7 @@ Several sessions may work here at the same time. So:
 - What the code calls stock is "Pantry" on the screen.
 - `docs/pantry.md`: the pantry rules in plain words. Keep it in step with `shared/stock.ts`.
 - `shared/stock.ts`: what is left, needed and to buy. Only counts and purchases are stored. A meal comes off the stock only when Marco confirms it as eaten, never by itself. A new count replaces the calculated amount.
+- Shopping list: `shared/shopping.ts` groups it by section and shortens the reasons, `web/src/shopping.tsx` shows it. The section belongs to the ingredient (table `shop_sections`), null means not known. Ticks are only on the phone until "Bought" is saved.
 - Dates in the stock: `use_by` holds the date, `best_before` (table `best_before`) says it is only a best-before date. Then the food still counts after it. Cooked food always has a use-by date.
 - Cooked food: a `batch` holds what went in and what came out, a box is a stock entry with a `batch_id`. Boxes are stored in dry or raw weight, cooked grams are calculated from their batch. Weighing goes through `Plan.weighed`.
 - Mixed dishes such as chili: a component with `dish` (table `dishes`) is measured in portions (`pc`), all others in dry or raw grams. Always ask `measure` in `shared/macros.ts`, never the main item. `items` of a batch (table `batch_items`) is what really went into that pot, null means as in the recipe. An eaten food keeps the `batch_id` of such a pot, so its values stay.

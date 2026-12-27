@@ -3,7 +3,7 @@
 import type { Store } from '../server/db.ts';
 import type { Plan } from '../server/plan.ts';
 import { addDays, today } from '../shared/plan.ts';
-import type { IngredientInput, Item, RecipeInput, Step } from '../shared/schema.ts';
+import { SECTIONS, type IngredientInput, type Item, type RecipeInput, type Section, type Step } from '../shared/schema.ts';
 
 type Values = [kcal: number, protein: number, fat: number, carbs: number, fibre: number | null, sodium: number | null];
 const food = (id: string, name: string, [kcal, protein_g, fat_g, carbs_g, fibre_g, sodium_mg]: Values, more: Partial<IngredientInput> = {}): Partial<IngredientInput> & { id: string } =>
@@ -39,6 +39,15 @@ const FOODS = [
   // No values on purpose: the app names it instead of counting it as zero.
   { id: 'chili-spices', name: 'Chili spice mix' },
 ];
+
+const SHOP: Partial<Record<Section, string[]>> = {
+  dry: ['oats', 'walnuts', 'coffee', 'dark-chocolate', 'lentils', 'rice', 'black-beans', 'tomatoes', 'olive-oil', 'protein-bar', 'chili-spices'],
+  dairy: ['milk', 'yoghurt', 'quark', 'egg', 'feta'],
+  fruit_veg: ['blueberries', 'banana', 'squash', 'spinach', 'bell-pepper', 'broccoli', 'avocado', 'lime'],
+  bread: ['bread'],
+  meat_fish: ['chicken', 'salmon'],
+};
+const sectionOf = (id: string) => SECTIONS.find((s) => SHOP[s]?.includes(id)) ?? null;
 
 const item = (key: string, id: string, amount: number, more: Partial<Item> = {}) => ({ key, ingredient_id: id, amount, unit: 'g' as const, ...more });
 const cooked = (key: string, component_id: string, amount: number, more: Partial<Item> = {}) => ({ key, component_id, amount, unit: 'g' as const, ...more });
@@ -105,7 +114,7 @@ export function demo(store: Store, plan: Plan) {
   const T = today();
   const day = (n: number) => addDays(T, n);
   const at = (n: number, time: string) => `${day(n)}T${time}:00.000Z`;
-  for (const f of FOODS) store.saveIngredient(f, null);
+  for (const f of FOODS) store.saveIngredient({ ...f, section: sectionOf(f.id) }, null);
   for (const r of RECIPES) store.saveRecipe(r, null);
 
   const from_date = day(-60);

@@ -1,12 +1,15 @@
 import { Title } from './top.tsx';
 import { useState } from 'preact/hooks';
 import type { IngredientView } from '../../server/db.ts';
-import { NUTRIENTS, type Nutrient } from '../../shared/schema.ts';
+import { NUTRIENTS, SECTIONS, type Nutrient, type Section } from '../../shared/schema.ts';
 import { ApiError, load, parseNumber, save, useData, useDraft } from './data.ts';
 import { NUTRIENT } from './macros.tsx';
 import { Link, goUp } from './nav.tsx';
 import { Back } from './plan.tsx';
 
+export const SECTION: Record<Section, string> = {
+  fruit_veg: 'Fruit and vegetables', bread: 'Bread', dairy: 'Dairy and eggs', meat_fish: 'Meat and fish', dry: 'Tins, grains and spices', frozen: 'Frozen', drinks: 'Drinks', other: 'Other',
+};
 const missing = (i: IngredientView) => NUTRIENTS.filter((n) => i[n] === null).length;
 
 export function IngredientList() {
@@ -87,7 +90,7 @@ function Form({ ing }: { ing: IngredientView }) {
         const n = parseNumber(v);
         if (n === undefined) return setMessage({ text: `"${v}" is not a number.`, bad: true });
         change[k] = n;
-      } else change[k] = (k === 'verified_on' || k === 'migros_id') && !v.trim() ? null : v.trim();
+      } else change[k] = (k === 'verified_on' || k === 'migros_id' || k === 'section') && !v.trim() ? null : v.trim();
     }
     try {
       await save(`ingredients/${ing.id}`, change, base);
@@ -121,6 +124,11 @@ function Form({ ing }: { ing: IngredientView }) {
       <section class="card">
         <h2>In the kitchen</h2>
         <label class="field wide">Name<input {...field('name')} required /></label>
+        <label class="field">Section in the shop
+          <select {...field('section')} onChange={field('section').onInput}>
+            <option value="">not known</option>{SECTIONS.map((s) => <option key={s} value={s}>{SECTION[s]}</option>)}
+          </select>
+        </label>
         {EXTRA.map((x) => number(...x))}
         <label class="field wide">{TEXTS.loss_notes}<input {...field('loss_notes')} /></label>
         <label class="field">{TEXTS.migros_id}<input {...field('migros_id')} /></label>

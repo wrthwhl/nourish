@@ -3,7 +3,7 @@ import { formatAmount, formatFood, toGrams } from './amounts.ts';
 import { contents, isDish, measure, type Lookup } from './macros.ts';
 import { mealRecipe, today } from './plan.ts';
 import { cookAlong, isEnough, toCook, type Along, type Lacking, type ToCook } from './prep.ts';
-import type { Batch, Eaten, Ingredient, Item, Lot, Meal, Place, PlanChangeInput, ShoppingItem, Unit } from './schema.ts';
+import type { Batch, Eaten, Ingredient, Item, Lot, Meal, Place, PlanChangeInput, Section, ShoppingItem, Unit } from './schema.ts';
 
 export type Amount = { amount: number; unit: Unit };
 export type OpenMeal = { id: string; date: string; role: string; title: string };
@@ -49,6 +49,8 @@ export type Line = {
   /** The amount if the open meals were eaten, when that differs. */
   if_eaten: Amount | null;
   packs: number | null; pack_g: number | null; migros_id: string | null;
+  /** Where it is in the shop. null when nobody said so yet. */
+  section: Section | null;
   why: string[];
   sent: { packs: number; at: string } | null;
 };
@@ -432,7 +434,7 @@ export function kitchen(input: KitchenInput): Kitchen {
     const grams = buy && ing ? toGrams(buy.amount, buy.unit, ing) : null;
     return {
       key, ingredient_id: ing?.id ?? null, shopping_id: row?.id ?? null, name: name(key), buy, about: false, if_eaten: null,
-      packs: grams !== null && ing?.pack_g ? Math.ceil(grams / ing.pack_g - 0.001) : null, pack_g: ing?.pack_g ?? null, migros_id: ing?.migros_id ?? null,
+      packs: grams !== null && ing?.pack_g ? Math.ceil(grams / ing.pack_g - 0.001) : null, pack_g: ing?.pack_g ?? null, migros_id: ing?.migros_id ?? null, section: ing?.section ?? null,
       why: [], sent: row?.packs ? { packs: row.packs, at: row.sent_at! } : null, ...rest,
     };
   };
@@ -456,7 +458,7 @@ export function kitchen(input: KitchenInput): Kitchen {
     if (buy || then) lines.push(line(key, buy ?? null, { about: known && missing.some((u) => u.about), if_eaten: differs(buy ?? null, then ?? null), why: [...why(known ? (missing.length ? missing : ifEaten.missing.get(key) ?? []) : []), ...notes] }));
   }
   for (const s of extras.filter((x) => !x.ingredient_id)) {
-    lines.push({ key: `s/${s.id}`, ingredient_id: null, shopping_id: s.id, name: s.name, buy: s.amount === null ? null : { amount: s.amount, unit: s.unit }, about: false, if_eaten: null, packs: null, pack_g: null, migros_id: null, why: s.note ? [s.note] : [], sent: s.packs ? { packs: s.packs, at: s.sent_at! } : null });
+    lines.push({ key: `s/${s.id}`, ingredient_id: null, shopping_id: s.id, name: s.name, buy: s.amount === null ? null : { amount: s.amount, unit: s.unit }, about: false, if_eaten: null, packs: null, pack_g: null, migros_id: null, section: null, why: s.note ? [s.note] : [], sent: s.packs ? { packs: s.packs, at: s.sent_at! } : null });
   }
   // Already sent, but no longer needed: it may still be on the Migros list.
   for (const s of shopping) if (!s.wanted && s.packs && !lines.some((l) => l.shopping_id === s.id)) lines.push(line(`i/${s.ingredient_id}`, null, { shopping_id: s.id, why: ['no longer needed'], sent: { packs: s.packs, at: s.sent_at! } }));

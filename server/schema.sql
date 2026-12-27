@@ -16,6 +16,13 @@ CREATE TABLE IF NOT EXISTS ingredients (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- Where a food is in the shop. Without a row it is not known yet.
+CREATE TABLE IF NOT EXISTS shop_sections (
+  id TEXT PRIMARY KEY REFERENCES ingredients(id),
+  section TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS recipes (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,

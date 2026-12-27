@@ -125,11 +125,14 @@ const noFoods = (eaten: Rec[] = []) => eaten.map(({ counted, ...e }): Rec => ({ 
 /** Older backups know no dishes in portions. */
 const noDish = (r: Rec): Rec => (r.component ? { ...r, component: { dish: false, ...(r.component as object) } } : r);
 
+/** Older backups know no sections of the shop. */
+const noSection = (i: Rec): Rec => ({ section: null, ...i });
+
 /** Compares content, not versions and dates. Names every record that is missing or different. */
 export function differences(a: Records, b: Records): string[] {
   const out: string[] = [];
   const lists = ({ ingredients, recipes, plan }: Records): Record<string, Rec[]> => ({
-    ingredients, recipes: recipes.map(noDish), ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals.map((m) => ({ also_cook: [], steps: null, ...m })), targets: plan.targets, rules: plan.rules ? [plan.rules] : [], eaten: noFoods(plan.eaten), tasks: plan.tasks ?? [], times: plan.times ?? [], supplements: plan.supplements ?? [], intakes: plan.intakes ?? [], batches: (plan.batches ?? []).map((b) => ({ items: null, ...b })), stock: (plan.stock ?? []).map((s) => ({ batch_id: null, best_before: false, ...s })), shopping: plan.shopping ?? [], 'deleted ingredients': plan.deleted.ingredients, 'deleted recipes': plan.deleted.recipes.map(noDish) }),
+    ingredients: ingredients.map(noSection), recipes: recipes.map(noDish), ...(a.plan && b.plan && plan && { days: plan.days, meals: plan.meals.map((m) => ({ also_cook: [], steps: null, ...m })), targets: plan.targets, rules: plan.rules ? [plan.rules] : [], eaten: noFoods(plan.eaten), tasks: plan.tasks ?? [], times: plan.times ?? [], supplements: plan.supplements ?? [], intakes: plan.intakes ?? [], batches: (plan.batches ?? []).map((b) => ({ items: null, ...b })), stock: (plan.stock ?? []).map((s) => ({ batch_id: null, best_before: false, ...s })), shopping: plan.shopping ?? [], 'deleted ingredients': plan.deleted.ingredients.map(noSection), 'deleted recipes': plan.deleted.recipes.map(noDish) }),
   });
   const [la, lb] = [lists(a), lists(b)];
   for (const kind of Object.keys(la)) {

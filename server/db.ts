@@ -12,6 +12,7 @@ export type RecipeSummary = { id: string; title: string; is_component: boolean; 
 export type RecipeView = Recipe & { macros_per_serving: Macros; names: Record<string, string>; used_in: { id: string; title: string }[] };
 export type IngredientView = Ingredient & { used_in: { id: string; title: string }[] };
 
+const INGREDIENTS = 'SELECT i.*, s.section FROM ingredients i LEFT JOIN shop_sections s ON s.id = i.id AND s.deleted_at IS NULL';
 /** The mark stays with a deleted component, because past meals still count it. */
 const COMPONENTS = 'SELECT c.*, d.id IS NOT NULL AS dish FROM components c LEFT JOIN dishes d ON d.id = c.id AND d.deleted_at IS NULL';
 
@@ -21,7 +22,7 @@ export class Store extends Tables {
   listIngredients(): IngredientView[] {
     const uses = this.all(`SELECT DISTINCT i.ingredient_id AS iid, r.id, r.title FROM recipe_items i JOIN recipes r ON r.id = i.recipe_id
       WHERE i.deleted_at IS NULL AND r.deleted_at IS NULL AND i.ingredient_id IS NOT NULL ORDER BY r.title`);
-    return this.all('SELECT * FROM ingredients WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE').map((r) => ({
+    return this.all(`${INGREDIENTS} WHERE i.deleted_at IS NULL ORDER BY i.name COLLATE NOCASE`).map((r) => ({
       ...clean<Ingredient>(r),
       used_in: uses.filter((u) => u.iid === r.id).map((u) => ({ id: u.id, title: u.title })),
     }));
@@ -29,20 +30,22 @@ export class Store extends Tables {
 
   /** Past meals may use deleted records, so the plan asks for those too. */
   getIngredient(id: string, evenDeleted = false): Ingredient | undefined {
-    const row = this.one('SELECT * FROM ingredients WHERE id = ?', id);
+    const row = this.one(`${INGREDIENTS} WHERE i.id = ?`, id);
     return row && (evenDeleted || !row.deleted_at) ? clean<Ingredient>(row) : undefined;
   }
 
   /** All at once, for calculating a whole week. */
-  everyIngredient = this.kept('recipeWrites', () => new Map(this.all('SELECT * FROM ingredients').map((r) => [r.id as string, clean<Ingredient>(r)])));
+  everyIngredient = this.kept('recipeWrites', () => new Map(this.all(INGREDIENTS).map((r) => [r.id as string, clean<Ingredient>(r)])));
 
   /** base_version is the version the change is based on, or null for a new ingredient. */
   saveIngredient(change: Change, base_version: number | null): Ingredient {
     return this.tx(() => {
       const old = this.getIngredient(change.id);
       const version = this.nextVersion('ingredients', change.id, base_version, old?.name ?? change.id);
-      const data = parse(ingredientSchema, { ...INGREDIENT_DEFAULTS, ...old, ...change });
+      const { section, ...data } = parse(ingredientSchema, { ...INGREDIENT_DEFAULTS, ...old, ...change });
       this.put('ingredients', { ...data, version });
+      if (section) this.put('shop_sections', { id: data.id, section });
+      else this.markDeleted('shop_sections', data.id);
       return this.getIngredient(data.id)!;
     });
   }
@@ -54,7 +57,8 @@ export class Store extends Tables {
     const base = name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'food';
     let id = base;
     for (let n = 2; this.one('SELECT id FROM ingredients WHERE id = ?', id); n++) id = `${base}-${n}`;
-    this.put('ingredients', { ...parse(ingredientSchema, { ...INGREDIENT_DEFAULTS, id, name }), version: 1 });
+    const { section, ...data } = parse(ingredientSchema, { ...INGREDIENT_DEFAULTS, id, name });
+    this.put('ingredients', { ...data, version: 1 });
     return this.getIngredient(id)!;
   }
 

@@ -5,6 +5,6 @@ import { CloudSql } from '../../server/worker.ts';
 export const current: { storage?: DurableObjectStorage } = {};
 
 export const emptySql = () => {
-  for (const t of ['intakes', 'supplements', 'reminder_settings', 'tasks', 'meal_times', 'reminders', 'push_key', 'phones', 'shopping', 'boxes', 'best_before', 'stock', 'batches', 'food_log', 'meals_eaten', 'notices', 'notice_state', 'talk_turns', 'talks', 'ask_costs', 'ask_settings', 'plan_changes', 'meal_steps', 'meal_cooks', 'meal_items', 'meal_changes', 'meals', 'plan_days', 'planning_rules', 'day_targets', 'step_components', 'steps', 'recipe_items', 'components', 'recipes', 'ingredients']) current.storage!.sql.exec(`DROP TABLE IF EXISTS ${t}`);
+  for (const t of ['intakes', 'supplements', 'reminder_settings', 'tasks', 'meal_times', 'reminders', 'push_key', 'phones', 'shopping', 'boxes', 'best_before', 'stock', 'batches', 'food_log', 'meals_eaten', 'notices', 'notice_state', 'talk_turns', 'talks', 'ask_costs', 'ask_settings', 'plan_changes', 'meal_steps', 'meal_cooks', 'meal_items', 'meal_changes', 'meals', 'plan_days', 'planning_rules', 'day_targets', 'step_components', 'steps', 'recipe_items', 'components', 'recipes', 'shop_sections', 'ingredients']) current.storage!.sql.exec(`DROP TABLE IF EXISTS ${t}`);
   return new Watched(new CloudSql(current.storage!));
 };

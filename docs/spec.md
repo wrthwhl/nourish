@@ -97,8 +97,9 @@ Food log and macros
 - Macros are calculated from the plan and the log. I can look back at past weeks, and Claude writes a report when I ask.
 - Anything I eat outside the plan is logged on the phone or by telling Claude, both in one step. **Decided (Dec 23):** Nourish is the only food log.
 
-Shopping (later)
+Shopping
 - The app builds my shopping list from the plan minus what I have in stock.
+- In the shop I see one line per food, in the order of the shop. What I tick moves to the bottom.
 
 General
 - Every piece of information lives in one place only.

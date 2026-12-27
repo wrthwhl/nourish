@@ -103,3 +103,9 @@ export function inShort(meals: Changed[], other: string[]): string {
   if (!before) return `${title}${role}?`;
   return before.recipe.title === title ? `Change ${title}?` : `${title}${role} instead?`;
 }
+
+/** Dishes that are there on each day with meals, such as the same breakfast all week. The week names them once. */
+export function everyDay(days: string[][]): string[] {
+  const planned = days.filter((d) => d.length);
+  return planned.length < 3 ? [] : [...new Set(planned[0])].filter((t) => planned.every((d) => d.includes(t)));
+}

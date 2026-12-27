@@ -7,7 +7,7 @@ import type { ChangeView, DayView, MealView, PlanningView, WeekView } from '../.
 import { formatFood } from '../../shared/amounts.ts';
 import { TARGETS, addDays, today, type MealMacros, dayMacros } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
-import { inShort, nextMeal, placeInDay } from '../../shared/today.ts';
+import { barOf, everyDay, inShort, nextMeal, placeInDay } from '../../shared/today.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { ApiError, NEEDS, isOffline, post, useData, useDraft, useNet } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
@@ -83,22 +83,24 @@ export function PlanPage({ date }: { date?: string }) {
   const dates = `${dayMonth(week.from)} – ${dayMonth(addDays(week.from, 6))}`;
   const thisWeek = week.days.some((d) => d.date === now);
   const waiting = planning?.changes.length ?? 0;
+  const daily = everyDay(week.days.map((d) => d.meals.filter(isDish).map((m) => m.recipe.title)));
   return (
     <>
       <Turn what="Week" before={`/plan/${addDays(week.from, -7)}`} after={`/plan/${addDays(week.from, 7)}`} title={thisWeek ? 'This week' : dates} small={thisWeek ? dates : undefined} />
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       <ConfirmCard meals={week.open} reload={[weekPath(week.from)]} folded />
       <Suggestions changes={week.changes} reload={weekPath(week.from)} />
+      {daily.length > 0 && <p class="quiet daily">Every day: {daily.join(', ')}</p>}
       <ul class="rows days">
         {week.days.map((d) => (
           <li key={d.date} class={d.date === now ? 'today' : ''}>
             <Link to={`/day/${d.date}`}>
-              <span class="when">{weekday(d.date)} {number(d.date)}<small>{d.type ?? '–'}</small></span>
+              <span class="when">{weekday(d.date)} {number(d.date)} <small>{[d.date === now && 'today', d.type].filter(Boolean).join(', ')}</small></span>
               <span class="what">
-                <Meals day={d} />
+                <Meals day={d} daily={daily} />
                 {d.tasks.some((t) => t.status === 'open') && <span class="sum">{d.tasks.filter((t) => t.status === 'open').map((t) => (t.time ? `${timeText(t)} ${t.title}` : t.title)).join(' · ')}</span>}
-                {d.meals.length > 0 && <span class="sum">{shown(d.macros, 'kcal')} kcal<State day={d} n="kcal" /> · {shown(d.macros, 'protein_g')} g protein<State day={d} n="protein_g" /></span>}
               </span>
+              {d.meals.length > 0 && <span class="sums"><Sum day={d} n="kcal" /><Sum day={d} n="protein_g" /></span>}
             </Link>
           </li>
         ))}
@@ -114,16 +116,28 @@ export function PlanPage({ date }: { date?: string }) {
 }
 
 /** Names the dishes. Coffee, smoothie and the like only count in the numbers, so the week fits on the screen. */
-function Meals({ day }: { day: DayView }) {
+const isDish = (m: MealView) => !!(m.recipe_id || m.estimate);
+function Meals({ day, daily }: { day: DayView; daily: string[] }) {
   if (!day.meals.length) return <span class="quiet">Nothing planned</span>;
-  const dishes = day.meals.filter((m) => m.recipe_id || m.estimate);
+  const dishes = day.meals.filter(isDish);
   if (!dishes.length) return <span class="dish">{day.meals.map((m) => m.recipe.title).join(', ')}</span>;
-  return <>{dishes.map((m) => <span class="dish" key={m.id}>{m.recipe.title}</span>)}</>;
+  const own = dishes.filter((m) => !daily.includes(m.recipe.title));
+  return <>{(own.length ? own : dishes).map((m) => <span class="dish" key={m.id}>{m.recipe.title}</span>)}</>;
 }
 
-function State({ day, n }: { day: DayView; n: Nutrient }) {
+/** How far a value is on its way to the target zone. Decoration: the numbers say the same. */
+export function Bar({ value, min, max }: { value: number; min: number | null; max: number | null }) {
+  const bar = barOf(value, min, max);
+  return bar && <span class="bar" aria-hidden="true"><i class="zone" style={{ left: `${bar.from}%`, width: `${bar.to - bar.from}%` }} /><i style={{ width: `${bar.value}%` }} /></span>;
+}
+function Sum({ day, n }: { day: DayView; n: 'kcal' | 'protein_g' }) {
   const c = day.checks.find((x) => x.nutrient === n);
-  return c && c.state !== 'ok' ? <span class="bad"> {gapText(c)}</span> : null;
+  return (
+    <span class="sum">
+      <span class="numbers"><span>{shown(day.macros, n)} {n === 'kcal' ? 'kcal' : 'g protein'}</span> {c && c.state !== 'ok' && <b>{gapText(c)}</b>}</span>
+      {c && <Bar value={day.macros.totals[n]} min={c.min} max={c.max} />}
+    </span>
+  );
 }
 export const gapText = (c: DayView['checks'][number]) => (c.state === 'over' ? `${c.value - c.max!} over` : c.state === 'under' ? `${c.min! - c.value} under` : 'ok');
 

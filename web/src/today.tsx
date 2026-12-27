@@ -3,13 +3,13 @@ import { useEffect } from 'preact/hooks';
 import type { DayView, MealView } from '../../server/plan.ts';
 import { dayMacros } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
-import { barOf, nextMeal, partsOf, type Part } from '../../shared/today.ts';
+import { nextMeal, partsOf, type Part } from '../../shared/today.ts';
 import { useConfirm } from './confirm.tsx';
 import { inAll } from './along.tsx';
 import { load, useData } from './data.ts';
 import { makes, ticked } from './meals.tsx';
 import { Link } from './nav.tsx';
-import { range, shortDate, shown } from './plan.tsx';
+import { Bar, range, shortDate, shown } from './plan.tsx';
 import { allThatIsLeft, namedAmount, shortName } from './recipe.tsx';
 
 const WORD: Record<Part['what'], string> = { cook: 'Cook', reheat: 'Reheat', take_out: 'Take out', finish: 'Add at serving' };
@@ -21,11 +21,10 @@ export function SoFar({ day }: { day: DayView }) {
     <section class="card so-far" aria-label="Eaten so far">
       {(['kcal', 'protein_g'] as const).map((n) => {
         const c = day.checks.find((x) => x.nutrient === n);
-        const bar = c && barOf(eaten.totals[n], c.min, c.max);
         return (
           <div key={n}>
             <p><b>{shown(eaten, n)}</b> {n === 'kcal' ? 'kcal' : 'g protein'}</p>
-            {bar && <div class="bar" aria-hidden="true"><i class="zone" style={{ left: `${bar.from}%`, width: `${bar.to - bar.from}%` }} /><i style={{ width: `${bar.value}%` }} /></div>}
+            {c && <Bar value={eaten.totals[n]} min={c.min} max={c.max} />}
             {c && <small class="quiet">Target {range(c.min, c.max)}</small>}
           </div>
         );

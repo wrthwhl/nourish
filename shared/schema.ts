@@ -16,6 +16,9 @@ const value = z.number().nonnegative().nullable();
 const text = z.string().default('');
 
 // Fields left out of a save keep their stored value. For a new record they get the defaults below.
+/** Sections of a shop, in the order of the shopping list. */
+export const SECTIONS = ['fruit_veg', 'bread', 'dairy', 'meat_fish', 'dry', 'frozen', 'drinks', 'other'] as const;
+export type Section = (typeof SECTIONS)[number];
 export const ingredientSchema = z.object({
   id,
   name: z.string().min(1),
@@ -34,12 +37,13 @@ export const ingredientSchema = z.object({
   opened_days: z.number().int().positive().nullable().describe('days it keeps once opened'),
   migros_id: z.string().nullable().describe('Migros product uid'),
   pack_g: z.number().positive().nullable(),
+  section: z.enum(SECTIONS).nullable().describe('where it is in the shop, for the order of the shopping list. dairy includes eggs, dry is everything on the shelf that keeps: grains, tins, nuts, oil, spices, sweets'),
 });
 export const ingredientChange = ingredientSchema.partial().required({ id: true });
 export const INGREDIENT_DEFAULTS = {
   kcal: null, protein_g: null, fat_g: null, carbs_g: null, fibre_g: null, sodium_mg: null,
   values_state: 'as_sold', source: '', verified_on: null, loss_notes: '',
-  g_per_pc: null, g_per_tsp: null, opened_days: null, migros_id: null, pack_g: null,
+  g_per_pc: null, g_per_tsp: null, opened_days: null, migros_id: null, pack_g: null, section: null,
 };
 
 export const itemSchema = z.object({
