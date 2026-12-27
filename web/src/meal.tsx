@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { IngredientView, RecipeSummary, RecipeView } from '../../server/db.ts';
 import type { KitchenView, MealView } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
+import { drawingOf } from '../../shared/drawing.ts';
 import { measure } from '../../shared/macros.ts';
 import { isAdded, sameStep } from '../../shared/plan.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
@@ -10,6 +11,7 @@ import { AlongCard } from './along.tsx';
 import { BoxRest, MealAmount, plainKey, useMealEdit } from './amount.tsx';
 import { Cook, Gather } from './cook.tsx';
 import { load, parseNumber, useData, useDraft, useLocal } from './data.ts';
+import { Drawing } from './drawing.tsx';
 import { MacroCard, NUTRIENT } from './macros.tsx';
 import { Link, go, goUp, weekPath } from './nav.tsx';
 import { MealConfirm } from './confirm.tsx';
@@ -48,6 +50,7 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
   const [adding, setAdding] = useState(false);
   const [sure, setSure] = useState(false);
   const { recipe } = meal;
+  const drawn = drawingOf(recipe);
   const lost = meal.changes.filter((c) => !recipe.items.some((i) => i.key === c.key));
 
   const remove = async () => {
@@ -61,8 +64,13 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
   return (
     <>
       <Back to={`/day/${meal.date}`} />
-      <h1>{recipe.title}</h1>
-      <p class="quiet">{meal.role}, {longDate(meal.date)}{meal.recipe_id && <> · <Link to={`/r/${meal.recipe_id}`}>Recipe</Link></>}</p>
+      <div class="titled">
+        <div>
+          <h1>{recipe.title}</h1>
+          <p class="quiet">{meal.role}, {longDate(meal.date)}{meal.recipe_id && <> · <Link to={`/r/${meal.recipe_id}`}>Recipe</Link></>}</p>
+        </div>
+        {drawn.length > 0 && <Drawing foods={drawn} large />}
+      </div>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {(message || removing.message) && <p class="bad" role="alert">{message || removing.message}</p>}
       {meal.recipe_id && !eaten && (

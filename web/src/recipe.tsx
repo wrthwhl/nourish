@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
 import type { MealView } from '../../server/plan.ts';
 import { formatAmount, formatFood, scale, splitText, unscale } from '../../shared/amounts.ts';
+import { drawingOf } from '../../shared/drawing.ts';
 import { isDish } from '../../shared/macros.ts';
 import { isEnough } from '../../shared/prep.ts';
 import type { Component, Item, Phase } from '../../shared/schema.ts';
 import { Cook } from './cook.tsx';
 import { ApiError, load, parseNumber, save, useData, useDraft, useLocal } from './data.ts';
+import { Drawing } from './drawing.tsx';
 import { MacroCard } from './macros.tsx';
 import { Link, go, goUp } from './nav.tsx';
 import { clock } from './timers.tsx';
@@ -35,7 +37,7 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
   return (
     <>
       <BackButton />
-      <h1 class="glide" style={{ viewTransitionName: `title-${id}` }}>{recipe.title}</h1>
+      <div class="titled"><h1 class="glide" style={{ viewTransitionName: `title-${id}` }}>{recipe.title}</h1><Drawing foods={drawingOf(recipe)} box={!!recipe.component} large /></div>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       <Scaling recipe={recipe} servings={servings} onChange={(s) => update({ servings: s })} />
       <div class="tabs" role="tablist">

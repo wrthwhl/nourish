@@ -61,6 +61,12 @@ small { font-size: 0.9rem; }
 .rows a { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; min-height: 60px; padding: 10px 14px; color: inherit; text-decoration: none; font-weight: 700; }
 .rows a:active { background: var(--bg); }
 .flag { color: var(--bad); }
+.drawn a { flex-wrap: nowrap; justify-content: start; }
+/* The small drawings of dishes. */
+.drawing { flex: none; width: 44px; height: 44px; }
+.drawing.large { width: 64px; height: 64px; }
+.titled { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.next > .drawing { float: right; margin: 0 0 4px 12px; }
 .more a { flex-wrap: nowrap; }
 .more .note { font-weight: 400; }
 
@@ -154,10 +160,12 @@ small { font-size: 0.9rem; }
 .dock nav svg { width: 56px; height: 32px; padding: 4px 0; border-radius: 16px; }
 .dock nav [aria-current] { color: var(--teal); }
 .dock nav [aria-current] svg { background: color-mix(in srgb, var(--teal) 18%, transparent); }
-.dock .today img { margin-top: -30px; padding: 9px; border-radius: 50%; background: var(--card); border: 1px solid var(--line); object-fit: contain; }
+.dock .today .bowl { width: 62px; height: 62px; margin-top: -30px; padding: 7px; border-radius: 50%; background: var(--card); border: 1px solid var(--line); }
+.bowl .moves { transition: transform 1.2s cubic-bezier(0.3, 0.7, 0.3, 1); }
+@media (prefers-reduced-motion: reduce) { .bowl .moves { transition: none; } }
 /* Room for the bowl below timers and the login message. */
 .timers ~ nav, .login ~ nav { margin-top: 28px; }
-.dock .today[aria-current] img { border: 2px solid var(--teal); }
+.dock .today[aria-current] .bowl { background: var(--card); border: 2px solid var(--teal); }
 .timers { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .timers button { background: var(--teal); color: var(--on-teal); border-radius: 12px; padding: 0 14px; font-variant-numeric: tabular-nums; }
 .timers .done { background: var(--bad); color: var(--bg); }

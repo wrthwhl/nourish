@@ -9,7 +9,7 @@ const keepFiles = {
   writeBundle({ dir }: { dir?: string }, bundle: object) {
     const files = Object.keys(bundle).filter((f) => /\.(js|css)$/.test(f) || /-latin-wght-.*\.woff2$/.test(f)).map((f) => `/${f}`);
     const text = readFileSync(new URL('public/sw.js', import.meta.url), 'utf8');
-    const all = [...files, '/bowl.svg', '/icon.svg'];
+    const all = [...files, '/icon.svg'];
     const hash = createHash('sha256');
     for (const f of ['/index.html', ...all]) hash.update(f).update(readFileSync(`${dir}${f}`));
     const filled = text.replace('const FILES = [];', `const FILES = ${JSON.stringify(all)};`).replace("'dev'", `'${hash.digest('hex').slice(0, 12)}'`);
