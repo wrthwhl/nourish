@@ -132,7 +132,7 @@ Open
 - [x] The open cooking task has its amount, and the packs it uses are no longer marked as emergency packs
 - [ ] Give the real ingredients their section, after Marco has checked a list. Until then they are all under one list
 - [x] Week: bars against the targets instead of red text, and a dish that is there every day is named once. Published on Dec 27
-- [ ] Meal page: one way to ask Claude, empty cards become one line. Cook mode: larger text, next step in sight. Fewer text sizes and corners
+- [ ] Meal page: one way to ask Claude, empty cards become one line. Cook mode: larger text, next step in sight. Fewer text sizes and corners (in progress: meal-cook, since Dec 27)
 - [ ] The bowl fills up during the day, small drawings for recipes
 - [ ] New pictures for the README once this is done
 - [ ] Reminder page: explain the error when a browser blocks push messages, and do not say "This phone" on a computer
