@@ -127,8 +127,8 @@ Open
 - [x] Menu: Plan, Pantry, the bowl in the middle, Claude, and "More" with recipes, ingredients, look back and settings (Marco, Dec 27). Claude's button is only round while cooking. Not published yet
 - [x] Swipes: a swipe may start on the handle, a quick short one counts, and supplements can be swiped too. Not published yet
 - [x] The parts of the next meal have no ticks any more, and meals and tasks have the same round one. Square boxes are for lists to work through. Not published yet
-- [ ] Shopping list: one line per food, by section of the shop, ticked ones at the bottom
-- [ ] Week: bars against the targets instead of red text
+- [ ] Shopping list: one line per food, by section of the shop, ticked ones at the bottom (in progress: shopping-week, since Dec 27)
+- [ ] Week: bars against the targets instead of red text (in progress: shopping-week, since Dec 27)
 - [ ] Meal page: one way to ask Claude, empty cards become one line. Cook mode: larger text, next step in sight. Fewer text sizes and corners
 - [ ] The bowl fills up during the day, small drawings for recipes
 - [ ] New pictures for the README once this is done

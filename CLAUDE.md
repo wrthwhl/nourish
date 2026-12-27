@@ -20,6 +20,7 @@ Several sessions may work here at the same time. So:
 - A session that changes files works in its own worktree with its own short-lived branch. Only reading needs none.
 - Create it from the local `main`, which is often ahead of GitHub: `git worktree add .claude/worktrees/<name> -b <name> main`, then `EnterWorktree` with that `path`. Not with `name`: that starts from GitHub's older state.
 - The main folder stays on `main` and is only for merging, pushing and publishing, by one session at a time. The private files are only there, so a push or deploy from a worktree fails. Never copy them over to get around that.
+- Before creating the worktree, mark the item in `docs/roadmap.md` with `(in progress: <branch>, since <date>)` and commit that to `main` in the main folder, the only edit made there directly. The mark goes when the item is ticked. If an item is already marked by another session, ask Marco, even if the mark looks old.
 - When the work is done and tested: show Marco, merge into `main` after his OK, run the tests again there, then remove the worktree and its branch. Never remove one with work that is not merged, or one of another session, without asking.
 - Commit only files you changed yourself, by name, never `git add -A`. If there are changes you did not make, leave them and tell Marco.
 - Packages come from the main folder's `node_modules`. Only a branch that changes packages needs its own `npm install`.
