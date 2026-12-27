@@ -250,7 +250,7 @@ function Said({ turn, busy, act }: { turn: TalkTurn; busy: boolean; act: (c: Tal
         </section>
       ) : (
         <div class={`saved ${c.status}`} key={c.id}>
-          <span>{c.status === 'accepted' ? '✓ ' : c.status === 'undone' ? 'Undone: ' : 'Declined: '}{c.text}</span>
+          <span>{c.status === 'accepted' ? '✓ ' : c.status === 'undone' ? 'Undone: ' : c.status === 'replaced' ? 'Replaced: ' : 'Declined: '}{c.text}</span>
           {c.status === 'accepted' && c.current && <button class="link" disabled={busy} onClick={() => act(c, 'undo')}>Undo</button>}
         </div>
       ))}

@@ -6,7 +6,7 @@ import { addDays, today } from '../shared/plan.ts';
 import { DAY_TYPES, LEVELS, PLACES, RULES_ID, STATES, UNITS, type PlanChangeInput } from '../shared/schema.ts';
 import { answerSchema, check } from './ask.ts';
 import { see, type App, type TalkContext } from './ask-context.ts';
-import type { ChangeView, DayView } from './plan.ts';
+import type { DayView, Proposed } from './plan.ts';
 import { StoreError } from './tables.ts';
 
 /** `text` is what the user reads next to Undo. */
@@ -14,7 +14,7 @@ export type Made = { id: string; text: string };
 /** What Claude was shown and has done for one message. */
 export type State = Pick<TalkContext, 'versions' | 'packs'> & { changes: Made[]; /** Meals whose plan was changed at once. */ meals: string[] };
 /** `earlier`: changes from messages before this one. `several`: this round changes more than one meal. */
-export type Doing = { app: App; state: State; earlier: string[]; several: boolean; /** Saves completely or not at all. */ tx: <T>(fn: () => T) => T };
+export type Doing = { app: App; state: State; earlier: string[]; several: boolean; /** Changes made before this round. */ before: string[]; /** Saves completely or not at all. */ tx: <T>(fn: () => T) => T };
 
 const date = z.iso.date().describe('like 2026-12-28');
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'use a time like 18:30');
@@ -53,12 +53,17 @@ function dayNow(app: App, day: string): string {
   const { days } = eye.days(day, day);
   return days.map((d: DayView) => [`${day}${day === today() ? ' (today)' : ''} now. ${eye.total(d)}`, ...eye.targets(d)].join('. ')).join('');
 }
+/** Suggestions for the same message belong together. */
+const joining = ({ state, before }: Doing) => ({ now: state.changes.map((c) => c.id).filter((id) => !before.includes(id)), message: before });
 /** Remembers a change for the phone and says what Claude has to know about it. */
-function done({ app, state }: Doing, c: ChangeView, text: string, more: string[] = []): string {
+function done({ app, state }: Doing, c: Proposed, text: string, more: string[] = []): string {
+  state.changes = state.changes.filter((x) => !c.replaced.some((r) => r.id === x.id));
   state.changes.push({ id: c.id, text });
   for (const m of c.meals) forget(state, app, m.id);
-  return [c.status === 'open' ? `Shown to the user as suggestion [change ${c.id}]. Nothing is changed until they accept it.` : `Saved [change ${c.id}]. The user can undo it.`, ...more].join('\n');
+  return [c.status === 'open' ? `Shown to the user as suggestion [change ${c.id}]. Nothing is changed until they accept it.${replacedText(c)}` : `Saved [change ${c.id}]. The user can undo it.`, ...more].join('\n');
 }
+/** Claude has to know when something it suggested before is gone. */
+export const replacedText = (c: Proposed) => c.replaced.filter((r) => r.lost).map((r) => ` It replaced the open suggestion "${r.reason}", because only one can be open for the same days. If that is still wanted, suggest everything together again.`).join('');
 /** The next change of this meal starts from what it is now. */
 function forget(state: State, { plan }: App, id: string) {
   try {
@@ -123,7 +128,7 @@ export const TOOLS = {
   }),
 
   change_meals: tool({
-    about: 'Change what is planned: foods and amounts of a meal, another recipe, another day, a new meal, or remove one. Give only what changes. All meals of one idea go into one call. Changes to more than one meal always become a suggestion.',
+    about: 'Change what is planned: foods and amounts of a meal, another recipe, another day, a new meal, or remove one. Give only what changes. All meals of one idea go into one call. Changes to more than one meal always become a suggestion. Only one suggestion is open for the same days, a newer one replaces it: if the user wants something extra and the day has to make room for it, both go into the same call.',
     input: z.object({ reason, asked, meals }),
     run: (i, d) => {
       const { app, state } = d;
@@ -144,15 +149,15 @@ export const TOOLS = {
       const ids = [...result.changes, ...removing].map((c) => c.id!);
       // Not left to Claude: more than one meal is never changed without a yes.
       const now = i.asked && !d.several && new Set([...ids, ...state.meals]).size === 1;
-      const c = plan.propose([...result.changes, ...times, ...removing], i.reason, now);
+      const c = plan.propose([...result.changes, ...times, ...removing], i.reason, now, joining(d));
       if (now) state.meals.push(...ids);
       const text = [
         ...result.meals.map(({ before, after }) => `${before ? 'Changed' : 'New'}: ${after.recipe.title}, ${shortDate(after.date)}`),
         ...named.map((m) => `Removed: ${m.recipe.title}, ${shortDate(m.date)}`),
       ].join('. ');
       for (const id of now ? ids : []) forget(state, app, id);
-      const days = now ? [...new Set([...result.meals.map((m) => m.after.date), ...named.map((m) => m.date)])].map((x) => dayNow(app, x)) : result.days.map((x) => `${x.date} would be: ${see(app).total(x.after)}`);
-      return done(d, c, now ? text : i.reason, [...(i.asked && !now ? ['It became a suggestion because more than one meal changes.'] : []), ...result.missing.map((m) => `${m}. It is on the shopping list once this is saved.`), ...days]);
+      const days = now ? [...new Set([...result.meals.map((m) => m.after.date), ...named.map((m) => m.date)])].map((x) => dayNow(app, x)) : c.days.map((x) => `${x.date} would be: ${see(app).total(x.after)}`);
+      return done(d, c, now ? text : c.reason, [...(i.asked && !now ? ['It became a suggestion because more than one meal changes.'] : []), ...result.missing.map((m) => `${m}. It is on the shopping list once this is saved.`), ...days]);
     },
   }),
 
@@ -173,7 +178,7 @@ export const TOOLS = {
       // Several that were done are a fact, several that change are a new plan.
       const now = i.asked && (i.tasks.length === 1 || i.tasks.every((t) => t.id && t.status === 'done' && !t.title && !t.date && !t.time));
       const text = i.tasks.map((t, n) => `${!olds[n] ? 'New task' : t.status === 'done' ? 'Done' : t.status === 'dropped' ? 'Not needed' : 'Task changed'}: ${t.title ?? olds[n]!.title}`).join('. ');
-      return done(d, plan.propose(changes, i.reason, now), now ? text : i.reason);
+      return done(d, plan.propose(changes, i.reason, now, joining(d)), now ? text : i.reason);
     },
   }),
 

@@ -22,6 +22,7 @@ This repository is public. What is private stays on the Mac and is ignored by gi
 - `server/db.ts` (recipes, ingredients) and `server/plan.ts` (weekly plan): all reading and writing, on top of `server/tables.ts`. `server/app.ts` (API) and `server/mcp.ts` (Claude connector) only call them.
 - `shared/plan.ts`: turns a planned meal into what is eaten, adds up days, compares with targets. A meal stores only what differs from its recipe.
 - Every plan change goes through `Plan.change` (Marco) or `Plan.propose` (Claude, kept with the state before, so it can be undone).
+- Only one suggestion is open for the same days: `Plan.propose` replaces or joins the others. A replaced one is `declined` with `deleted_at` set, `Plan.outcome` calls it `replaced`.
 - What the code calls stock is "Pantry" on the screen.
 - `docs/pantry.md`: the pantry rules in plain words. Keep it in step with `shared/stock.ts`.
 - `shared/stock.ts`: what is left, needed and to buy. Only counts and purchases are stored. A meal comes off the stock only when Marco confirms it as eaten, never by itself. A new count replaces the calculated amount.

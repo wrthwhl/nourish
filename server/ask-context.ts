@@ -88,6 +88,16 @@ export function see({ store, plan }: App, versions: Context['versions'] = {}) {
     ...(more ? d.tasks.flatMap((t) => (clean(t.title) ? [`- Task [task ${t.id}] "${t.title}"${t.time ? ` at ${t.time}` : ''}, ${t.status}`] : [])) : []),
   ].join('\n');
 
+  /** Suggestions that wait for a yes. They are not in the plan yet. */
+  const open = (): string[] => {
+    const list = plan.suggestions().filter((c) => c.current).map((c) => [
+      `- "${clean(c.reason)}"`,
+      ...c.meals.map((m) => `  ${m.date} ${clean((m.after ?? m.before)!.recipe.title)}: ${m.after ? foods(m.after).join('; ') || 'estimated' : 'taken out'}`),
+      ...c.other.filter(clean).map((o) => `  ${o}`),
+    ].join('\n'));
+    return list.length ? [`# Open suggestions, not accepted yet\n${list.join('\n')}`] : [];
+  };
+
   const values = (known: Set<string>) => [...known].sort().flatMap((id) => {
     const [r, i] = [look.recipe(id), look.ingredient(id)];
     const by = r && measure(r);
@@ -123,7 +133,7 @@ export function see({ store, plan }: App, versions: Context['versions'] = {}) {
   const now = () => `Now: ${weekday(today())} ${today()}, ${clock.format(new Date())}`;
   const rules = () => `# Planning rules of the user\n${(plan.rules()?.text ?? 'none').replace(/\bMarco\b/g, 'the user').split('\n').map(clean).filter(Boolean).join('\n')}`;
   const recipes = () => `# Recipes\n${store.listRecipes().map((r) => `${r.id}: ${clean(r.title)}`).join('\n')}`;
-  return { clean, look, stepsText, days, dayText, targets, total, values, known, mealText, recipeText, now, rules, recipes, versions };
+  return { clean, look, stepsText, days, dayText, targets, total, values, known, mealText, recipeText, open, now, rules, recipes, versions };
 }
 
 /** What Claude sees when the app asks by itself. With a meal, that one is shown in full. */
@@ -139,12 +149,14 @@ export function askContext(app: App, meal_id: string | null): Context {
     const its = m.own_steps === 'used' ? m.steps! : (m.recipe_id && eye.look.recipe(m.recipe_id)?.steps) || [];
     return its.length ? [`[meal ${m.id}] ${eye.stepsText(its as MealView['recipe']['steps'])}`] : [];
   });
+  const open = eye.open();
   return {
     versions: eye.versions,
     text: [
       eye.now(), eye.rules(),
       `# Plan\n${days.map((d) => eye.dayText(d, portions)).join('\n\n')}`,
       ...(steps.length ? [`# Steps of the planned meals\n${steps.join('\n')}`] : []),
+      ...open,
       `# Pantry\n${kitchen.foods.flatMap((f) => pantry(f) ?? []).join('\n')}`,
       `# Values\n${eye.values(eye.known(kitchen.foods, days)).join('\n')}`,
       eye.recipes(),
@@ -210,7 +222,7 @@ export function talkContext(app: App, screen: Screen): TalkContext {
   const lines = kitchen.shopping.lines.flatMap((l) => (clean(l.name) ? [`${l.name}${l.ingredient_id ? ` [${l.ingredient_id}]` : ''}${l.buy ? `: ${formatFood(l.buy.amount, l.buy.unit, false)}` : ''}${l.shopping_id ? ` [item ${l.shopping_id}]` : ''}`] : []));
   const text = [
     eye.now(), eye.rules(),
-    `# Plan\n${days.map((d) => eye.dayText(d, portions, true)).join('\n\n')}`,
+    `# Plan\n${days.map((d) => eye.dayText(d, portions, true)).join('\n\n')}`, ...eye.open(),
     ...(kitchen.open.length ? [`# Past meals not marked as eaten or skipped yet\n${kitchen.open.map((m) => `[meal ${m.id}] ${clean(m.role)}, ${m.date}: ${clean(m.title)}`).join('\n')}`] : []),
     `# Pantry\n${kitchen.foods.flatMap((f) => pantry(f, true) ?? []).filter(clean).join('\n')}`,
     `# Shopping list\n${lines.join('\n') || 'empty'}`,

@@ -10,7 +10,7 @@ import { doseText, type Due } from '../shared/supplements.ts';
 import { salty } from '../shared/log.ts';
 import { TITLES } from './ask.ts';
 import { StoreError, type Store } from './db.ts';
-import { LOG_DAYS, type ChangeView, type DayView, type MealView, type Plan } from './plan.ts';
+import { LOG_DAYS, type ChangeView, type DayView, type MealView, type Plan, type Proposed } from './plan.ts';
 
 const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recipes that make storable food), ingredient values and the weekly plan.
 - Show Marco what you want to add or change and save only after his OK. Never delete without asking.
@@ -83,6 +83,8 @@ const change = (c: ChangeView) => ({
   meals: c.meals.map((m) => ({ id: m.id, date: m.date, before: m.before && amounts(m.before), after: m.after && amounts(m.after) })),
   day_totals: c.days.map((d) => ({ date: d.date, now: rounded(d.before.macros), then: rounded(d.after.macros), checks: d.after.checks })),
 });
+/** Tell Marco, or suggest again with everything in it. */
+const replaced = (c: Proposed) => (c.replaced.length ? { replaced: c.replaced.map((r) => ({ reason: r.reason, still_in_this_one: !r.lost })) } : {});
 const toTake = (d: Due) => short({ id: d.id, name: d.name, dose: d.dose, with_meal: d.with?.title, away_from_home: d.with?.out || null, remind_at: d.remind ? d.at : null, now_and_then: d.timing === 'free' || null, status: d.intake?.status ?? 'not ticked', intake_version: d.intake?.version });
 function planForClaude(plan: Plan, date: string) {
   const { from, days, open, late, changes, portions, rest, along } = plan.weekWithPortions(date);
@@ -231,11 +233,11 @@ export function mcpHandler(store: Store, plan: Plan) {
     changes: z.array(mealPlanChange).min(1).describe('saved together or not at all'),
   });
   tool('suggest_plan_change', {
-    description: 'Suggest changes to meals, their times, tasks, days (gym or rest, note), targets or planning rules (not for confirming meals). Nothing changes until Marco accepts. Returns the effect on the day totals.',
+    description: 'Suggest changes to meals, their times, tasks, days (gym or rest, note), targets or planning rules (not for confirming meals). Nothing changes until Marco accepts. Only one suggestion is open for the same days: a newer one replaces it, so put everything into one. Returns the effect on the day totals and what it replaced.',
     inputSchema: changeInput, annotations: write,
   }, async ({ reason, changes }) => run(() => {
     const c = plan.propose(changes, reason, false);
-    return checkSteps(change(c), c, changes);
+    return { ...checkSteps(change(c), c, changes), ...replaced(c) };
   }));
 
   tool('change_plan', {
@@ -293,7 +295,7 @@ export function mcpHandler(store: Store, plan: Plan) {
   tool('suggest_shopping', {
     description: 'Your own ideas for extra shopping items, for example a promotion or food for the days after the plan. They are on the list only after Marco accepts. Not for something he asked for: use change_stock.',
     inputSchema: z.object({ reason: changeInput.shape.reason, changes: z.array(extraChange).min(1) }), annotations: write,
-  }, async ({ reason, changes }) => run(() => change(plan.propose(changes, reason, false))));
+  }, async ({ reason, changes }) => run(() => { const c = plan.propose(changes, reason, false); return { ...change(c), ...replaced(c) }; }));
 
   tool('record_purchase', {
     description: 'Put what Marco bought into the stock and take it off the shopping list. Only what he says he bought or what is on his receipt. Give the amount in g or pieces, the place for new food, and the date on the pack if known, with best_before true if it is a best-before date.',

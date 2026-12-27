@@ -145,8 +145,8 @@ export class Notices extends Tables {
     const still = open ? problemsOf(open).flatMap((p) => found.find((f) => f.id === p.id) ?? []) : [];
     if (open && !still.length) this.end(open, 'gone');
     if (!state?.known || state.after === 'claude') return;
-    const old = this.all("SELECT n.problems, n.created_at, n.state, c.status FROM notices n LEFT JOIN plan_changes c ON c.id = n.change_id");
-    const declined = new Set(old.filter((r) => r.state === 'closed' || (r.state === 'shown' && r.status === 'declined')).flatMap((r) => problemsOf(r).map((p) => p.id)));
+    const old = this.all("SELECT n.problems, n.created_at, n.state, c.status, c.deleted_at AS replaced FROM notices n LEFT JOIN plan_changes c ON c.id = n.change_id");
+    const declined = new Set(old.filter((r) => r.state === 'closed' || (r.state === 'shown' && r.status === 'declined' && !r.replaced)).flatMap((r) => problemsOf(r).map((p) => p.id)));
     const fresh = newProblems(found, JSON.parse(state.known) as Known, days).filter((p) => !declined.has(p.id));
     this.sql.all("DELETE FROM notices WHERE created_at < ? AND state NOT IN ('waiting', 'asking')", iso(Date.now() - KEEP));
     if (!fresh.length || this.purse.full() || old.filter((r) => today(new Date(r.created_at)) === from).length >= MOST) return;

@@ -35,6 +35,8 @@ export type ChangeView = {
   /** Everything but meals, in words. */
   other: string[];
 };
+/** `replaced`: suggestions that were open until now. `lost`: something in them is not in the new one. */
+export type Proposed = ChangeView & { replaced: { id: string; reason: string; lost: boolean }[] };
 /** Pages with changes by Claude. All pages load open suggestions, `Plan.done` lists the rest. */
 const PAGES = { plan: ['meal', 'day', 'eaten', 'task', 'meal_time', 'intake'], targets: ['target', 'rules'], pantry: ['stock', 'shopping', 'batch'], supplements: ['supplement', 'intake'] } satisfies Record<string, Kind[]>;
 export type Page = keyof typeof PAGES;
@@ -503,7 +505,7 @@ export class Plan extends Tables {
     this.change(this.purchase(items));
   }
   /** The same, told to Claude, so it can be undone. */
-  proposeBought(items: Bought[]): ChangeView {
+  proposeBought(items: Bought[]): Proposed {
     return this.propose(this.purchase(items), 'Bought', true);
   }
   /** Marco weighed cooked food: it becomes a batch with its boxes, and what went in comes off the stock. */
@@ -512,7 +514,7 @@ export class Plan extends Tables {
     this.change(changes);
     return id;
   }
-  proposeWeighed(input: unknown): { change: ChangeView; id: string } {
+  proposeWeighed(input: unknown): { change: Proposed; id: string } {
     const { id, changes } = this.weighing(input);
     return { id, change: this.propose(changes, 'Weighed', true) };
   }
@@ -548,7 +550,7 @@ export class Plan extends Tables {
     });
   }
   /** The same, told to Claude, so it can be undone. */
-  proposeLogged(input: unknown, mayAdd = false): { change: ChangeView; id: string; day: DayView } {
+  proposeLogged(input: unknown, mayAdd = false): { change: Proposed; id: string; day: DayView } {
     const { id, date, changes } = this.logging(input, mayAdd);
     const change = this.propose(changes, 'Ate something', true);
     return { id, change, day: this.dayView(date, this.mealsOn(date), this.lookup()) };
@@ -623,12 +625,36 @@ export class Plan extends Tables {
     return purchase(this.calculate(this.lookup(), rows), rows, items);
   }
 
-  /** Claude's change. Without Marco's yes it only becomes a suggestion. */
-  propose(input: unknown, reason: string, agreed: boolean): ChangeView {
+  /**
+   * Claude's change. Without Marco's yes it only becomes a suggestion. For the same days only one is open: the newer one
+   * replaces the others and says so in `replaced`. `join` are suggestions it belongs together with, so they become one:
+   * those Claude made at the same time, and those for the same message, from which only the other kind (tasks or meals) is kept.
+   */
+  propose(input: unknown, reason: string, agreed: boolean, join: { now?: string[]; message?: string[] } = {}): Proposed {
     if (!reason.trim()) throw new StoreError(400, 'Give a reason');
     return this.tx(() => {
-      const changes = this.checked(input);
+      let changes = this.checked(input);
       const id = newId();
+      const replaced: Row[] = [];
+      if (!agreed) {
+        const added = changes;
+        const reasons = [reason.trim()];
+        const same = (c: PlanChange, d: PlanChange) => c.kind === d.kind && c.id === d.id;
+        const task = (c: PlanChange) => c.kind === 'task';
+        for (const row of this.all("SELECT * FROM plan_changes WHERE status = 'open' ORDER BY created_at DESC, rowid DESC")) {
+          const old = JSON.parse(row.changes) as PlanChange[];
+          const meets = overlap(this.datesOf(row), this.datesOf({ changes: JSON.stringify(added) })) || old.some((o) => added.some((c) => same(o, c)));
+          const other = (o: PlanChange) => !added.some((c) => task(c) === task(o));
+          const belongs = join.now?.includes(row.id) || join.message?.includes(row.id);
+          if (!meets && !(belongs && old.every(other))) continue;
+          replaced.push(row);
+          const kept = belongs && this.fits(old) ? old.filter((o) => !changes.some((c) => same(o, c)) && (join.now?.includes(row.id) || other(o))) : [];
+          if (!kept.length) continue;
+          changes = [...kept, ...changes];
+          reasons.unshift(row.reason);
+        }
+        reason = reasons.join(' ');
+      }
       // A trial run finds mistakes now, not when Marco accepts.
       const applied = agreed ? this.apply(changes) : null;
       if (!agreed) for (const c of changes) {
@@ -636,10 +662,17 @@ export class Plan extends Tables {
         this.merged(c);
       }
       this.put('plan_changes', { id, status: agreed ? 'accepted' : 'open', reason: reason.trim(), changes: JSON.stringify(changes), applied: applied && JSON.stringify(applied) });
+      for (const row of replaced) {
+        this.put('plan_changes', { id: row.id, status: 'declined' });
+        // That it was not Marco who declined it.
+        this.markDeleted('plan_changes', row.id);
+      }
       if (agreed) this.onChange?.('claude');
-      return this.changeView(this.changeRow(id), this.lookup());
+      return { ...this.changeView(this.changeRow(id), this.lookup()), replaced: replaced.map((r) => ({ id: r.id, reason: r.reason, lost: (JSON.parse(r.changes) as PlanChange[]).some((o) => !changes.some((c) => o.kind === c.kind && o.id === c.id)) })) };
     });
   }
+  /** Whether a suggestion can still be accepted. */
+  private fits = (changes: PlanChange[]): boolean => changes.every((c) => (this.read(c.kind, c.id!)?.version ?? null) === c.base_version && !this.isEaten(c));
 
   /** Carries out changes, reads what they lead to, and takes everything back. Nothing is saved. */
   trial<T>(input: unknown, read: () => T): T {
@@ -663,10 +696,18 @@ export class Plan extends Tables {
     return row ? this.changeView(row, this.lookup()) : null;
   }
 
-  /** What became of a change, and whether it can still be accepted or undone. */
-  outcome(id: string): { status: ChangeView['status']; current: boolean } | null {
+  /** Everything that waits for Marco's yes, the newest first. */
+  suggestions(): ChangeView[] {
+    const { rows, known } = this.suggested();
+    if (!rows.length) return [];
+    const look = this.lookup();
+    return this.using(known, () => rows.map((r) => this.changeView(r.c, look)));
+  }
+
+  /** What became of a change, and whether it can still be undone. */
+  outcome(id: string): { status: ChangeView['status'] | 'replaced'; current: boolean } | null {
     const row = this.one('SELECT * FROM plan_changes WHERE id = ?', id);
-    return row ? { status: row.status, current: row.status === 'accepted' && this.untouched(row) } : null;
+    return row ? { status: row.deleted_at ? 'replaced' : row.status, current: row.status === 'accepted' && this.untouched(row) } : null;
   }
 
   resolve(id: string, action: 'accept' | 'decline' | 'undo'): ChangeView {
@@ -1026,7 +1067,7 @@ export class Plan extends Tables {
     const applied: Applied[] | null = row.applied && JSON.parse(row.applied);
     const open = row.status === 'open';
     const current = open
-      ? wanted.every((c) => (this.read(c.kind, c.id!)?.version ?? null) === c.base_version && !this.isEaten(c))
+      ? this.fits(wanted)
       : this.untouched(row);
     const view: ChangeView = { id: row.id, status: row.status, reason: row.reason, created_at: row.created_at, current, dates: [], meals: [], days: [], other: [] };
     const stamps = { version: 0, created_at: '', updated_at: '' };
@@ -1173,6 +1214,8 @@ function madeOf(b: Batch, look: Look): string {
 const withRest = (i: Item, r: BoxRest) => +(i.amount + (i.state === 'cooked' ? r.cooked_g ?? 0 : r.basis_g)).toFixed(4);
 const day = (at: string) => today(new Date(at));
 const newId = () => crypto.randomUUID().slice(0, 13);
+/** Whether two periods, each from its first to its last day, have a day in common. */
+const overlap = (a: string[], b: string[]) => a.length > 0 && b.length > 0 && a[0]! <= b.at(-1)! && b[0]! <= a.at(-1)!;
 function needDate(date: string) {
   if (!daySchema.shape.id.safeParse(date).success) throw new StoreError(400, `"${date}" is not a date like 2026-12-28`);
 }

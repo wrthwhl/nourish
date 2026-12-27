@@ -161,6 +161,7 @@ test('more than one meal is always a suggestion, also in two calls or two rounds
   assert.match(results()[0]!.content, /more than one meal/);
   start();
   await tell('Swap the eggs', [call(two[0]!), call(two[1]!)], 'Please accept them.');
+  // Other days, so each can be accepted on its own.
   assert.deepEqual(last().changes.map((c) => c.status), ['open', 'open']);
   start();
   await tell('Swap the eggs', [call(two[0]!)], [call(two[1]!)], 'Please accept the second.');
@@ -426,7 +427,37 @@ test('a new suggestion replaces the one before', async () => {
   const idea = (n: number): Reply => [['change_meals', { reason: `${n} eggs`, asked: false, meals: [change('m', { amounts: [{ key: 'e', amount: n }] })] }]];
   await tell('More?', idea(3), 'Three.');
   await tell('Even more?', idea(4), 'Four.');
-  assert.deepEqual(talk.view().turns.map((t) => t.changes[0]!.status), ['declined', 'open']);
+  assert.deepEqual(talk.view().turns.map((t) => t.changes[0]!.status), ['replaced', 'open']);
+  assert.equal(app.plan.suggestions().length, 1);
+  // Also in a new conversation, and Claude sees what is still open.
+  talk.close();
+  await tell('Fewer?', idea(1), 'One.');
+  assert.match(sent.at(-2).messages[0].content[0].text, /# Open suggestions, not accepted yet\n- "4 eggs"/);
+  assert.match(results()[0]!.content, /It replaced the open suggestion|Shown to the user/);
+  assert.deepEqual(app.plan.suggestions().map((c) => c.reason), ['1 eggs']);
+});
+
+test('several ideas for one day become one suggestion that adds up with all of it', async () => {
+  const extra: Call = ['change_meals', { reason: 'A snack tonight.', asked: false, meals: [change(null, { date: T, role: 'Snack', add: [{ key: 'q', food: 'quark', amount: 100, unit: 'g', state: 'raw' }] })] }];
+  const less: Call = ['change_meals', { reason: 'One egg less.', asked: false, meals: [change('m', { amounts: [{ key: 'e', amount: 1 }] })] }];
+  const task: Call = ['change_tasks', { reason: 'Boil them early.', asked: false, tasks: [{ title: 'Boil the eggs', date: T }] }];
+  const only = () => { const all = app.plan.suggestions(); assert.equal(all.length, 1); return all[0]!; };
+  // At the same time: nothing gets lost.
+  start();
+  await tell('A snack tonight?', [extra, less], 'Like this.');
+  assert.deepEqual([last().changes.length, only().meals.length, only().reason], [1, 2, 'A snack tonight. One egg less.']);
+  const { before, after } = only().days[0]!;
+  assert.equal(after.meals.length, before.meals.length + 1);
+  // Claude is told the total with both.
+  assert.match(results()[1]!.content, new RegExp(`would be: .*${Math.round(after.macros.totals.kcal)} kcal`));
+  // One after the other: a new idea for the meals replaces the old one, and Claude hears of it. Tasks go with meals.
+  start();
+  await tell('A snack tonight?', [extra], [less], [task], 'Like this.');
+  assert.deepEqual([last().changes.length, only().meals.length, only().other.length], [1, 1, 1]);
+  assert.match(sent.at(-2).messages.at(-1).content[0].content, /It replaced the open suggestion "A snack tonight."/);
+  app.plan.resolve(only().id, 'accept');
+  assert.equal(app.plan.meal('m').recipe.items.find((i) => i.key === 'e')!.amount, 1);
+  assert.equal(app.plan.week(T).days.find((d) => d.date === T)!.tasks.filter((t) => t.title === 'Boil the eggs').length, 1);
 });
 
 test('every tool can be described to Claude', () => {

@@ -95,6 +95,24 @@ test('a suggestion changes nothing until it is accepted', () => {
   assert.equal(plan.week(D).changes.length, 0);
 });
 
+test('only one suggestion is open for the same days', () => {
+  add('m', { items: [item('e', 'egg', 2, 'pc')] });
+  const on = (date: string, reason: string) => plan.propose([{ kind: 'meal', data: { date, role: 'Snack', items: [item('e', 'egg', 1, 'pc')] } }], reason, false);
+  const open = () => plan.suggestions().map((c) => c.reason).sort();
+  const first = on(D, 'one');
+  on('2030-06-20', 'far away');
+  const second = plan.propose([meal('m', { servings: 2 }, 1)], 'two', false);
+  assert.deepEqual([open(), second.replaced], [['far away', 'two'], [{ id: first.id, reason: 'one', lost: true }]]);
+  assert.equal(plan.outcome(first.id)!.status, 'replaced');
+  assert.throws(() => plan.resolve(first.id, 'accept'), /already declined/);
+  // Rules have no day: only another one for the rules replaces them. What Marco agreed to replaces nothing.
+  const rules = (text: string) => plan.propose([{ kind: 'rules', id: 'rules', data: { text } }], text, false);
+  rules('a');
+  rules('b');
+  plan.propose([{ kind: 'day', id: D, data: { type: 'gym' } }], 'said so', true);
+  assert.deepEqual(open(), ['b', 'far away', 'two']);
+});
+
 test('an outdated suggestion never overwrites a newer change', () => {
   add('m', { items: [item('e', 'egg', 2, 'pc')] });
   const s = plan.propose([meal('m', { servings: 2 }, 1)], 'More', false);

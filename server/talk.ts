@@ -34,13 +34,14 @@ What to do
 - If something does not fit what the app knows in a way that matters, such as eating six eggs when two were there, ask before you save. The user is sometimes wrong, and so is the speech recognition.
 - Never make up nutrition values. Food that is in no list is logged by name, without values, and you say that it is not counted. Offer to save an estimate only if the user gives or agrees to numbers.
 - The app calculates macros and what is left. Use its numbers, do not add up yourself.
-- If the user talks about what you noticed by yourself, that is what "this" or "it" means. A new suggestion replaces the old one.
+- If the user talks about what you noticed by yourself, that is what "this" or "it" means. A new suggestion replaces the old one for the same days.
 - Say it in a few words when a change causes a new problem, such as a planned meal that now lacks food. Do not look for other things to improve.
 - You cannot add recipes or nutrition values, delete recipes or foods, or order anything. Supplements and medicines are not your subject, you do not see them. Say so if asked.
 
 How to answer
 - One to three short sentences in plain English, as spoken: it may be read aloud. No lists, no markdown, no ids, no keys. Metric units.
 - After saving, one short sentence with what was saved is enough. Only mention numbers that help, such as what is left of the day.
+- One suggestion at a time: everything for the same days goes into one, so that the day adds up with all of it. Separate suggestions only for separate wishes on other days.
 - What you call a suggestion is shown to the user next to your answer, with buttons to accept or decline. Do not repeat its details.
 
 Speech
@@ -57,7 +58,7 @@ const saySchema = z.object({
   screen: z.object({ path: z.string().max(200), step: z.string().max(1000).default('') }).default({ path: '/', step: '' }),
 });
 
-export type TalkChange = Made & { status: ChangeView['status']; /** Whether it can still be undone. */ current: boolean; /** Only for an open suggestion. */ view: ChangeView | null };
+export type TalkChange = Made & { status: ChangeView['status'] | 'replaced'; /** Whether it can still be undone. */ current: boolean; /** Only for an open suggestion. */ view: ChangeView | null };
 export type TalkTurn = { id: string; said: string; spoken: boolean; state: 'waiting' | 'asking' | 'answered' | 'failed'; answer: string; problem: string | null; changes: TalkChange[] };
 /** `over`: the next message starts a new conversation. */
 export type TalkView = { ready: boolean; full: boolean; over: boolean; turns: TalkTurn[] };
@@ -221,13 +222,11 @@ export class Talk extends Tables {
     if (own) earlier.push(own.id);
     const meals = calls.filter((c) => c.name === 'change_meals').flatMap((c) => ((c.input as { meals?: unknown }).meals as unknown[] | undefined) ?? []);
     const several = new Set(meals.map((m, n) => (m as { id?: string | null } | null)?.id ?? n)).size > 1;
-    const had = state.changes.length;
+    const before = state.changes.map((c) => c.id);
     const results = calls.map((c): Anthropic.Beta.BetaToolResultBlockParam => {
-      const { text, wrong } = runTool(c.name, c.input, { app, state, earlier, several, tx: (fn) => this.tx(fn) });
+      const { text, wrong } = runTool(c.name, c.input, { app, state, earlier, several, before, tx: (fn) => this.tx(fn) });
       return { type: 'tool_result', tool_use_id: c.id, content: text.split('\n').filter((l) => !l || clean(l)).join('\n') || 'Done', ...(wrong && { is_error: true }) };
     });
-    // A new suggestion replaces those before it.
-    if (state.changes.slice(had).some((c) => app.plan.suggestion(c.id))) for (const id of earlier) if (app.plan.suggestion(id)) app.plan.resolve(id, 'decline');
     return results;
   }
 
@@ -239,7 +238,7 @@ export class Talk extends Tables {
     const told = before.flatMap((t) => [
       `User: ${clean(t.said)}`,
       `You: ${clean(t.answer ?? `(no answer: ${t.problem})`)}`,
-      ...this.outcomes(t).map((c) => `(${{ open: 'suggestion, not accepted yet', accepted: 'saved', declined: 'suggestion, declined', undone: 'undone' }[c.status]}: ${clean(c.text) || 'something'} [change ${c.id}])`),
+      ...this.outcomes(t).map((c) => `(${{ open: 'suggestion, not accepted yet', accepted: 'saved', declined: 'suggestion, declined', replaced: 'suggestion, replaced by a later one', undone: 'undone' }[c.status]}: ${clean(c.text) || 'something'} [change ${c.id}])`),
     ]);
     const own = this.notices?.view();
     const noticed = own ? [

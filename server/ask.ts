@@ -71,6 +71,7 @@ How to answer
 - Look only at what was noticed. Do not look for something else to improve.
 - Only meals that are still planned can be changed. What was eaten or skipped was the user's decision: do not comment on it.
 - If a change of the plan solves it, put it into "meals". If only the user can solve it, such as by buying or freezing something, say that in "text".
+- Open suggestions are listed if there are any. Yours replaces those for the same days: keep in it what they are for. If one of them solves it already, it needs nothing from you.
 - If the user had more than planned, make a later meal of the same day smaller rather than cutting several. Protein stays before carbs.
 
 ${COOKING}

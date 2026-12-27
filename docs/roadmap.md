@@ -302,6 +302,12 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [ ] Test with the real Claude (`test/ai/run.ts`, four cases)
 - [ ] Publish, then see for a week whether it speaks up too often
 
+**One suggestion at a time** (Marco, Dec 27): two for the same day were open, each added up without the other.
+- [x] For the same days only one suggestion is open, wherever it comes from. A newer one replaces it, and Claude is told what got lost. Other days and planning rules stay separate
+- [x] What Claude suggests at the same time for one day becomes one suggestion, also tasks with meals, and the totals include all of it
+- [x] Claude sees open suggestions, also from earlier conversations
+- [x] The buttons of the next meal no longer show through the menu
+
 **Titles of meals** (Dec 27): two different coffees were both called "Coffee".
 - [x] Rules for Claude on when a meal needs its own title, what goes in and when to change it, in the app and the connector (`TITLES` in `server/ask.ts`). Food logged outside the plan can get one too
 
