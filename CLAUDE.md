@@ -41,6 +41,7 @@ Several sessions may work here at the same time. So:
 - Cooked food: a `batch` holds what went in and what came out, a box is a stock entry with a `batch_id`. Boxes are stored in dry or raw weight, cooked grams are calculated from their batch. Weighing goes through `Plan.weighed`.
 - Mixed dishes such as chili: a component with `dish` (table `dishes`) is measured in portions (`pc`), all others in dry or raw grams. Always ask `measure` in `shared/macros.ts`, never the main item. `items` of a batch (table `batch_items`) is what really went into that pot, null means as in the recipe. An eaten food keeps the `batch_id` of such a pot, so its values stay.
 - Cooked for later: `also_cook` on a meal (table `meal_cooks`) only names the component. `cookAlong` in `shared/prep.ts` works out how much from later meals, `web/src/along.tsx` shows it. Never put this only into a day note.
+- A task that cooks: `cook` (table `task_cooks`) is portions of a dish or dry or raw grams. `kitchen` takes the whole pot on the day of the task and later meals eat from it (`pots` in `shared/stock.ts`). null: only what planned meals need.
 - `rest` in `Kitchen`: a few grams left on paper after the last planned meal. Only for asking (`BoxRest`, `Plan.after`), never assumed.
 - Amounts of a meal are changed through `web/src/amount.tsx`, on its page and in cook mode.
 - Cook mode skips a step when `nothingLeft` in `shared/amounts.ts` says every food in it is left out, and names it in the next step.

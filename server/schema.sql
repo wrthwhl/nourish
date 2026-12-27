@@ -318,6 +318,13 @@ CREATE TABLE IF NOT EXISTS tasks (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS tasks_date ON tasks(date);
 
+-- How much a task cooks: portions of a dish, otherwise dry or raw grams. Without a row only what planned meals need is counted.
+CREATE TABLE IF NOT EXISTS task_cooks (
+  id TEXT PRIMARY KEY REFERENCES tasks(id),
+  cook REAL NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 -- Only for meals whose time matters.
 CREATE TABLE IF NOT EXISTS meal_times (
   id TEXT PRIMARY KEY REFERENCES meals(id),

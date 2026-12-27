@@ -43,7 +43,7 @@ function Choose({ data, task }: { data: PrepView; task?: Task }) {
   const start = data.components.find((c) => c.id === task?.recipe_id);
   const suggested = (id: string) => data.to_cook.find((t) => t.component_id === id);
   /** Typed amounts of what is chosen. */
-  const [picked, setPicked] = useDraft<Record<string, string>>(`prep/${task?.id ?? ''}`, start ? { [start.id]: amountFor(start, suggested(start.id)) } : {});
+  const [picked, setPicked] = useDraft<Record<string, string>>(`prep/${task?.id ?? ''}`, start ? { [start.id]: task?.cook ? String(task.cook) : amountFor(start, suggested(start.id)) } : {});
   const [wrong, setWrong] = useState('');
   const [sure, setSure] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -74,7 +74,7 @@ function Choose({ data, task }: { data: PrepView; task?: Task }) {
       <li key={c.id}>
         <button role="checkbox" aria-checked={on} onClick={() => toggle(c)}>
           <span class="box">{on && '✓'}</span>
-          <span class="name">{c.title}{need && <small class="note">for {need.meals.map((m) => `${m.title}, ${shortDate(m.date)}`).join(' · ')}{need.with?.set && <>. Planned together with {need.with.title}, {shortDate(need.with.date)}</>}</small>}</span>
+          <span class="name">{c.title}{need && <small class="note">for {need.meals.map((m) => `${m.title}, ${shortDate(m.date)}`).join(' · ')}{need.with?.set && <>. Planned together with {need.with.title}, {shortDate(need.with.date)}</>}{need.task && need.task.id !== task?.id && <>. Task: {need.task.title}, {shortDate(need.task.date)}</>}</small>}</span>
           {need && !on && <b>{cookText(need)}{need.g !== null && !need.dish && ` ${need.basis}`}</b>}
         </button>
         {on && <div class="how-much">

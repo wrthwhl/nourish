@@ -136,3 +136,67 @@ test('portions and weight are never mixed up', () => {
 test('portions in words', () => {
   assert.deepEqual([0.5, 1, 1.5, 2, 0.9, 0].map(formatPortions), ['½ portion', '1 portion', '1½ portions', '2 portions', '0.9 portion', '0 portions']);
 });
+
+const task = (id: string, days: number, data: object = {}) => ({ kind: 'task' as const, id, data: { date: addDays(T, days), title: 'Cook the chili', recipe_id: 'chili', position: 0.5, ...data } });
+const buy = () => Object.fromEntries(plan.kitchen().shopping.lines.map((l) => [l.ingredient_id, Math.round(l.buy!.amount)]));
+
+test('a task that cooks more than planned meals eat: the list has food for the whole pot', () => {
+  have('chicken', 100);
+  have('beans', 10);
+  meal('a', 1);
+  meal('b', 3);
+  plan.change([task('pot', 1)]);
+  assert.deepEqual(buy(), { chicken: 200, beans: 70 }, 'without an amount only what the meals need');
+  plan.change([{ kind: 'task', id: 'pot', base_version: 1, data: { cook: 4 } }]);
+  assert.deepEqual(buy(), { chicken: 500, beans: 150 });
+  const [t, ...more] = plan.prep().to_cook;
+  assert.deepEqual([t!.g, t!.meals.map((m) => m.id), t!.task!.id, more.length], [4, ['a', 'b'], 'pot', 0]);
+  // More meals than portions: the rest is bought on top.
+  meal('c', 2, [portion(3)]);
+  assert.deepEqual(buy(), { chicken: 650, beans: 190 });
+  assert.equal(plan.prep().to_cook[0]!.g, 5);
+});
+
+test('meals before the pot, or after it has gone bad, need their own food', () => {
+  have('chicken', 0);
+  have('beans', 0);
+  meal('early', 1);
+  meal('late', 6);
+  plan.change([task('pot', 2, { cook: 2 })]);
+  assert.deepEqual(buy(), { chicken: 600, beans: 160 });
+  assert.deepEqual(plan.kitchen(addDays(T, 1)).shopping.lines.map((l) => l.buy!.amount), [40, 150], 'only until the day asked for');
+});
+
+test('the pot is cooked on its day: food that expires later than that is good for all its meals', () => {
+  plan.change([{ kind: 'stock', id: 'fresh', data: { ingredient_id: 'chicken', amount: 300, place: 'fridge', use_by: addDays(T, 2) } }]);
+  have('beans', 500);
+  meal('a', 2);
+  meal('b', 4);
+  assert.deepEqual(buy(), { chicken: 150 });
+  plan.change([task('pot', 2, { cook: 2 })]);
+  assert.deepEqual(buy(), {});
+});
+
+test('weighed and done, the boxes count and the task no longer does', () => {
+  have('chicken', 700);
+  have('beans', 200);
+  meal('a', 0);
+  plan.change([task('pot', 0, { cook: 4 })]);
+  cook(4, 2000);
+  plan.change([{ kind: 'task', id: 'pot', base_version: 1, data: { status: 'done' } }]);
+  assert.deepEqual([left('i/chicken'), left('c/chili'), buy()], [100, 4, {}]);
+  assert.deepEqual(plan.export().tasks.map((x) => x.cook), [4]);
+});
+
+test('an amount needs a food that can be stored, goes with its recipe and survives an undo', () => {
+  assert.throws(() => plan.change([task('x', 1, { recipe_id: null, cook: 2 })]), /can be stored/);
+  assert.throws(() => plan.change([task('x', 1, { cook: 0 })]), StoreError);
+  plan.change([task('pot', 1, { cook: 4 })]);
+  const c = plan.propose([{ kind: 'task', id: 'pot', base_version: 1, data: { cook: 6 } }], 'More', true);
+  assert.equal(plan.task('pot').cook, 6);
+  assert.match(c.other.join(), /recipe: Chili, 6 portions/);
+  plan.resolve(c.id, 'undo');
+  assert.equal(plan.task('pot').cook, 4);
+  plan.change([{ kind: 'task', id: 'pot', base_version: plan.task('pot').version, data: { recipe_id: 'cooked-lentils' } }]);
+  assert.equal(plan.task('pot').cook, null);
+});

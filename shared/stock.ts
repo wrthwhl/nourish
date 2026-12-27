@@ -1,9 +1,9 @@
 // Stock and shopping list. Stored is only what was counted or bought. What is left, needed and missing is calculated here.
 import { formatAmount, formatFood, toGrams } from './amounts.ts';
 import { contents, isDish, measure, type Lookup } from './macros.ts';
-import { mealRecipe, today } from './plan.ts';
+import { addDays, mealRecipe, today } from './plan.ts';
 import { cookAlong, isEnough, toCook, type Along, type Lacking, type ToCook } from './prep.ts';
-import type { Batch, Eaten, Ingredient, Item, Lot, Meal, Place, PlanChangeInput, Section, ShoppingItem, Unit } from './schema.ts';
+import type { Batch, Eaten, Ingredient, Item, Lot, Meal, Place, PlanChangeInput, Section, ShoppingItem, Task, Unit } from './schema.ts';
 
 export type Amount = { amount: number; unit: Unit };
 export type OpenMeal = { id: string; date: string; role: string; title: string };
@@ -83,8 +83,10 @@ export type Kitchen = {
 };
 
 type Use = Amount & { meal: Meal; about?: boolean };
-/** `lots` by food, in the order they are used. */
-type Pool = { lots: Map<string, Lot[]>; left: Map<string, number> };
+/** What a task will cook, until the last day it keeps. `left` as in `measure`: portions, or dry or raw grams. */
+type Pot = { task: Task; component_id: string; until: string; left: number };
+/** `lots` by food, in the order they are used. `pots`: cooked by then, only when planning. */
+type Pool = { lots: Map<string, Lot[]>; left: Map<string, number>; pots?: Pot[] };
 type Pass = { needs: Map<string, Use[]>; missing: Map<string, Use[]>; unclear: Map<string, Use & { name: string; reason: string }>; late: Map<string, Set<string>>; wanted: Set<string>; boxes: Map<string, { lot: Lot; g: number; meal: Meal }[]>; lacking: Lacking[] };
 type Batches = Map<string, Batch>;
 
@@ -171,7 +173,21 @@ function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, batches: Batches
       const from: { lot: Lot; g: number; meal: Meal }[] = [];
       /** What is not there cooked is cooked from its ingredients. */
       const cook = (g: number, cooked_g = 0, last?: Batch) => {
-        if (!path.length) pass.lacking.push({ component_id: comp.id, g, cooked_g, about: last ?? null, meal: { id: meal.id, title: mealTitle(meal, look), date: meal.date } });
+        const lack = (part: number, task?: string) => {
+          if (!path.length) pass.lacking.push({ component_id: comp.id, g: part, cooked_g: (cooked_g * part) / g, about: last ?? null, meal: { id: meal.id, title: mealTitle(meal, look), date: meal.date }, task });
+        };
+        // Cooked by a task before this meal: what goes into that pot was taken already.
+        let rest = g;
+        for (const pot of pool.pots ?? []) {
+          if (pot.component_id !== comp.id || pot.until < meal.date || rest <= EPS) continue;
+          const got = Math.min(rest, pot.left);
+          pot.left -= got;
+          rest -= got;
+          if (got > EPS) lack(got, pot.task.id);
+        }
+        if (rest < g && isEnough(rest, g)) return;
+        lack(rest);
+        g = rest;
         for (const i of comp.items) use({ ...i, amount: (i.amount * g) / by.size }, [...path, comp.id], about || !!last);
       };
       if (!path.length) pass.boxes.set(`${meal.id}/${item.key}`, from);
@@ -217,6 +233,18 @@ function comesOff(lot: Lot, e: Done, batches: Batches, flip?: Set<string>) {
   const fresh = lot.batch_id && batches.get(lot.batch_id)?.cooked_at === lot.counted_at;
   const after = fresh ? Date.parse(e.at) > Date.parse(lot.counted_at) - FRESH : e.at > lot.counted_at;
   return flip?.has(e.id) ? !after : after;
+}
+
+/** What a task cooks, as a meal with everything that goes into the pot. */
+function filling(task: Task, look: Lookup): Meal | null {
+  const comp = look.recipe(task.recipe_id!);
+  const by = comp && measure(comp);
+  if (!comp || !by || !task.cook) return null;
+  const { id, date, position, version, created_at, updated_at } = task;
+  return {
+    id, date, position, role: 'Cooking', title: comp.title, recipe_id: null, servings: 1, changes: [], estimate: null, also_cook: [], steps: null, note: '', version, created_at, updated_at,
+    items: comp.items.map((i) => ({ ...i, amount: (i.amount * task.cook!) / by.size })),
+  };
 }
 
 /** Cooking a batch uses up its ingredients, just like a meal. */
@@ -301,25 +329,34 @@ export function leftNow(input: KitchenInput, ids: string[]): LeftNow[] {
 /** The first day whose meals can still matter for the stock. */
 export const countedSince = (lots: Lot[]): string | null => lots.filter((l) => l.amount !== null && !l.reserve).map((l) => day(l.counted_at)).sort()[0] ?? null;
 
-export type KitchenInput = { lots: Lot[]; batches: Batch[]; meals: Meal[]; eaten: Map<string, Eaten>; shopping: ShoppingItem[]; look: Lookup; now?: string; until?: string };
+export type KitchenInput = { lots: Lot[]; batches: Batch[]; meals: Meal[]; eaten: Map<string, Eaten>; shopping: ShoppingItem[]; look: Lookup; now?: string; until?: string; /** Open tasks from today on that say how much they cook, in order. */ pots?: Task[] };
 
 export function kitchen(input: KitchenInput): Kitchen {
-  const { meals, eaten, batches: weighed, shopping, look, now = today(), until } = input;
+  const { meals, eaten, batches: weighed, shopping, look, now = today(), until, pots = [] } = input;
   const { lots, batches, byFood, pool, past } = settle(input);
   const open = meals.filter((m) => m.date < now && !eaten.has(m.id));
   const last = meals.reduce((d, m) => (m.date > d ? m.date : d), now);
   const end = until ?? last;
-  const planned = meals.filter((m) => m.date >= now && m.date <= end && !eaten.has(m.id));
+  const planned: { meal: Meal; task?: Task }[] = meals.filter((m) => m.date >= now && m.date <= end && !eaten.has(m.id)).map((meal) => ({ meal }));
+  for (const task of pots) {
+    const meal = until && task.date > until ? null : filling(task, look);
+    if (!meal) continue;
+    const at = planned.findIndex((p) => p.meal.date > task.date || (p.meal.date === task.date && p.meal.position > task.position));
+    planned.splice(at < 0 ? planned.length : at, 0, { meal, task });
+  }
 
   const dated = lots.filter((l) => l.use_by);
   const plan = (left: Map<string, number>) => {
     const pass = newPass();
-    const mine = { lots: byFood, left: new Map(left) };
-    for (const m of planned) {
+    const mine: Required<Pool> = { lots: byFood, left: new Map(left), pots: [] };
+    for (const { meal: m, task } of planned) {
       // After a best-before date food is usually still good. After a use-by date it is not.
       const before = (l: Lot) => !l.use_by || l.best_before || l.use_by >= m.date;
       take(m, look, mine, pass, batches, before);
       for (const l of dated) if (!before(l) && !l.reserve && left.get(l.id)! > EPS && pass.wanted.has(`${keyOf(l)}/${m.id}`)) pass.late.set(l.id, (pass.late.get(l.id) ?? new Set()).add(`${mealTitle(m, look)}/${m.date}`));
+      if (!task) continue;
+      const days = look.recipe(task.recipe_id!)!.component!.fridge_days;
+      mine.pots.push({ task, component_id: task.recipe_id!, until: days === null ? '9999' : addDays(task.date, days), left: task.cook! });
     }
     return { ...pass, left: mine.left };
   };
@@ -389,7 +426,7 @@ export function kitchen(input: KitchenInput): Kitchen {
     const e = eaten.get(m.id);
     // Already eaten: only what was meant to be put away and was not weighed since.
     if (e ? e.status === 'skipped' || !m.also_cook.length : m.date < now) continue;
-    const later = next.lacking.filter((l) => place.get(l.meal.id)! > place.get(m.id)! && !(e && weighed.some((b) => b.component_id === l.component_id && day(b.cooked_at) >= m.date)));
+    const later = next.lacking.filter((l) => (!l.task || m.also_cook.includes(l.component_id)) && place.get(l.meal.id)! > place.get(m.id)! && !(e && weighed.some((b) => b.component_id === l.component_id && day(b.cooked_at) >= m.date)));
     const items = later.length ? mealRecipe(m, m.recipe_id ? look.recipe(m.recipe_id) : undefined, e?.foods).recipe.items : [];
     const list = cookAlong(m, items, later, look).filter((a) => a.set || !e);
     if (list.length) along[m.id] = list;
@@ -399,7 +436,11 @@ export function kitchen(input: KitchenInput): Kitchen {
   for (const [id, list] of Object.entries(along)) along[id] = list.filter((a) => a.set || !decided.has(a.component_id));
   const to_cook = toCook(next.lacking, look, now).map((t) => {
     const m = meals.find((x) => along[x.id]?.some((a) => a.component_id === t.component_id));
-    return m ? { ...t, with: { id: m.id, title: mealTitle(m, look), date: m.date, set: decided.has(t.component_id) } } : t;
+    const task = pots.find((p) => next.lacking.some((l) => l.task === p.id && l.component_id === t.component_id));
+    return {
+      ...t, ...(m && { with: { id: m.id, title: mealTitle(m, look), date: m.date, set: decided.has(t.component_id) } }),
+      ...(task && { task: { id: task.id, title: task.title, date: task.date }, g: t.g && Math.max(t.g, task.cook!) }),
+    };
   });
 
   const component = (id: string | null): Food['component'] => {

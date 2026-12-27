@@ -183,12 +183,13 @@ const taskFields = z.object({
   note: z.string(),
   about: z.enum(['prep', 'shop']),
   recipe_id: z.string().nullable().describe('recipe or component to cook, if there is one: the task then opens its steps'),
+  cook: z.number().positive().nullable().describe('only when recipe_id is a component: how much to cook, portions of a dish, otherwise dry or raw grams of its main ingredient. Then food for all of it is on the shopping list, and later meals eat from it. Always give it when more is cooked than planned meals need, for example to freeze the rest'),
   time: time.nullable().describe('when to do it and be reminded, Swiss time. For a shop, early enough before it closes. null means no reminder'),
   exact, important,
   status: z.enum(['open', 'done', 'dropped']).describe('dropped means not needed'),
 });
 export const taskSchema = taskFields;
-export const TASK_DEFAULTS = { note: '', about: 'prep', recipe_id: null, time: null, exact: false, important: false, status: 'open' };
+export const TASK_DEFAULTS = { note: '', about: 'prep', recipe_id: null, cook: null, time: null, exact: false, important: false, status: 'open' };
 
 const mealTimeFields = z.object({
   id: z.string().describe('id of the meal'),
@@ -264,7 +265,7 @@ const stockFields = z.object({
   place: z.enum(PLACES),
   use_by: date.nullable().describe('the date on the pack'),
   best_before: z.boolean().describe('true when use_by is a best-before date ("mindestens haltbar bis"): the food still counts after it. false for a use-by date ("zu verbrauchen bis") and for cooked food: not planned after it'),
-  reserve: z.boolean().describe('emergency pack: the plan never uses it up'),
+  reserve: z.boolean().describe('emergency pack: the plan never uses it up. When Marco agreed to a plan that uses this pack, set it to false, or the shopping list asks for the same food again'),
   note: z.string(),
   counted_at: moment.describe('set by the app when the amount is saved'),
 });

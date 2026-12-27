@@ -23,6 +23,7 @@ Simplified on Dec 23, as Marco decided: 18 rules became 15. Two were added the s
 | 8. The earliest date first | Milk until Monday before milk until Friday | yes |
 | 9. Nothing is planned after its use-by date ("zu verbrauchen bis", and all cooked food). A best-before date ("mindestens haltbar bis") is no limit: the food still counts, and the pantry says to check it before use. Without a mark a date is a use-by date | Squash until Friday is not used on Saturday. Yoghurt best before Wednesday is still used on Saturday, so no new yoghurt is on the list | yes |
 | 10. Emergency packs are never planned | Two packs of chicken in the freezer | Marco's wish |
+| 10b. A cooking task that says how much it cooks needs food for all of it on its day. Meals on that day after it, and later ones while it keeps, eat from that pot. Without an amount only what planned meals need counts | Four portions of soup on Friday, two of them planned: the list has food for four | new, Dec 27 |
 | 11. Oil and spices only have "have it", "low" or "empty" | Olive oil: empty, so it is on the shopping list | yes |
 
 ## Cooked food

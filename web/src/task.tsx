@@ -1,11 +1,13 @@
 // One task: what to do, when, and how much it matters. Also the time of a meal.
 import { useState } from 'preact/hooks';
-import type { RecipeSummary } from '../../server/db.ts';
+import type { RecipeSummary, RecipeView } from '../../server/db.ts';
 import type { MealView } from '../../server/plan.ts';
+import { isDish } from '../../shared/macros.ts';
+import { mainItem } from '../../shared/prep.ts';
 import { TASK_DEFAULTS, type Task } from '../../shared/schema.ts';
 import { timeText } from '../../shared/reminders.ts';
 import { today } from '../../shared/plan.ts';
-import { useData, useDraft } from './data.ts';
+import { parseNumber, useData, useDraft } from './data.ts';
 import { go, goUp, weekPath } from './nav.tsx';
 import { Back, newId, shortDate, useChange } from './plan.tsx';
 
@@ -32,6 +34,19 @@ function WhenFields({ value, reminds = true, set }: { value: When; reminds?: boo
   );
 }
 
+/** How much of a storable food to cook. All of it is then on the shopping list, not only what planned meals eat. */
+function CookAmount({ id, value, set }: { id: string; value: string; set: (v: string) => void }) {
+  const { data: r } = useData<RecipeView>(`recipes/${id}`);
+  if (!r?.component) return null;
+  const dish = isDish(r);
+  return (
+    <>
+      <label class="field">{dish ? 'Portions' : `${r.names[mainItem(r).key]}, ${r.component.basis}`}<span><input class="number" inputMode="decimal" value={value} onInput={(e) => set(e.currentTarget.value)} />{!dish && ' g'}</span></label>
+      <p class="quiet">{value.trim() ? 'Food for all of it is on the shopping list.' : 'Empty: only what your planned meals need is on the shopping list.'}</p>
+    </>
+  );
+}
+
 export function TaskPage({ id }: { id: string }) {
   const { data: task, error } = useData<Task>(`tasks/${id}`);
   if (!task) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
@@ -40,12 +55,15 @@ export function TaskPage({ id }: { id: string }) {
 
 export function TaskForm({ task, date }: { task?: Task; date: string }) {
   const start = { ...TASK_DEFAULTS, title: '', ...task, date, time: task?.time ?? '' };
-  const [draft, setDraft] = useDraft(`task/${task?.id ?? `new/${date}`}`, { title: start.title, note: start.note, date, about: start.about as Task['about'], recipe_id: start.recipe_id as string | null, time: start.time, exact: start.exact, important: start.important });
+  const [draft, setDraft] = useDraft(`task/${task?.id ?? `new/${date}`}`, { title: start.title, note: start.note, date, about: start.about as Task['about'], recipe_id: start.recipe_id as string | null, cook: start.cook === null ? '' : String(start.cook), time: start.time, exact: start.exact, important: start.important });
   const { message, busy, change } = useChange(weekPath(date), ...(draft.date === date ? [] : [weekPath(draft.date)]));
   const { data: recipes } = useData<RecipeSummary[]>('recipes');
   const [sure, setSure] = useState(false);
   const stores = task?.status === 'open' && recipes?.some((r) => r.id === task.recipe_id && r.is_component);
   const set = (v: Partial<typeof draft>) => setDraft({ ...draft, ...v });
+  const stored = draft.about === 'prep' && !!recipes?.some((r) => r.id === draft.recipe_id && r.is_component);
+  const cook = stored ? parseNumber(draft.cook) : null;
+  const wrong = cook === undefined || (cook !== null && cook <= 0);
   const back = `/day/${date}`;
   return (
     <>
@@ -57,7 +75,8 @@ export function TaskForm({ task, date }: { task?: Task; date: string }) {
         : task.about === 'prep' && task.status === 'open' && <button class="link" onClick={() => go(`/prep/task/${task.id}`)}>Start a prep session ▸</button>)}
       <form class="card" onSubmit={async (e) => {
         e.preventDefault();
-        if (await change({ kind: 'task', id: task?.id ?? newId(), base_version: task?.version ?? null, data: { ...draft, time: draft.time || null } })) goUp(back);
+        if (wrong) return;
+        if (await change({ kind: 'task', id: task?.id ?? newId(), base_version: task?.version ?? null, data: { ...draft, cook: recipes ? cook : task?.cook ?? null, time: draft.time || null } })) goUp(back);
       }}>
         <label class="field wide">What<input required value={draft.title} onInput={(e) => set({ title: e.currentTarget.value })} /></label>
         <label class="field">Day<input type="date" required value={draft.date} onInput={(e) => set({ date: e.currentTarget.value })} /></label>
@@ -68,10 +87,12 @@ export function TaskForm({ task, date }: { task?: Task; date: string }) {
           <button type="button" aria-pressed={draft.about === 'shop'} onClick={() => set({ about: 'shop' })}>Shopping</button>
         </div>
         {draft.about === 'prep' && (
-          <label class="field wide">Recipe<select value={draft.recipe_id ?? ''} onChange={(e) => set({ recipe_id: e.currentTarget.value || null })}>
+          <label class="field wide">Recipe<select value={draft.recipe_id ?? ''} onChange={(e) => set({ recipe_id: e.currentTarget.value || null, cook: '' })}>
             <option value="">None</option>{(recipes ?? []).map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
           </select></label>
         )}
+        {stored && <CookAmount id={draft.recipe_id!} value={draft.cook} set={(v) => set({ cook: v })} />}
+        {wrong && <p class="bad">Please give a number, or leave it empty.</p>}
         <label class="field wide">Note<textarea rows={2} value={draft.note} onInput={(e) => set({ note: e.currentTarget.value })} /></label>
         <button class="primary" disabled={busy || !draft.title.trim()}>Save</button>
       </form>
