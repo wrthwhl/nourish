@@ -134,7 +134,7 @@ Open
 - [x] Week: bars against the targets instead of red text, and a dish that is there every day is named once. Published on Dec 27
 - [x] Meal page: Claude only through the menu, "Start cooking" is the main button, time and note are one line while empty. Cook mode: larger text, next step in sight. Six text sizes and four corners in the whole app. Published on Dec 27
 - [ ] Pantry: a box that is empty except for a rounding rest no longer stays on the list as "~0 g" (in progress: empty-box, since Dec 27)
-- [ ] The bowl fills up during the day, small drawings for recipes
+- [ ] The bowl fills up during the day, small drawings for recipes (in progress: bowl-drawings, since Dec 27)
 - [ ] New pictures for the README once this is done
 - [ ] Reminder page: explain the error when a browser blocks push messages, and do not say "This phone" on a computer
 
