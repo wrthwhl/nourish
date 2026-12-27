@@ -1,4 +1,4 @@
-// Today's next meal, opened: what to do for each part of it. The ticks only mean "ready" and stay on this phone.
+// Today's next meal, opened: what to do for each part of it.
 import { useEffect } from 'preact/hooks';
 import type { DayView, MealView } from '../../server/plan.ts';
 import { dayMacros } from '../../shared/plan.ts';
@@ -6,7 +6,7 @@ import { timeText } from '../../shared/reminders.ts';
 import { barOf, nextMeal, partsOf, type Part } from '../../shared/today.ts';
 import { useConfirm } from './confirm.tsx';
 import { inAll } from './along.tsx';
-import { load, useData, useLocal } from './data.ts';
+import { load, useData } from './data.ts';
 import { makes, ticked } from './meals.tsx';
 import { Link } from './nav.tsx';
 import { range, shortDate, shown } from './plan.tsx';
@@ -63,7 +63,6 @@ export function NextMeal({ day, reload }: { day: DayView; reload: string }) {
 function Parts({ id, version }: { id: string; version: string }) {
   const path = `meals/${id}`;
   const { data: meal, error } = useData<MealView>(path);
-  const [{ ready }, setReady] = useLocal<{ ready: string[] }>(`ready.${id}`, { ready: [] });
   // The meal was changed on another page.
   useEffect(() => { if (meal && `${meal.version}` !== version) void load(path).catch(() => {}); }, [version]);
   if (!meal) return error ? <p class="bad">{error}</p> : null;
@@ -73,7 +72,6 @@ function Parts({ id, version }: { id: string; version: string }) {
   return (
     <ul class="parts">
       {parts.map((p) => {
-        const on = ready.includes(p.key);
         const names = p.items.map((i) => shortName(meal.recipe, i)).join(', ');
         const [first] = p.items;
         const from = meal.sources?.[first!.key];
@@ -94,11 +92,10 @@ function Parts({ id, version }: { id: string; version: string }) {
             {notes.length > 0 && <small class="note">{notes.join(' · ')}</small>}
           </span>
         );
+        const min = p.min && <small class="min quiet">{p.min} min</small>;
         return (
-          <li key={p.key} class={on ? 'on' : ''}>
-            <button class="mark" role="checkbox" aria-checked={on} aria-label={`Ready: ${word} ${names}`} onClick={() => setReady({ ready: on ? ready.filter((k) => k !== p.key) : [...ready, p.key] })}><span>{on && '✓'}</span></button>
-            {p.what === 'cook' ? <Link to={p.component_id ? `/r/${p.component_id}/cook` : `/meal/${id}/cook`}>{text}</Link> : text}
-            {p.min && <small class="min quiet">{p.min} min</small>}
+          <li key={p.key}>
+            {p.what === 'cook' ? <Link to={p.component_id ? `/r/${p.component_id}/cook` : `/meal/${id}/cook`}>{text}{min}<span class="quiet" aria-hidden="true">›</span></Link> : <>{text}{min}</>}
           </li>
         );
       })}

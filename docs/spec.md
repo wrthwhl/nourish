@@ -67,7 +67,7 @@ Order and progress are in [roadmap.md](roadmap.md). Ask Marco before starting ea
 Today
 - At lunch I open the app and see what the meal is and what I need to do: take out, reheat, cook now, or add at serving. The longest job comes first, so I know to start the frozen greens before reheating chicken and lentils.
 - A meal can mix reheated parts and freshly cooked ones, and the Today view shows each part with its own action.
-- I can tick a part as ready. **Decided (Dec 23):** a tick does not log anything, because reheating is not eating. One tap on "Eaten" logs the whole meal.
+- One tap on "Eaten" logs the whole meal. **Decided (Dec 27):** its parts have no ticks of their own. They only meant "ready", which nothing explained, and cook mode leads through the steps.
 
 Prep
 - The purpose is to cook larger batches, so I spend less time in the kitchen and have food on days when I have no time to cook. I usually eat part of what I cook right when I cook it. Preparing something today only for a later day is the exception.

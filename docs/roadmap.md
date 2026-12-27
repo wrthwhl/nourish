@@ -126,6 +126,7 @@ Open
 - [x] New Today screen: how far the day is, the next meal, then suggestions in one line and the rest of the day. "Start cooking" is the main button. Built Dec 27, not published yet
 - [x] Menu: Plan, Pantry, the bowl in the middle, Claude, and "More" with recipes, ingredients, look back and settings (Marco, Dec 27). Claude's button is only round while cooking. Not published yet
 - [x] Swipes: a swipe may start on the handle, a quick short one counts, and supplements can be swiped too. Not published yet
+- [x] The parts of the next meal have no ticks any more, and meals and tasks have the same round one. Square boxes are for lists to work through. Not published yet
 - [ ] Shopping list: one line per food, by section of the shop, ticked ones at the bottom
 - [ ] Week: bars against the targets instead of red text
 - [ ] Meal page: one way to ask Claude, empty cards become one line. Cook mode: larger text, next step in sight. Fewer text sizes and corners
@@ -307,7 +308,8 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Own switch in "Claude in the app". Without a key, over the limit or switched off nothing is asked, and nothing is caught up on
 - [x] Claude sees the steps of the planned meals when the app asks by itself
 - [x] Tests, also with the real minute in Cloudflare's engine. The made-up Claude in the demo answers too
-- [ ] Test with the real Claude (`test/ai/run.ts`, four cases)
+- [x] Test with the real Claude on Dec 27 (`test/ai/run.ts`, four cases, three times each): 10 of 12, $0.48. Once it changed two meals instead of one, once it wanted less protein although the calories were fine
+- [x] So too much protein is no problem any more while the calories are not over
 - [x] Published on Dec 27
 - [ ] See for a week whether it speaks up too often
 

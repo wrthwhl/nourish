@@ -20,6 +20,8 @@ export function findProblems(days: LookedAt[], kitchen: Pick<Kitchen, 'foods' | 
     if (d.date === now && d.meals.length && d.meals.every((m) => m.eaten)) continue;
     for (const c of d.checks) {
       if (c.state === 'ok') continue;
+      // More protein does no harm while the calories have room for it.
+      if (c.nutrient === 'protein_g' && c.state === 'over' && d.checks.some((k) => k.nutrient === 'kcal' && k.state !== 'over')) continue;
       const size = c.state === 'over' ? c.value - c.max! : c.min! - c.value;
       out.push({ id: `${c.state}/${c.nutrient}/${d.date}`, kind: 'target', date: d.date, size, what: `${c.value}${UNIT[c.nutrient]}, ${size}${c.nutrient === 'kcal' ? '' : ' g'} ${c.state === 'over' ? 'over' : 'under'} the target` });
     }

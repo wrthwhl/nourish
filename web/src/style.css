@@ -236,7 +236,6 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 /* Tasks among the meals */
 .meals .time { display: block; font-weight: 700; color: var(--teal); }
 .meals .eaten .time, .meals .skipped .time { color: var(--mute); }
-.meals .task .mark span { border-radius: 9px; }
 /* Quiet way to add something, as the last line of a list */
 .add-row { display: flex; gap: 8px; margin: 0; }
 .add-row a, .add-row button, .meals .add-row a { flex: none; display: flex; align-items: center; min-height: 48px; padding: 0 14px; font-weight: 400; color: var(--mute); text-decoration: none; background: none; border: 0; }
@@ -298,15 +297,11 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .next .button { display: grid; place-items: center; min-height: 48px; padding: 0 18px; border: 1px solid var(--line); border-radius: 14px; color: var(--teal); font-weight: 700; text-decoration: none; }
 .next .button.primary { border-color: transparent; color: var(--on-acc); }
 .parts { list-style: none; margin: 0 -14px 12px; padding: 0; border-bottom: 1px solid var(--line); }
-.parts li { display: flex; align-items: center; min-height: 56px; border-top: 1px solid var(--line); }
-.parts .mark { width: 54px; min-height: 56px; flex: none; display: grid; place-items: center; }
-.parts .mark span { width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid var(--mute); border-radius: 9px; font-weight: 700; }
-.parts .name { flex: 1; min-width: 0; padding: 8px 14px 8px 0; line-height: 1.35; }
+.parts li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border-top: 1px solid var(--line); }
+.parts .name { flex: 1; min-width: 0; padding: 8px 0; line-height: 1.35; }
 .parts .note { display: block; color: var(--mute); }
-.parts a { flex: 1; min-width: 0; display: flex; align-items: center; min-height: 56px; color: inherit; text-decoration: none; }
-.parts .min { flex: none; padding-right: 14px; }
-.parts .on .mark span { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
-.parts .on .name { color: var(--mute); }
+.parts a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 48px; color: inherit; text-decoration: none; }
+.parts .min { flex: none; }
 .confirm { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .confirm .name { line-height: 1.25; }
 .confirm button:not(.link) { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 0 14px; font-weight: 700; }
