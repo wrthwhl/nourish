@@ -253,24 +253,52 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .history .open span { color: var(--bad); }
 
 /* Stock and shopping */
+/* Today: how far the day is */
+.top .choice { margin: 0; position: relative; }
+.top .choice small { position: absolute; z-index: 2; top: calc(100% + 4px); right: 0; white-space: nowrap; padding: 4px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.so-far { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.so-far p { margin: 0; font-variant-numeric: tabular-nums; }
+.so-far p b { font: 700 1.4rem/1.2 var(--title); }
+.so-far small { font-variant-numeric: tabular-nums; }
+.bar { position: relative; height: 8px; margin: 6px 0 4px; border-radius: 4px; overflow: hidden; background: var(--line); }
+.bar i { position: absolute; inset: 0 auto 0 0; background: var(--teal); border-radius: 4px; transition: width 0.4s cubic-bezier(0.2, 0, 0, 1); }
+.bar .zone { background: color-mix(in srgb, var(--teal) 38%, transparent); border-radius: 0; }
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+.list-head { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+.list-head h2 { margin: 0; }
+/* A suggestion in one line */
+.card.fold { border: 1px solid var(--line); }
+.fold[open] { border-color: var(--teal); }
+.fold summary { display: flex; align-items: center; gap: 12px; min-height: 44px; list-style: none; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold[open] summary { margin-bottom: 12px; }
+.fold .note { font-weight: 400; }
+.fold .look { flex: none; display: grid; place-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--teal); }
+.fold .look::before { content: 'Look'; }
+.fold[open] .look::before { content: 'Close'; }
 /* The next meal on Today, opened. */
 .next { position: relative; border-color: var(--teal); }
 .next > p:first-child { margin: 0; }
-.next h2 { margin: 2px 0 8px; }
+.next h2 { margin: 2px 0 12px; font-size: 1.4rem; }
+.next .row { flex-wrap: nowrap; }
+.next .row > .primary { flex: 1; min-height: 52px; }
+.next .row > .button { min-height: 52px; }
+@media (max-width: 350px) { .next .row > .primary, .next .row > .button { padding: 0 12px; } }
 .next h2 a { color: inherit; text-decoration: none; }
 .next h2 span { color: var(--teal); font-weight: 400; }
 /* The whole card opens the meal. Its own buttons and links lie on top. */
 .next h2 a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .next button, .next .button, .next .parts a { position: relative; z-index: 1; }
 .next .button { display: grid; place-items: center; min-height: 48px; padding: 0 18px; border: 1px solid var(--line); border-radius: 14px; color: var(--teal); font-weight: 700; text-decoration: none; }
+.next .button.primary { border-color: transparent; color: var(--on-acc); }
 .parts { list-style: none; margin: 0 -14px 12px; padding: 0; border-bottom: 1px solid var(--line); }
 .parts li { display: flex; align-items: center; min-height: 56px; border-top: 1px solid var(--line); }
 .parts .mark { width: 54px; min-height: 56px; flex: none; display: grid; place-items: center; }
 .parts .mark span { width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid var(--mute); border-radius: 9px; font-weight: 700; }
 .parts .name { flex: 1; min-width: 0; padding: 8px 14px 8px 0; line-height: 1.35; }
 .parts .note { display: block; color: var(--mute); }
-.parts a { flex: 1; min-width: 0; display: flex; align-items: center; min-height: 56px; padding-right: 14px; color: inherit; text-decoration: none; }
-.parts a > span:last-child { color: var(--teal); }
+.parts a { flex: 1; min-width: 0; display: flex; align-items: center; min-height: 56px; color: inherit; text-decoration: none; }
+.parts .min { flex: none; padding-right: 14px; }
 .parts .on .mark span { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
 .parts .on .name { color: var(--mute); }
 .confirm { display: flex; align-items: center; gap: 8px; padding: 4px 0; }

@@ -1,11 +1,13 @@
 // The week and the day: what is planned, how it adds up, and what Claude suggests.
 import { Title, Turn } from './top.tsx';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeSummary } from '../../server/db.ts';
 import type { ChangeView, DayView, MealView, PlanningView, WeekView } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { TARGETS, addDays, today, type MealMacros, dayMacros } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
+import { inShort, nextMeal, placeInDay } from '../../shared/today.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { ApiError, NEEDS, isOffline, post, useData, useDraft, useNet } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
@@ -17,7 +19,7 @@ import { StepText } from './recipe.tsx';
 import { TakeCard } from './supplements.tsx';
 import { Notice, type TalkData } from './talk.tsx';
 import { LateTasks } from './task.tsx';
-import { NextMeal } from './today.tsx';
+import { NextMeal, SoFar } from './today.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
 
 const format = (o: Intl.DateTimeFormatOptions) => {
@@ -133,16 +135,28 @@ export function DayPage({ date }: { date: string }) {
   const week = saved && withWaiting(saved);
   const { data: talk } = useData<TalkData>('talk');
   const { message, busy, sending, change } = useChange(path);
+  const [whole, setWhole] = useState(false);
   const [retime, setRetime] = useState<{ from: number; to: number; time: string; hint: string }>();
   const askRef = useRef<HTMLFormElement>(null);
   useEffect(() => askRef.current?.scrollIntoView({ block: 'center' }), [retime?.from, retime?.to]);
   const day = week?.days.find((d) => d.date === date);
   if (!week || !day) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
+  const now = date === today();
   // What Claude noticed has its own card on Today.
-  const noticed = date === today() ? talk?.notice?.change?.id : undefined;
+  const noticed = now ? talk?.notice?.change?.id : undefined;
   const changes = week.changes.filter((c) => c.dates.includes(date) && c.id !== noticed);
   const byClaude = new Set(week.by_claude);
   const entries = entriesOf(day);
+  const next = now ? nextMeal(day.meals) : undefined;
+  // Today shows the next meal on its own, so below it only what else is still open.
+  const rest = entries.filter((e) => e.id !== next?.id && (e.task ? e.task.status === 'open' : !e.meal.eaten));
+  const done = entries.length - rest.length - (next ? 1 : 0);
+  const part = !!next && !whole;
+  const list = part ? rest : entries;
+  const notice = talk?.notice?.change;
+  /** It is about the next meal, so it has to be seen before cooking. */
+  const urgent = [...changes, ...(noticed && notice ? [notice] : [])].some((c) => c.meals.some((m) => m.id === next?.id));
+  const suggested = <>{now && <Notice reload={[path]} />}<Suggestions changes={changes} reload={path} /></>;
   const reorder = (from: number, to: number, time?: string) => {
     const order = entries.toSpliced(from, 1).toSpliced(to, 0, entries[from]!);
     return change(...order.flatMap((e, i): PlanChangeInput[] => {
@@ -168,17 +182,19 @@ export function DayPage({ date }: { date: string }) {
     return reorder(from, to);
   };
   const set = (data: object) => change({ kind: 'day', id: date, base_version: day.version, data });
+  const type = <DayType key={date} type={day.type} busy={busy} set={(type) => set({ type })} />;
   return (
     <>
-      <Back to={`/plan/${week.from}`} />
-      <Turn what="Day" before={`/day/${addDays(date, -1)}`} after={`/day/${addDays(date, 1)}`} title={longDate(date)} />
+      {!now && <Back to={`/plan/${week.from}`} />}
+      <Turn what="Day" before={`/day/${addDays(date, -1)}`} after={`/day/${addDays(date, 1)}`} title={now ? 'Today' : longDate(date)} small={now ? shortDate(date) : undefined}>{now && day.type && type}</Turn>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
-      <DayType key={date} type={day.type} busy={busy} set={(type) => set({ type })} />
+      {!(now && day.type) && type}
       {message && <p class="bad" role="alert">{message}</p>}
-      {date === today() && <Notice reload={[path]} />}
-      <Suggestions changes={changes} reload={path} />
-      {date === today() && <LateTasks tasks={week.late} reload={path} />}
-      {date === today() && <NextMeal day={day} reload={path} />}
+      {now && day.meals.length > 0 && <SoFar day={day} />}
+      {(!next || urgent) && suggested}
+      {now && <NextMeal day={day} reload={path} />}
+      {next && !urgent && suggested}
+      {now && <LateTasks tasks={week.late} reload={path} />}
       <TakeCard key={date} day={day} reload={path} />
       {retime && entries[retime.from] && (
         <form class="ask" ref={askRef} onSubmit={async (e) => {
@@ -190,7 +206,9 @@ export function DayPage({ date }: { date: string }) {
             <button class="primary" disabled={busy}>Move</button><button type="button" class="link" onClick={() => setRetime(undefined)}>Leave it</button></div>
         </form>
       )}
-      <MealList entries={entries} reload={path} confirm={date <= today()} busy={sending} move={move}
+      {next && <div class="list-head"><h2>{whole ? 'Whole day' : 'Also today'}</h2><button class="link" onClick={() => setWhole(!whole)}>{whole ? 'Show less' : `Whole day${done ? ` (${done} done)` : ''}`}</button></div>}
+      <MealList entries={list} part={part} reload={path} confirm={date <= today()} busy={sending}
+        move={(from, to) => { const at = placeInDay(entries.map((e) => e.id), list.map((e) => e.id), from, to); return move(at.from, at.to); }}
         info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'}{m.eaten.version === 0 && ', not sent yet'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}</>}
         add={<>{date <= today() && <Link to={`/day/${date}/ate`}>+ Ate something</Link>}<Link to={`/day/${date}/new`}>+ Meal</Link><Link to={`/day/${date}/task`}>+ Task</Link></>} />
       <LoggedLater date={date} />
@@ -292,7 +310,15 @@ export function NoteCard({ field, title, value, save }: { field: string; title: 
 
 // ---------- suggestions ----------
 
-/** Open suggestions in full. */
+/** A suggestion in one line, opened with a tap. */
+export const Fold = ({ title, text, children }: { title: string; text?: string; children: ComponentChildren }) => (
+  <details class="card suggestion fold">
+    <summary><span class="name"><b>{title}</b>{text && <small class="note">{text}</small>}</span><span class="look" aria-hidden="true" /></summary>
+    {children}
+  </details>
+);
+
+/** Open suggestions. */
 export function Suggestions({ changes, reload }: { changes: ChangeView[]; reload: string }) {
   const { message, busy, run } = useChange(reload);
   const act = (c: ChangeView, action: string) => run(`plan-changes/${c.id}/${action}`, {});
@@ -300,16 +326,14 @@ export function Suggestions({ changes, reload }: { changes: ChangeView[]; reload
     <>
       {message && <p class="bad" role="alert">{message}</p>}
       {changes.map((c) => (
-        <section class="card suggestion" key={c.id}>
-          <h2>Claude suggests</h2>
-          <p>{c.reason}</p>
+        <Fold key={c.id} title={c.current ? inShort(c.meals, c.other) : 'A suggestion no longer fits'} text={c.reason}>
           {c.other.map((o) => <p key={o}>{o}</p>)}
           <Suggested change={c} />
           <div class="row">
             {c.current && <button class="primary" disabled={busy} onClick={() => act(c, 'accept')}>Accept</button>}
             <button class="link" disabled={busy} onClick={() => act(c, 'decline')}>{c.current ? 'Decline' : 'Remove'}</button>
           </div>
-        </section>
+        </Fold>
       ))}
     </>
   );
@@ -363,6 +387,8 @@ const lines = (m: MealView | null) => {
 function Compare({ date, before, after }: ChangeView['meals'][number]) {
   const [a, b] = [lines(before), lines(after)];
   const keys = [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k));
+  // Another dish: only what is in each, not what is not.
+  const other = !!before && !!after && before.recipe_id !== after.recipe_id;
   const meal = after ?? before;
   const same = before && after;
   const head = (m: MealView) => [m.recipe.title, ...(same && before.date !== after.date ? [shortDate(m.date)] : []), ...(same && before.role !== after.role ? [m.role] : [])].join(', ');
@@ -377,7 +403,7 @@ function Compare({ date, before, after }: ChangeView['meals'][number]) {
             <h3>{title}</h3>
             {!m && <p>{title === 'Now' ? 'Not planned' : 'Removed'}</p>}
             {m && (!same || renamed) && <p>{head(m)}</p>}
-            {m && keys.map((k) => <p key={k}>{text.get(k) ?? `no ${(text === a ? after : before)?.recipe.names[k] ?? (k === '/note' ? 'note' : 'estimate')}`}</p>)}
+            {m && keys.filter((k) => !other || text.has(k)).map((k) => <p key={k}>{text.get(k) ?? `no ${(text === a ? after : before)?.recipe.names[k] ?? (k === '/note' ? 'note' : 'estimate')}`}</p>)}
             {same && !renamed && !keys.length && <p class="quiet">{steps ? 'Same food' : 'Same food, other place in the day'}</p>}
           </div>
         ))}

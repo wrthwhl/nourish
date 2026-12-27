@@ -29,9 +29,9 @@ export async function clearNotifications(start: string) {
   for (const n of (await r?.getNotifications()) ?? []) if (n.tag.startsWith(start)) n.close();
 }
 
-type Props = { entries: Entry[]; reload: string; confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren; add: ComponentChildren };
+type Props = { entries: Entry[]; reload: string; confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren; add: ComponentChildren; /** Some rows of the day are not in the list, so there is no "All eaten". */ part?: boolean };
 
-export function MealList({ entries, reload, confirm, busy: moving, move, info, add }: Props) {
+export function MealList({ entries, reload, confirm, busy: moving, move, info, add, part = false }: Props) {
   const { eat, skip, change, busy: saving, message, result } = useConfirm([reload], (id) => ticked(entries.find((m) => m.id === id)!.meal!));
   const busy = saving || moving;
   /** Without internet only meals can be ticked. */
@@ -122,7 +122,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
       {((confirm && open.length > 0) || entries.some((e) => e.task?.status === 'open')) && (
         <div class="row under">
           <small class="quiet">{confirm && open.length > 0 ? 'Swipe right: eaten. Left: skipped.' : 'Swipe right: done. Left: not needed.'}</small>
-          {confirm && open.length > 1 && <button class="link" disabled={busy} onClick={() => eat(open.map((m) => m.id))}>All eaten</button>}
+          {confirm && !part && open.length > 1 && <button class="link" disabled={busy} onClick={() => eat(open.map((m) => m.id))}>All eaten</button>}
         </div>
       )}
     </>

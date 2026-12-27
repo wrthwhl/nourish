@@ -4,7 +4,8 @@ import type { NoticeView } from '../../server/notices.ts';
 import type { TalkChange, TalkTurn, TalkView } from '../../server/talk.ts';
 import { load, reloadShown, send, useData, useLocal, useNet } from './data.ts';
 import { go, here } from './nav.tsx';
-import { Suggested, useChange } from './plan.tsx';
+import { inShort } from '../../shared/today.ts';
+import { Fold, Suggested, useChange } from './plan.tsx';
 import { STOPPED, canListen, listen, quiet, speak, type Doing, type Listening } from './speech.ts';
 
 /** `hears`: speech can be turned into text. */
@@ -43,11 +44,9 @@ export function Notice({ reload = [], talk }: { reload?: string[]; talk?: () => 
   useEffect(() => { if (n && !isSeen(n)) { try { localStorage.setItem(NOTICED, n.id); } catch {} noticeSeen(); } }, [n?.id]);
   if (!n) return message ? <p class="bad" role="alert">{message}</p> : null;
   const c = n.change;
-  return (
-    <section class="card suggestion" aria-label="Claude noticed something">
-      <h2>Claude noticed</h2>
-      {n.why.map((w) => <p class="quiet" key={w}>{w}</p>)}
-      {n.text && <p>{n.text}</p>}
+  const why = n.why.map((w) => <p class="quiet" key={w}>{w}</p>);
+  const body = (
+    <>
       {c && <Suggested change={c} />}
       {message && <p class="bad" role="alert">{message}</p>}
       <div class="row">
@@ -55,8 +54,11 @@ export function Notice({ reload = [], talk }: { reload?: string[]; talk?: () => 
         <button class={c?.current ? 'link' : ''} disabled={busy} onClick={() => run(`notices/${n.id}/close`, {})}>{c?.current ? 'Decline' : 'OK'}</button>
         <button class="link" disabled={busy || offline} onClick={talk ?? openTalk}>Talk about it</button>
       </div>
-    </section>
+    </>
   );
+  // On Today it is one line, so the next meal stays on the first screen.
+  if (c?.current && !talk) return <Fold title={inShort(c.meals, c.other)} text={n.text || n.why[0]}>{n.text && why}{body}</Fold>;
+  return <section class="card suggestion" aria-label="Claude noticed something"><h2>Claude noticed</h2>{why}{n.text && <p>{n.text}</p>}{body}</section>;
 }
 const isSeen = (n: NoticeView) => { try { return localStorage.getItem(NOTICED) === n.id; } catch { return true; } };
 /** The round button loses its dot. */

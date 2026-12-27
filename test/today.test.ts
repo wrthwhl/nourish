@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { Store } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { addDays, today } from '../shared/plan.ts';
-import { clockNow, nextMeal, partsOf } from '../shared/today.ts';
+import { barOf, clockNow, inShort, nextMeal, partsOf, placeInDay } from '../shared/today.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -91,4 +91,34 @@ test('the next meal is the first open one that is not long past', () => {
   assert.equal(at('21:00', [m('Dinner', undefined, '17:30')]), undefined);
   assert.equal(at('23:00', [m('Party')]), 'Party', 'without a usual time it stays');
   assert.match(clockNow(new Date('2026-12-23T23:05:00Z')), /^00:05$/);
+});
+
+test('the bar of the day keeps the target in sight', () => {
+  assert.deepEqual(barOf(0, 2000, 2300), { value: 0, from: 79.1, to: 90.9 });
+  assert.deepEqual(barOf(5000, 2000, 2500), { value: 100, from: 40, to: 50 });
+  assert.deepEqual(barOf(50, 100, null), { value: 45.5, from: 90.9, to: 100 });
+  assert.equal(barOf(500, null, null), null);
+});
+
+test('a row moved in the short list lands next to the row above it', () => {
+  const day = ['oats', 'coffee', 'lunch', 'snack', 'dinner', 'task'];
+  const move = (shown: string[], from: number, to: number) => {
+    const at = placeInDay(day, shown, from, to);
+    return day.toSpliced(at.from, 1).toSpliced(at.to, 0, day[at.from]!).join(' ');
+  };
+  assert.equal(move(['snack', 'dinner', 'task'], 1, 0), 'oats coffee lunch dinner snack task');
+  assert.equal(move(['snack', 'dinner', 'task'], 0, 2), 'oats coffee lunch dinner task snack');
+  assert.equal(move(['coffee', 'dinner'], 0, 1), 'oats lunch snack dinner coffee task');
+  assert.equal(move(day, 5, 0), 'task oats coffee lunch snack dinner');
+  assert.equal(move(['snack'], 0, 0), day.join(' '));
+});
+
+test('a suggestion in one line', () => {
+  const m = (title: string, role = 'Dinner') => ({ role, recipe: { title } });
+  assert.equal(inShort([{ before: m('Rice'), after: m('Chili') }], []), 'Chili for dinner instead?');
+  assert.equal(inShort([{ before: m('Chili'), after: m('Chili') }], []), 'Change Chili?');
+  assert.equal(inShort([{ before: null, after: m('Smoothie', 'Smoothie') }], []), 'Smoothie?');
+  assert.equal(inShort([{ before: m('Rice'), after: null }], []), 'Leave out Rice?');
+  assert.equal(inShort([{ before: m('Rice'), after: null }], ['Task: thaw']), 'Claude suggests 2 changes');
+  assert.equal(inShort([], ['Task: thaw']), 'Claude suggests a change');
 });

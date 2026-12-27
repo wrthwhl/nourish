@@ -73,3 +73,33 @@ export function nextMeal<M extends { role: string; eaten: object | null; time: {
     return !m.eaten && (!at || min(now) - min(at) <= LATE_MIN);
   });
 }
+
+/** How far a day is, for a bar: all in percent of its length. The target zone always fits, and so does more than that. */
+export function barOf(value: number, min: number | null, max: number | null): { value: number; from: number; to: number } | null {
+  const top = Math.max(max ?? 0, min ?? 0);
+  if (!top) return null;
+  const full = Math.max(top * 1.1, value);
+  const part = (n: number) => Math.round((n / full) * 1000) / 10;
+  return { value: part(value), from: part(min ?? 0), to: max === null ? 100 : part(max) };
+}
+
+/** Today's list leaves some rows out. Where in the whole day a row lands that was dropped at `to` among the rows shown. */
+export function placeInDay(all: string[], shown: string[], from: number, to: number): { from: number; to: number } {
+  const id = shown[from]!;
+  const others = shown.filter((x) => x !== id);
+  const rest = all.filter((x) => x !== id);
+  const at = to > 0 ? rest.indexOf(others[to - 1]!) + 1 : others.length ? rest.indexOf(others[0]!) : all.indexOf(id);
+  return { from: all.indexOf(id), to: at };
+}
+
+type Changed = { before: { role: string; recipe: { title: string } } | null; after: { role: string; recipe: { title: string } } | null };
+/** A suggestion in one line. `other`: everything but meals. */
+export function inShort(meals: Changed[], other: string[]): string {
+  if (meals.length !== 1 || other.length) return meals.length + other.length > 1 ? `Claude suggests ${meals.length + other.length} changes` : 'Claude suggests a change';
+  const { before, after } = meals[0]!;
+  if (!after) return `Leave out ${before!.recipe.title}?`;
+  const title = after.recipe.title;
+  const role = after.role === title ? '' : ` for ${after.role.toLowerCase()}`;
+  if (!before) return `${title}${role}?`;
+  return before.recipe.title === title ? `Change ${title}?` : `${title}${role} instead?`;
+}
