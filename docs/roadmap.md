@@ -133,7 +133,7 @@ Open
 - [x] Decided Dec 27: the real ingredients get no section for now, because Marco shops with the Migros app. The list stays alphabetical without them
 - [x] Week: bars against the targets instead of red text, and a dish that is there every day is named once. Published on Dec 27
 - [x] Meal page: Claude only through the menu, "Start cooking" is the main button, time and note are one line while empty. Cook mode: larger text, next step in sight. Six text sizes and four corners in the whole app. Published on Dec 27
-- [ ] Pantry: a box that is empty except for a rounding rest no longer stays on the list as "~0 g" (in progress: empty-box, since Dec 27)
+- [x] Pantry: a box that is empty except for a rounding rest no longer stays on the list as "~0 g". Built Dec 27, not published yet
 - [ ] The bowl fills up during the day, small drawings for recipes
 - [ ] New pictures for the README once this is done
 - [ ] Reminder page: explain the error when a browser blocks push messages, and do not say "This phone" on a computer

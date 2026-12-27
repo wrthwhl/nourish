@@ -137,6 +137,17 @@ test('a weighed batch makes a box, uses up what went in, and tells cooked grams'
   assert.throws(() => plan.change([lot('x', { component_id: 'cooked-lentils', amount: 5, batch_id: 'nope' })]), /No batch/);
 });
 
+test('a rounding rest is no box, a real rest is', () => {
+  // 300 g cooked from 500 g: 50 g cooked are 83.333 g raw, and the meal says 83.3.
+  plan.weighed({ id: 'b', component_id: 'cooked-lentils', basis_g: 500, cooked_g: 300, cooked_at: noon(ago(2)), boxes: [{ cooked_g: 50, use_by: T }, { cooked_g: 250, use_by: addDays(T, 2) }] });
+  const small = food('cooked-lentils').lots.find((l) => l.left! < 100)!;
+  plan.change([lentils('d', ago(1), 83.3), eaten('d', { at: iso(ago(1), '19:00') })]);
+  assert.deepEqual(food('cooked-lentils').lots.map((l) => l.id === small.id), [false]);
+  near(left('cooked-lentils'), 416.7);
+  plan.change([{ kind: 'stock', id: food('cooked-lentils').lots[0]!.id, base_version: 1, data: { cooked_g: 1 } }]);
+  near(food('cooked-lentils').cooked_left, 1);
+});
+
 test('each batch keeps its own factor, and a mistake goes away completely', () => {
   plan.change([lot('dry', { ingredient_id: 'lentils', amount: 500, place: 'cupboard', counted_at: noon(ago(5)) })]);
   plan.weighed({ id: 'one', component_id: 'cooked-lentils', basis_g: 100, cooked_g: 200, cooked_at: noon(ago(2)) });

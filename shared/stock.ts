@@ -91,6 +91,8 @@ type Pass = { needs: Map<string, Use[]>; missing: Map<string, Use[]>; unclear: M
 type Batches = Map<string, Batch>;
 
 const EPS = 0.01;
+/** Amounts are typed with one decimal at most, so a box that was finished can have a rounding rest. What would be shown as 0 is 0. */
+const isDust = (amount: number, unit: Unit | null) => amount < (unit === 'pc' ? 0.005 : 0.05);
 const keyOf = (x: { ingredient_id: string | null; component_id: string | null }) => (x.component_id ? `c/${x.component_id}` : `i/${x.ingredient_id}`);
 const days = new Map<string, string>();
 /** The day in Switzerland. Remembered, because converting a time is slow. */
@@ -288,6 +290,7 @@ function settle({ lots: all, meals, eaten, batches: weighed, look }: KitchenInpu
     // Food entered after this meal says nothing about what was missing before.
     for (const [k, v] of mine.missing) if (byFood.get(k)?.some((l) => !l.reserve && off(l))) past.missing.set(k, [...(past.missing.get(k) ?? []), ...v]);
   }
+  for (const l of lots) if (isDust(pool.left.get(l.id)!, l.unit)) pool.left.set(l.id, 0);
   return { lots, batches, byFood, pool, past, done };
 }
 
