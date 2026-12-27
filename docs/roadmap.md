@@ -128,8 +128,8 @@ Open
 - [x] Swipes: a swipe may start on the handle, a quick short one counts, and supplements can be swiped too. Published on Dec 27
 - [x] The parts of the next meal have no ticks any more, and meals and tasks have the same round one. Square boxes are for lists to work through. Published on Dec 27
 - [x] Shopping list: one line per food, by section of the shop, ticked ones at the bottom. A tap on a line shows which meals need it. Ticks stay when the app is closed. Published on Dec 27
-- [x] Shopping list: a cooking task says how much it cooks, so the whole pot is on the list and not only what planned meals eat of it. Built Dec 27, not published yet
-- [ ] Once published: give the open cooking tasks their amounts, and take the emergency mark off packs that are planned
+- [x] Shopping list: a cooking task says how much it cooks, so the whole pot is on the list and not only what planned meals eat of it. Published on Dec 27
+- [x] The open cooking task has its amount, and the packs it uses are no longer marked as emergency packs
 - [ ] Give the real ingredients their section, after Marco has checked a list. Until then they are all under one list
 - [x] Week: bars against the targets instead of red text, and a dish that is there every day is named once. Published on Dec 27
 - [ ] Meal page: one way to ask Claude, empty cards become one line. Cook mode: larger text, next step in sight. Fewer text sizes and corners
