@@ -350,8 +350,8 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Alarm test on the reminders page with "Did you hear it?"
 - [ ] Tried on Marco's phone, locked
 
-**Opening screen** (in progress: same-opening, since Dec 28)
-- [ ] It starts as the picture Android shows first, the app icon, and the bowl in it hops
+**Opening screen** (Dec 28)
+- [x] It starts as the picture Android shows first, the app icon, and the bowl in it hops
 
 ## Products and ingredients (idea, Marco Dec 26, not planned yet)
 - An ingredient is what a recipe asks for ("Chicken"), a product is what is bought: label values, pack size, Migros number. A pantry pack is always one product
