@@ -103,6 +103,7 @@ export function createApp({ store, plan, reminders, notices, talk, purse, ear }:
   }
   if (reminders) {
     app.post('/api/timers', async (c) => c.json(reminders.startTimer(await body(c))));
+    app.post('/api/timers/check', async (c) => c.json(await reminders.checkTimer(await body(c))));
     app.post('/api/timers/stop', async (c) => {
       reminders.stopTimer(String((await body(c)).id));
       return c.json({ ok: true });

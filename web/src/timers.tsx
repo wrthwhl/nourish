@@ -1,14 +1,22 @@
 // Countdown timers. They stay visible on every page and survive a reload. Nourish knows them too, so they ring when the phone is locked.
 import { useEffect, useState } from 'preact/hooks';
+import { doubt } from '../../shared/timers.ts';
 import { isOffline, send, useNet } from './data.ts';
 import { feel } from './feel.ts';
 import { clearNotifications } from './meals.tsx';
-import { canPush, reachesHere, turnOnPush } from './push.ts';
+import { Link } from './nav.tsx';
+import { canPush, reachesHere, thisPhone, turnOnPush } from './push.ts';
 
 /** `known`: Nourish will send a notification. false: it knows the timer, but this phone gets no reminders. */
-type Timer = { id: string; label: string; end: number; done: boolean; url: string; known?: boolean; /** Stopped on the notification. */ quiet?: boolean };
+type Timer = { id: string; label: string; end: number; done: boolean; url: string; known?: boolean; asked?: number; arrived?: boolean };
 const KEY = 'timers';
 const STOP = 'timers.stop';
+/** What came out of the alarm test on this phone. `due`: when the test rings, until it is answered. */
+const HEARD = 'timers.heard';
+const TEST = 'test-';
+const TEST_IN = 15;
+/** For a shorter timer the check would only get in the way of the alarm. */
+const CHECK_FROM = 45;
 const AGAIN = 10_000;
 /** As long as Nourish sends notifications, see RINGS in server/reminders.ts. */
 const RING_FOR = 5 * 60_000;
@@ -19,9 +27,17 @@ const read = <T,>(key: string): T[] => {
     return [];
   }
 };
+const readOne = <T extends object>(key: string): T => {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? '{}');
+  } catch {
+    return {} as T;
+  }
+};
 let timers = read<Timer>(KEY).map((t) => ({ ...t, id: String(t.id), url: t.url ?? '/' }));
 /** Stopped here, but Nourish does not know it yet. */
 let stopped = read<string>(STOP);
+let alarm = readOne<{ due?: number; heard?: boolean }>(HEARD);
 let redraw = () => {};
 let audio: AudioContext | undefined;
 
@@ -30,7 +46,11 @@ function set(next: Timer[]) {
   store(KEY, timers);
   redraw();
 }
-function store(key: string, list: unknown[]) {
+function setAlarm(next: typeof alarm) {
+  store(HEARD, (alarm = next));
+  redraw();
+}
+function store(key: string, list: object) {
   try {
     localStorage.setItem(key, JSON.stringify(list));
   } catch {}
@@ -54,25 +74,37 @@ async function tell() {
       const { rings } = (await send('timers', { id: t.id, label: t.label, seconds, url: t.url })) as { rings: boolean };
       const known = rings && (await reachesHere());
       // Stopped in the meantime: the next round takes it back.
-      set(timers.map((x) => (x.id === t.id ? { ...x, known } : x)));
+      change(t.id, { known });
+      if (known && seconds >= CHECK_FROM) void check(t.id);
     }
   } catch {} finally {
     telling = false;
   }
 }
+const change = (id: string, to: Partial<Timer>) => set(timers.map((x) => (x.id === id ? { ...x, ...to } : x)));
+
+/** Has a quiet notification sent to this phone. The service worker says when it arrived. */
+async function check(id: string) {
+  const phone = await thisPhone().catch(() => null);
+  // A computer without notifications: another device rings.
+  if (!phone) return;
+  change(id, { asked: Date.now() });
+  const { check } = (await send('timers/check', { id, phone }).catch(() => ({ check: 'failed' }))) as { check: string };
+  if (check === 'gone') change(id, { known: false });
+}
 const untold = () => stopped.length > 0 || timers.some((t) => !t.done && t.known === undefined);
 
-export function startTimer(label: string, seconds: number) {
+export function startTimer(label: string, seconds: number, start = '') {
   audio ??= new AudioContext(); // phones only allow sound after a tap, so prepare it here
   void audio.resume();
   feel('tick');
-  set([...timers, { id: Date.now().toString(36), label, end: Date.now() + seconds * 1000, done: false, url: location.pathname }]);
+  set([...timers, { id: start + Date.now().toString(36), label, end: Date.now() + seconds * 1000, done: false, url: location.pathname }]);
   void tell();
 }
 
 /** Reminders are on now, so Nourish can ring for the timers that are running. */
 function tellAgain() {
-  set(timers.map(({ known, ...t }) => (known === false && !t.done ? t : { ...t, known })));
+  set(timers.map(({ known, asked, arrived, ...t }) => (known === false && !t.done ? t : { ...t, known, asked, arrived })));
   void tell();
 }
 
@@ -104,24 +136,29 @@ function ring() {
 }
 const ROUND = 2500;
 let last = 0;
-/** Without a tap since the page was loaded there is no sound, then the notification has to ring. */
-const canRing = (t: Timer) => audio?.state === 'running' && (document.visibilityState === 'visible' || !t.known);
+/** Without a tap since the page was loaded there is no sound, then the notification has to ring. The alarm test is about the notification. */
+const canRing = (t: Timer) => !t.id.startsWith(TEST) && audio?.state === 'running' && (document.visibilityState === 'visible' || !t.known);
 
 /** Marks what has run out, and rings until it is stopped. */
 function look() {
   const now = Date.now();
   if (timers.some((t) => !t.done && now >= t.end)) set(timers.map((t) => (now >= t.end ? { ...t, done: true } : t)));
   if (now - last < ROUND) return;
-  if (timers.some((t) => t.done && !t.quiet && now - t.end < RING_FOR && canRing(t))) {
+  if (timers.some((t) => t.done && now - t.end < RING_FOR && canRing(t))) {
     last = now;
     ring();
   }
 }
 
 navigator.serviceWorker?.addEventListener('message', (e) => {
-  const { timer, stopped: id } = e.data ?? {};
+  const { timer, stopped: id, arrived } = e.data ?? {};
+  if (arrived) {
+    // Stopped before it came.
+    if (timers.some((t) => t.id === arrived)) change(arrived, { arrived: true });
+    else void clearNotifications(`timer/${arrived}`).catch(() => {});
+  }
   // Stopped on the notification.
-  if (id) set(timers.map((t) => (t.id === id ? { ...t, done: true, quiet: true } : t)));
+  if (id) set(timers.filter((t) => t.id !== id));
   // The service worker asks before it shows a notification: not needed when the timer rings here, on the screen.
   if (!timer) return;
   look();
@@ -143,6 +180,7 @@ function Silent() {
     setProblem('');
     try {
       await turnOnPush();
+      forgetTest();
       tellAgain();
     } catch (e) {
       setProblem((e as Error).message);
@@ -159,6 +197,72 @@ function Silent() {
   );
 }
 
+/** What Nourish knows about being heard. It never promises it: the phone may be muted a minute later. */
+function Heard({ what }: { what: ReturnType<typeof doubt> }) {
+  if (what === 'off') return <Silent />;
+  if (what === 'fine') return <small class="quiet">Reaches this phone. Check that it isn't on silent.</small>;
+  if (what === 'untested') return <small class="quiet">Reaches this phone, but nobody has heard it yet. <Link to="/reminders">Test the alarm</Link></small>;
+  if (!what) return null;
+  return (
+    <div class="silent" role="alert">
+      <p><b>You may not hear this when the phone is locked.</b> {what === 'offline' ? 'There is no internet.' : what === 'late' ? 'The check did not reach this phone.' : 'You did not hear the last test.'}</p>
+      <p>{what === 'unheard' ? <Link to="/reminders">What to check</Link> : "Keep Nourish open or use the phone's own timer."}</p>
+    </div>
+  );
+}
+
+/** Rings the way a real timer does, also with the app open, then asks. Only the cook can say whether it was heard. */
+export function AlarmTest() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 500);
+    return () => clearInterval(t);
+  }, []);
+  const tests = timers.filter((t) => t.id.startsWith(TEST));
+  const begin = () => {
+    tests.forEach(stop);
+    setAlarm({ ...alarm, due: Date.now() + TEST_IN * 1000 });
+    startTimer('Alarm test', TEST_IN, TEST);
+  };
+  const answer = (heard: boolean) => {
+    timers.filter((t) => t.id.startsWith(TEST)).forEach(stop);
+    setAlarm({ heard });
+  };
+  const left = alarm.due === undefined ? 0 : (alarm.due - Date.now()) / 1000;
+  return (
+    <section class="card">
+      <h2>Timer alarm</h2>
+      {alarm.due !== undefined && left > 0 ? <p role="status">Lock the phone now. It rings in {Math.ceil(left)} seconds.</p>
+        : alarm.due !== undefined ? (
+          <>
+            <p role="status"><b>Did you hear it?</b> It rings every 10 seconds until you stop it.</p>
+            <div class="row"><button class="primary" onClick={() => answer(true)}>Yes</button><button onClick={() => answer(false)}>No</button></div>
+          </>
+        ) : (
+          <>
+            {alarm.heard === undefined ? <p>Hear once how a timer rings when the phone is locked. Nourish cannot know how loud your phone is.</p>
+              : alarm.heard ? <p>You heard the last test. Silent mode or a low volume can still mute a timer.</p> : (
+                <>
+                  <p>You did not hear the last test. Check in the phone settings:</p>
+                  <ul>
+                    <li>Notification volume is up, silent mode is off</li>
+                    <li>Do Not Disturb is off, or lets Nourish through</li>
+                    <li>Notifications of Nourish may make a sound</li>
+                    <li>Battery use of Nourish or Chrome is not "Restricted"</li>
+                    <li>"Notification cooldown" is off, if there is one</li>
+                  </ul>
+                </>
+              )}
+            <button class="primary" onClick={begin}>{alarm.heard === undefined ? 'Test the alarm' : 'Test again'}</button>
+          </>
+        )}
+    </section>
+  );
+}
+
+/** For a phone that gets notifications anew: what was heard before says nothing now. */
+export const forgetTest = () => setAlarm({});
+
 export function Timers() {
   const [, tick] = useState(0);
   const { offline } = useNet();
@@ -172,7 +276,6 @@ export function Timers() {
     return () => clearInterval(beat);
   }, []);
   if (!timers.length) return null;
-  const running = timers.filter((t) => !t.done);
   return (
     <div class="timers">
       {timers.map((t) => (
@@ -181,8 +284,7 @@ export function Timers() {
           {t.done ? <><span>Time is up: {t.label}</span> <b>Stop</b></> : <><span>{t.label}</span> <b>{clock((t.end - Date.now()) / 1000)}</b> <span aria-hidden="true">×</span></>}
         </button>
       ))}
-      {running.some((t) => t.known === false) ? <Silent />
-        : offline && running.some((t) => t.known === undefined) && <small class="quiet">No internet: keep Nourish open to hear it.</small>}
+      <Heard what={doubt(timers.filter((t) => !t.id.startsWith(TEST)), !offline && navigator.onLine, alarm.heard, Date.now())} />
     </div>
   );
 }

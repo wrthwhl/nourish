@@ -14,6 +14,7 @@ import '../log.test.ts';
 import '../back.test.ts';
 import '../together.test.ts';
 import '../reminders.test.ts';
+import '../timers.test.ts';
 import '../ask.test.ts';
 import '../notices.test.ts';
 import '../talk.test.ts';

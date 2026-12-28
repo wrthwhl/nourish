@@ -8,8 +8,13 @@ export const BLOCKED = 'Notifications for Nourish are blocked. Allow them in the
 /** Whether a notification rings where the cook is. On a computer another device may do it, a phone has to ring itself. */
 export async function reachesHere(): Promise<boolean> {
   if (!matchMedia('(pointer: coarse)').matches) return true;
-  if (!canPush || Notification.permission !== 'granted') return false;
-  return !!(await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription());
+  return !!(await thisPhone());
+}
+
+/** The address of this device, null when it gets no notifications. */
+export async function thisPhone(): Promise<string | null> {
+  if (!canPush || Notification.permission !== 'granted') return null;
+  return (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.endpoint ?? null;
 }
 
 /** Call it from a tap: the browser asks for permission. Gives back the address of this phone, or throws what went wrong. */

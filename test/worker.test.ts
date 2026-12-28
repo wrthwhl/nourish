@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 /** Windows of the app: whether they can be seen, and what they answer (undefined: nothing). */
-async function push(id: string, windows: { visible: boolean; answer?: boolean }[]) {
+async function push(id: string, windows: { visible: boolean; answer?: boolean }[], more: object = {}, told: object[] = []) {
   const on: Record<string, (e: object) => void> = {};
   const shown: { title: string; options: any }[] = [];
   const self = {
@@ -14,13 +14,13 @@ async function push(id: string, windows: { visible: boolean; answer?: boolean }[
     clients: {
       matchAll: async () => windows.map((w) => ({
         visibilityState: w.visible ? 'visible' : 'hidden',
-        postMessage: (_: object, [port]: MessagePort[]) => { if (w.answer !== undefined) port!.postMessage(w.answer); port!.close(); },
+        postMessage: (data: object, [port]: MessagePort[] = []) => { told.push(data); if (!port) return; if (w.answer !== undefined) port!.postMessage(w.answer); port!.close(); },
       })),
     },
   };
   runInNewContext(readFileSync(new URL('../web/public/sw.js', import.meta.url), 'utf8'), { self, MessageChannel, setTimeout, Promise, URL });
   let done: Promise<unknown> = Promise.resolve();
-  on.push!({ data: { json: () => ({ id, title: 'Time is up', body: 'Rice', url: '/', actions: [] }) }, waitUntil: (p: Promise<unknown>) => (done = p) });
+  on.push!({ data: { json: () => ({ id, title: 'Time is up', body: 'Rice', url: '/', actions: [], ...more }) }, waitUntil: (p: Promise<unknown>) => (done = p) });
   await done;
   return shown;
 }
@@ -41,7 +41,7 @@ test('other reminders are always shown', async () => {
 });
 
 test('Stop, a tap or swiping away stops a timer, and the app opens only when needed', async () => {
-  const touch = async (event: string, action: string, ok = true) => {
+  const touch = async (event: string, action: string, ok = true, check?: true) => {
     const on: Record<string, (e: object) => void> = {};
     const calls: string[] = [];
     const self = {
@@ -51,7 +51,7 @@ test('Stop, a tap or swiping away stops a timer, and the app opens only when nee
     const fetch = async (path: string, { body }: { body: string }) => (calls.push(`${path} ${body}`), { ok });
     runInNewContext(readFileSync(new URL('../web/public/sw.js', import.meta.url), 'utf8'), { self, fetch, Promise, URL });
     let done: Promise<unknown> = Promise.resolve();
-    on[event]!({ action, notification: { tag: 'timer/a', data: { id: 'timer/a', url: '/r/x/cook' }, close() {} }, waitUntil: (p: Promise<unknown>) => (done = p) });
+    on[event]!({ action, notification: { tag: 'timer/a', data: { id: 'timer/a', url: '/r/x/cook', check }, close() {} }, waitUntil: (p: Promise<unknown>) => (done = p) });
     await done;
     return calls;
   };
@@ -60,4 +60,15 @@ test('Stop, a tap or swiping away stops a timer, and the app opens only when nee
   assert.deepEqual(await touch('notificationclose', ''), [stop]);
   assert.deepEqual(await touch('notificationclick', ''), [stop, 'open /r/x/cook']);
   assert.deepEqual(await touch('notificationclick', 'stop', false), [stop, 'open /r/x/cook']);
+  // The quiet one from the start of a timer: the timer goes on.
+  assert.deepEqual(await touch('notificationclose', '', true, true), []);
+  assert.deepEqual(await touch('notificationclick', '', true, true), ['open /r/x/cook']);
+});
+
+test('the check of a timer is silent, and the app hears that it arrived', async () => {
+  const told: object[] = [];
+  const [shown] = await push('timer/a', [{ visible: true, answer: true }], { check: true }, told);
+  assert.equal(shown!.options.silent, true);
+  assert.equal(shown!.options.requireInteraction, undefined);
+  assert.equal(JSON.stringify(told), '[{"arrived":"a"}]');
 });

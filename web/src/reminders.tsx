@@ -6,6 +6,7 @@ import { Link } from './nav.tsx';
 import { CopiesCard } from './offline.tsx';
 import { Back, useChange } from './plan.tsx';
 import { canPush as can, turnOnPush } from './push.ts';
+import { AlarmTest, forgetTest } from './timers.tsx';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Europe/Zurich' });
 const KINDS = [
@@ -39,6 +40,7 @@ export function RemindersPage() {
     setTurning(true);
     try {
       setHere(await turnOnPush());
+      forgetTest();
     } catch (e) {
       setProblem((e as Error).message);
     } finally {
@@ -74,6 +76,7 @@ export function RemindersPage() {
           </>
         )}
       </section>
+      {on && <AlarmTest />}
       <section class="card">
         <h2>Remind me of</h2>
         {KINDS.map(([kind, name, what]) => (
@@ -90,7 +93,7 @@ export function RemindersPage() {
       </section>
       {on && (
         <section class="card">
-          <h2>Test</h2>
+          <h2>Reminder test</h2>
           <p>Arrives after 15 seconds, so you can lock the phone first. "Later" sends it again after 1 minute.</p>
           <button class="primary" disabled={busy} onClick={() => run('reminders/test', {})}>Send a test</button>
           {test && (

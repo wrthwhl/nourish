@@ -54,12 +54,19 @@ self.addEventListener('push', (e) => {
 
 async function show(m) {
   const timer = m.id.startsWith('timer/');
+  if (m.check) return check(m);
   if (timer && (await ringsInApp(m.id.slice('timer/'.length)))) return;
   // The same tag replaces the older notification instead of adding a second one, and rings again.
   await self.registration.showNotification(m.title, {
     body: m.body, tag: m.id, renotify: true, icon: '/icon-192.png', badge: '/badge.png', data: m, actions: m.actions,
     ...(timer && { requireInteraction: true, vibrate: [600, 200, 600, 200, 600, 200, 600, 200, 600, 200, 600] }),
   });
+}
+
+/** Comes when a timer starts, without a sound. The app hears that it arrived, so the alarm will too. */
+async function check(m) {
+  await self.registration.showNotification(m.title, { body: m.body, tag: m.id, silent: true, icon: '/icon-192.png', badge: '/badge.png', data: m });
+  for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ arrived: m.id.slice('timer/'.length) });
 }
 
 /** A timer that rings on the open screen needs no notification. Without an answer it gets one. */
@@ -79,9 +86,9 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil(clicked(e.action, e.notification.data));
 });
 
-// Swiping a timer away stops it too.
+// Swiping a timer away stops it too, but not the quiet one from its start.
 self.addEventListener('notificationclose', (e) => {
-  if (e.notification.tag.startsWith('timer/')) e.waitUntil(stopTimer(e.notification.tag));
+  if (e.notification.tag.startsWith('timer/') && !e.notification.data.check) e.waitUntil(stopTimer(e.notification.tag));
 });
 
 /** Nourish rings again and again until it knows. The open app has to be quiet as well. */
@@ -92,8 +99,8 @@ async function stopTimer(tag) {
 }
 
 async function clicked(action, m) {
-  // Any tap on a timer stops it. Only when the login has expired "Stop" opens the app.
-  if (m.id.startsWith('timer/') && (await stopTimer(m.id)) && action) return;
+  // Any tap on a timer that rings stops it. Only when the login has expired "Stop" opens the app.
+  if (m.id.startsWith('timer/') && !m.check && (await stopTimer(m.id)) && action) return;
   if (action && action !== 'stop' && (await post('/api/reminders/answer', { id: m.id, action }))) return;
   // A plain tap, or the login has expired: open the app.
   const [open] = await self.clients.matchAll({ type: 'window' });

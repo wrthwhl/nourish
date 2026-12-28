@@ -4,7 +4,7 @@
 type Bytes = Uint8Array<ArrayBuffer>;
 export type Phone = { endpoint: string; p256dh: string; auth: string };
 export type PushKey = { public: string; private: JsonWebKey };
-export type Message = { id: string; title: string; body: string; url: string; actions: { action: string; title: string }[] };
+export type Message = { id: string; title: string; body: string; url: string; actions: { action: string; title: string }[]; /** Shown without a sound, only to see whether it arrives. */ check?: true };
 
 const EC = { name: 'ECDH', namedCurve: 'P-256' } as const;
 const SIGN = { name: 'ECDSA', namedCurve: 'P-256' } as const;

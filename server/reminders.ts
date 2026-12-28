@@ -20,6 +20,7 @@ const timerSchema = z.object({
   /** A page of the app, nothing else. */
   url: z.string().max(200).regex(/^\/(?![/\\])/),
 });
+const checkSchema = z.object({ id: z.string(), phone: z.string().max(1000) });
 const answerSchema = z.object({ id: z.string(), action: z.enum(['done', 'later']) });
 
 export type Reply = 'done' | 'later' | null;
@@ -95,6 +96,19 @@ export class Reminders extends Tables {
     this.sql.all('DELETE FROM timers WHERE due_at < ?', iso(now - 86_400_000));
     this.put('timers', { id, label, url, due_at: iso(now + seconds * 1000) });
     return { rings: this.phones().length > 0 };
+  }
+  /** A quiet notification to the phone that started the timer, so it can tell whether they arrive. 'gone': this phone gets none. */
+  async checkTimer(input: unknown): Promise<{ check: 'sent' | 'gone' | 'failed' }> {
+    const { id, phone } = parse(checkSchema, input);
+    const p = this.phones().find((x) => x.endpoint === phone);
+    const t = this.one('SELECT label, url, due_at FROM timers WHERE id = ?', id);
+    if (!p) return { check: 'gone' };
+    if (!t) return { check: 'failed' };
+    const at = new Date(t.due_at).toLocaleTimeString('en-GB', { timeZone: 'Europe/Zurich', hour: 'numeric', minute: '2-digit' }).replace(/^0/, '');
+    // Late it would only be in the way.
+    const check = await this.sender(p, await this.key(), this.site, { id: TIMER + id, title: t.label, body: `Rings at ${at}`, url: t.url, actions: [], check: true }, 30);
+    if (check === 'gone') this.removePhone(phone);
+    return { check };
   }
   stopTimer(id: string) {
     this.sql.all('DELETE FROM timers WHERE id = ?', id);

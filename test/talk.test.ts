@@ -46,7 +46,8 @@ function start(with_: Client | null = client) {
     { kind: 'task', id: 'thaw', data: { date: T, title: 'Thaw the bread' } },
     { kind: 'task', id: 'pill', data: { date: T, title: 'Buy Zetamin' } },
     { kind: 'rules', data: { text: 'Zetamin first.\nLow GI.' } },
-    { kind: 'stock', id: 'eggs', data: { ingredient_id: 'egg', amount: 12, unit: 'pc', place: 'fridge' } },
+    // Counted the day before: in the late evening dinner would otherwise be from before the count.
+    { kind: 'stock', id: 'eggs', data: { ingredient_id: 'egg', amount: 12, unit: 'pc', place: 'fridge', counted_at: `${addDays(T, -1)}T12:00:00.000Z` } },
     { kind: 'stock', id: 'q1', data: { ingredient_id: 'quark', amount: 500, unit: 'g', place: 'fridge', use_by: addDays(T, 3) } },
     { kind: 'stock', id: 'q2', data: { ingredient_id: 'quark', amount: 250, unit: 'g', place: 'fridge', use_by: addDays(T, 9) } },
     { kind: 'stock', id: 'lentils', data: { component_id: 'cooked-lentils', amount: 300, unit: 'g', place: 'fridge', use_by: addDays(T, 3) } },

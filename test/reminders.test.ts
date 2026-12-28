@@ -442,3 +442,18 @@ test('a timer only opens pages of the app', () => {
   for (const url of ['https://evil.example', '//evil.example', '/\\evil.example', 'r/x']) assert.throws(() => r.startTimer({ id: 'a1', label: 'Rice', seconds: 60, url }, T), url);
   for (const seconds of [0, -5, 1e9]) assert.throws(() => r.startTimer({ id: 'a1', label: 'Rice', seconds, url: '/' }, T));
 });
+
+test('a timer is checked with a quiet notification to the phone that started it', async () => {
+  ready();
+  r.startTimer({ id: 'a1', label: 'Rice', seconds: 600, url: '/r/x/cook' }, T);
+  assert.deepEqual(await r.checkTimer({ id: 'a1', phone: PHONE.endpoint }), { check: 'sent' });
+  assert.deepEqual(sent, [{ id: 'timer/a1', title: 'Rice', body: 'Rings at 11:10', url: '/r/x/cook', actions: [], check: true }]);
+  // The alarm still comes.
+  assert.equal(r.next(T), T + 600_000);
+  // Never to an address that is not one of the phones.
+  assert.deepEqual(await r.checkTimer({ id: 'a1', phone: 'https://fcm.googleapis.com/fcm/send/other' }), { check: 'gone' });
+  assert.equal(sent.length, 1);
+  result = 'gone';
+  assert.deepEqual(await r.checkTimer({ id: 'a1', phone: PHONE.endpoint }), { check: 'gone' });
+  assert.deepEqual(r.startTimer({ id: 'a2', label: 'Rice', seconds: 60, url: '/' }, T), { rings: false });
+});
