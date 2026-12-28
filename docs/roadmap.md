@@ -343,6 +343,9 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Before the boxes are filled, prep shows how much of the pot each meal takes
 - [x] A step that also cooks for a later meal says the whole amount, "150 g (50 g of it for this meal)", also for what it is cooked with, such as water
 
+**Timers that cannot ring on a locked phone** (in progress: timer-warning, since Dec 28)
+- [ ] With reminders off, a running timer says so clearly and offers to turn them on right there
+
 ## Products and ingredients (idea, Marco Dec 26, not planned yet)
 - An ingredient is what a recipe asks for ("Chicken"), a product is what is bought: label values, pack size, Migros number. A pantry pack is always one product
 - Products are marked "regular" or "alternative". Recipe macros are estimated from the regular ones, an eaten meal keeps the product really used
