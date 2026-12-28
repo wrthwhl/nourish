@@ -68,6 +68,7 @@ Several sessions may work here at the same time. So:
 - Shortcuts on the app icon open `/?go=…` (`main.tsx`). They only open pages: a link from anywhere could do the same.
 - `server/reminders.ts`: which phones get reminders and what is due, `server/push.ts`: encrypts and sends. On Cloudflare one alarm wakes the app (`server/worker.ts`). `web/public/sw.js` shows them.
 - Without internet: `web/public/sw.js` keeps the app (page from the internet first, `?login` always), `web/src/keep.ts` the copies of the data (by itself only in the installed app, because they open without the login), `web/src/waiting.ts` what waits to be sent and when copies are loaded again (`Plan.stamp`), `web/src/offline.tsx` shows it. Only ticks (`Plan.ticked`) and food (`Plan.logged`) may wait: they must be safe to send twice. For everything else use `busy` from `useChange`, it is also true without internet. A new table with data the phone shows belongs into `COPIED` in `server/plan.ts`.
+- Online demo: `demo/kitchen.ts` runs the whole app inside the visitor's page, with SQLite as WebAssembly and `scripts/made-up-claude.ts`. `demo/stories.ts` is the only place for the stories: start page, `llms.txt` for AI agents and the links come from it (`demo/pages.ts`). Code the server uses must also run in a browser, so nothing from `node:` except what `demo/vite.config.ts` replaces.
 - `web/src/`: phone screens (Preact). `web/index.html` holds the opening screen, `main.tsx` replaces it once the first page has its data.
 
 `server/schema.sql` only creates missing tables. Changing an existing table needs a migration step, which does not exist yet.
@@ -77,6 +78,7 @@ Several sessions may work here at the same time. So:
 - `npm run build`: builds the screens into `web/dist`
 - `npm run demo`: runs the app on http://localhost:3043 with a made-up kitchen (`scripts/demo-data.ts`), new every time. Use it for screenshots
 - `node scripts/pictures.ts [name]`: takes the README pictures from the demo with Chrome, after `npm run build`
+- `npm run demo:online`: builds the online demo and shows it on http://localhost:3044. `DEMO_SITE` is its address in `llms.txt`
 - `npm start`: runs the app on http://localhost:3040 with `data/nourish.db`
 - `npm run dev` with `npm run dev:web`: same, with live reload of the screens
 - `npm run test:cloudflare`: the same tests plus login and connector checks in Cloudflare's engine
