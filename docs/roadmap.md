@@ -335,6 +335,13 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] The 12 real cases for Claude are in `private/ai-cases.ts`, only their shape is public
 - [x] Online demo with short stories, so that people and AI agents can review the app. Runs completely in the visitor's browser, at https://nourish-demo.wrthwhl.workers.dev (Dec 28)
 
+**What an AI agent stumbled over in the demo** (in progress: review-findings, since Dec 28)
+- [ ] Finishing cook mode asks whether the meal was eaten
+- [ ] Undo shows right after a suggestion is accepted
+- [ ] A total with "≥" is not called too low when it may be high enough
+- [ ] "Only an estimate" is easy to see when logging food eaten out
+- [ ] Prep shows what each meal needs before the boxes are filled
+
 ## Products and ingredients (idea, Marco Dec 26, not planned yet)
 - An ingredient is what a recipe asks for ("Chicken"), a product is what is bought: label values, pack size, Migros number. A pantry pack is always one product
 - Products are marked "regular" or "alternative". Recipe macros are estimated from the regular ones, an eaten meal keeps the product really used
