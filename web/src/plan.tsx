@@ -16,6 +16,7 @@ import { MealList, entriesOf } from './meals.tsx';
 import { LoggedLater } from './offline.tsx';
 import { withWaiting } from './waiting.ts';
 import { StepText } from './recipe.tsx';
+import { offerUndo } from './undo.tsx';
 import { TakeCard } from './supplements.tsx';
 import { Notice, type TalkData } from './talk.tsx';
 import { LateTasks } from './task.tsx';
@@ -139,7 +140,10 @@ function Sum({ day, n }: { day: DayView; n: 'kcal' | 'protein_g' }) {
     </span>
   );
 }
-export const gapText = (c: DayView['checks'][number]) => (c.state === 'over' ? `${c.value - c.max!} over` : c.state === 'under' ? `${c.min! - c.value} under` : 'ok');
+type Check = DayView['checks'][number];
+export const gapText = (c: Check) => (c.state === 'over' ? `${c.value - c.max!} over` : c.state === 'under' ? `${c.at_least ? 'up to ' : ''}${c.min! - c.value} under` : 'ok');
+/** Known to be off. With something not counted, too little may still be enough. */
+export const isOff = (c?: Check) => !!c && (c.state === 'over' || (c.state === 'under' && !c.at_least));
 
 // ---------- day ----------
 
@@ -285,8 +289,8 @@ function DayTotal({ day }: { day: DayView }) {
               <th scope="row">{NUTRIENT[n][0]} <small>{NUTRIENT[n][1]}</small></th>
               {soFar && <td>{shown(soFar, n)}</td>}
               <td>{shown(m, n)}</td>
-              <td class="quiet">{c && range(c.min, c.max)}{soFar && c && c.state !== 'ok' && <small class="bad">{gapText(c)}</small>}</td>
-              {!soFar && <td class={c && c.state !== 'ok' ? 'bad' : 'quiet'}>{c && gapText(c)}</td>}
+              <td class="quiet">{c && range(c.min, c.max)}{soFar && c && c.state !== 'ok' && <small class={isOff(c) ? 'bad' : ''}>{gapText(c)}</small>}</td>
+              {!soFar && <td class={`gap ${isOff(c) ? 'bad' : 'quiet'}`}>{c && gapText(c)}</td>}
             </tr>
           );
         })}
@@ -335,10 +339,21 @@ export const Fold = ({ title, text, children }: { title: string; text?: string; 
   </details>
 );
 
+/** Right after accepting a suggestion. Later it is under "Changed by Claude". */
+export const offerBack = (c: ChangeView, reload: string[]) => offerUndo('Changed as suggested', Promise.resolve(true), async () => {
+  try {
+    await post(`plan-changes/${c.id}/undo`, {}, reload);
+  } catch (e) {
+    return `Not undone: ${(e as Error).message}`;
+  }
+});
+
 /** Open suggestions. */
 export function Suggestions({ changes, reload }: { changes: ChangeView[]; reload: string }) {
   const { message, busy, run } = useChange(reload);
-  const act = (c: ChangeView, action: string) => run(`plan-changes/${c.id}/${action}`, {});
+  const act = async (c: ChangeView, action: string) => {
+    if ((await run(`plan-changes/${c.id}/${action}`, {})) && action === 'accept') offerBack(c, [reload]);
+  };
   return (
     <>
       {message && <p class="bad" role="alert">{message}</p>}
@@ -438,19 +453,21 @@ function Compare({ date, before, after }: ChangeView['meals'][number]) {
 function Effect({ date, before, after }: ChangeView['days'][number]) {
   const rows = TARGETS.filter(([n]) => Math.round(before.macros.totals[n]) !== Math.round(after.macros.totals[n]));
   if (!rows.length && before.type === after.type) return null;
+  const open = [...new Set([before, after].flatMap((d) => d.macros.gaps).filter((g) => rows.some(([n]) => g.nutrients.includes(n))).map((g) => g.name))];
   return (
-    <table class="checks effect" aria-label={`Effect on ${shortDate(date)}`}>
+    <><table class="checks effect" aria-label={`Effect on ${shortDate(date)}`}>
       <tr><th scope="col">{shortDate(date)}</th><td class="quiet">Now</td><td class="quiet">Then</td><td class="quiet">Target</td></tr>
       {rows.map(([n]) => {
         const c = after.checks.find((x) => x.nutrient === n);
         return (
           <tr key={n}>
             <th scope="row">{NUTRIENT[n][0]} <small>{NUTRIENT[n][1]}</small></th><td>{shown(before.macros, n)}</td>
-            <td class={c && c.state !== 'ok' ? 'bad' : ''}><b>{shown(after.macros, n)}</b></td><td class="quiet">{c && range(c.min, c.max)}</td>
+            <td class={isOff(c) ? 'bad' : ''}><b>{shown(after.macros, n)}</b></td><td class="quiet">{c && range(c.min, c.max)}</td>
           </tr>
         );
       })}
     </table>
+    {open.length > 0 && <p class="quiet">≥ means at least. Not counted: {open.join(', ')}</p>}</>
   );
 }
 

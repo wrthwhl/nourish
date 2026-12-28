@@ -4,7 +4,7 @@ import { Store, type Sql } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { StoreError, Watched } from '../server/tables.ts';
 import { addDays, today } from '../shared/plan.ts';
-import { inOrder, together, type PrepRecipe } from '../shared/prep.ts';
+import { inOrder, shares, together, type PrepRecipe } from '../shared/prep.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -131,4 +131,12 @@ test('what is kept between requests is never out of date', () => {
   store.saveRecipe({ id: 'cooked-lentils', title: 'Lentils' }, version);
   assert.notEqual(title, 'Lentils');
   assert.deepEqual(Object.values(plan.meal('a').recipe.names), ['Lentils']);
+});
+
+test('says what each meal takes once the pot is weighed', () => {
+  plan.change([meal('a', 1, 'cooked-lentils', 60, 'dry'), meal('b', 2, 'cooked-lentils', 70, 'dry')]);
+  assert.deepEqual(shares(need('cooked-lentils')!.meals, 130, 260).map((m) => [m.id, m.g]), [['a', 120], ['b', 140]]);
+  // Planned in cooked grams: that is what it takes, whatever the pot gives.
+  plan.change([meal('c', 1, 'roast', 150, 'cooked')]);
+  assert.deepEqual(shares(need('roast')!.meals, 800, 500).map((m) => m.g), [150]);
 });

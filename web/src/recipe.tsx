@@ -18,7 +18,7 @@ export const PHASE: Record<Phase, string> = { batch: 'Batch', store: 'Store', re
 const STATE = { dry: 'dry', raw: 'raw', cooked: 'cooked', as_sold: '' };
 
 /** Where you are in this recipe. Kept on this phone only. used: item key -> steps where it was used (-1: ticked by hand). */
-export type Progress = { servings: number; step: number; finishOnly: boolean; used: Record<string, number[]> };
+export type Progress = { servings: number; step: number; finishOnly: boolean; used: Record<string, number[]>; /** A planned meal: cooked to the end, and not answered yet whether it was eaten. */ cooked?: boolean };
 
 export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
   const { data: recipe, error } = useData<RecipeView>(`recipes/${id}`);
@@ -284,7 +284,11 @@ function EditableText({ recipe, label, name = label ?? '', value, show, required
   return label ? <section class="card"><h2>{label}</h2>{body}</section> : body;
 }
 
-export function StepText({ text, recipe, servings }: { text: string; recipe: Cookable; servings: number }) {
+/** Items cooked for this meal and for later ones in the same pot: what goes in altogether. `part`: also say how much of it is for this meal. */
+export type Whole = Record<string, { amount: number; about: boolean; part: boolean }>;
+export const wholeAmount = (item: Item, w: Whole[string]) => `${w.about ? '~' : ''}${formatAmount(w.amount, item.unit)}`;
+
+export function StepText({ text, recipe, servings, whole = {} }: { text: string; recipe: Cookable; servings: number; whole?: Whole }) {
   return (
     <>
       {splitText(text).map((p) => {
@@ -293,6 +297,8 @@ export function StepText({ text, recipe, servings }: { text: string; recipe: Coo
         if (!item) return `{${p.key}}`;
         if (item.amount === 0) return <><s>{recipe.names[p.key]}</s> (left out)</>;
         const name = recipe.names[p.key]!;
+        const all = whole[p.key];
+        if (all) return <><b>{wholeAmount(item, all)}</b>{!p.amountOnly && ` ${name}${all.part ? ` (${itemAmount(recipe, item, servings)} of it for this meal)` : ''}`}</>;
         // "119 g Cooked lentils", not "119 g cooked Cooked lentils"
         const amount = itemAmount(recipe, item, servings);
         return <><b>{!p.amountOnly && /^cooked/i.test(name) ? amount.replace(/ cooked$/, '') : amount}</b>{!p.amountOnly && ` ${name}`}</>;

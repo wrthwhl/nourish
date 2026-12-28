@@ -63,7 +63,7 @@ export function average(days: LoggedDay[]): Average | null {
     return all.includes(null) ? null : Math.round((all as number[]).reduce((a, b) => a + b, 0) / all.length);
   };
   const target = counted.every((d) => d.target) ? (Object.fromEntries(TARGETS.flatMap(([, n]) => [[`${n}_min`, mean(`${n}_min`)], [`${n}_max`, mean(`${n}_max`)]])) as Range) : null;
-  return { days: counted.length, macros: { ...sum, totals }, target, checks: checkDay(totals, target) };
+  return { days: counted.length, macros: { ...sum, totals }, target, checks: checkDay({ ...sum, totals }, target) };
 }
 
 /** Adds up lists, for example of several weeks. The most frequent first. */

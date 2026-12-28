@@ -5,7 +5,7 @@ import type { KitchenView, MealView } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { drawingOf } from '../../shared/drawing.ts';
 import { measure } from '../../shared/macros.ts';
-import { isAdded, sameStep } from '../../shared/plan.ts';
+import { isAdded, sameStep, today } from '../../shared/plan.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
 import { AlongCard } from './along.tsx';
 import { BoxRest, MealAmount, plainKey, useMealEdit } from './amount.tsx';
@@ -25,7 +25,7 @@ export function MealPage({ id, cooking }: { id: string; cooking: boolean }) {
   if (!meal) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const View = meal.can_cook ? Cook : Gather;
   if (cooking && (meal.can_cook || meal.recipe.items.length)) return <CookMeal View={View} meal={meal} progress={progress} update={(p) => setProgress({ ...progress, ...p })} />;
-  return <Meal meal={meal} error={error} />;
+  return <Meal meal={meal} error={error} cooked={!!progress.cooked && !meal.eaten && meal.date <= today()} later={() => setProgress({ ...progress, cooked: false })} />;
 }
 
 /** Amounts changed while cooking count for this meal. */
@@ -43,7 +43,8 @@ function CookMeal({ View, meal, progress, update }: { View: typeof Cook; meal: M
     amount={(i) => <MealAmount meal={meal} item={i} save={setAmount} />} below={(i) => <BoxRest meal={meal} item={i} busy={busy} save={setAmount} />} />;
 }
 
-function Meal({ meal, error }: { meal: MealView; error?: string }) {
+/** `cooked`: just cooked, so the question whether it was eaten comes first. `later` puts it back to its place. */
+function Meal({ meal, error, cooked, later }: { meal: MealView; error?: string; cooked: boolean; later: () => void }) {
   const week = weekPath(meal.date);
   const { message, busy, set, setFoods, setAmount, eaten } = useMealEdit(meal);
   const removing = useChange(week);
@@ -59,6 +60,7 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
   // What was added comes first: it is often there instead of something the recipe has and this meal leaves out.
   const groups = [...new Set([...recipe.items.filter((i) => isAdded(i.key)), ...recipe.items].map((i) => i.group))];
   const note = <NoteCard field={`meal/${meal.id}`} title="Note for this meal" value={meal.note} save={(note) => set({ note })} />;
+  const start = !eaten && (recipe.items.length > 0 || (meal.recipe_id && recipe.steps.length > 0)) && <button class={cooked ? 'link' : 'primary start-cooking'} onClick={() => go(`/meal/${meal.id}/cook`)}>{cooked ? 'Show the steps again' : meal.can_cook ? 'Start cooking' : 'Make it'}</button>;
   const add = !adding && <div class="add-row"><button onClick={() => setAdding(true)}>+ Ingredient</button></div>;
 
   return (
@@ -73,20 +75,21 @@ function Meal({ meal, error }: { meal: MealView; error?: string }) {
       </div>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {(message || removing.message) && <p class="bad" role="alert">{message || removing.message}</p>}
-      {meal.recipe_id && !eaten && (
+      {meal.recipe_id && !eaten && !cooked && (
         <div class="scaling">
           <button aria-label="Fewer servings" disabled={busy || meal.servings <= 0.5} onClick={() => set({ servings: meal.servings - 0.5 })}>−</button>
           <output>{meal.servings} {meal.servings === 1 ? 'serving' : 'servings'}</output>
           <button aria-label="More servings" disabled={busy} onClick={() => set({ servings: meal.servings + 0.5 })}>+</button>
         </div>
       )}
-      {!eaten && (recipe.items.length > 0 || (meal.recipe_id && recipe.steps.length > 0)) && <button class="primary start-cooking" onClick={() => go(`/meal/${meal.id}/cook`)}>{meal.can_cook ? 'Start cooking' : 'Make it'}</button>}
+      {!cooked && start}
       {meal.own_steps && !eaten && (
         <p class="quiet">{meal.own_steps === 'unfit' ? `The steps made for this meal no longer fit its foods${meal.recipe_id ? ', so those of the recipe count' : ''}.` : meal.recipe_id ? 'Steps changed for this meal.' : 'This meal has its own steps.'}{' '}
           <button class="link" disabled={busy} onClick={() => set({ steps: null })}>{meal.own_steps === 'unfit' ? 'Forget them' : meal.recipe_id ? "Use the recipe's steps" : 'Remove them'}</button></p>
       )}
       {meal.note && note}
-      <MealConfirm meal={meal} reload={[`meals/${meal.id}`, week]} />
+      <MealConfirm meal={meal} reload={[`meals/${meal.id}`, week]} later={cooked ? later : undefined} />
+      {cooked && start}
       <AlongCard meal={meal} busy={busy} set={(also_cook) => set({ also_cook })} />
       {!eaten && lost.length > 0 && (
         <p class="bad" role="alert">You changed the amount of {lost.map((c) => `"${c.key}"`).join(', ')}, but the recipe no longer has it.{' '}

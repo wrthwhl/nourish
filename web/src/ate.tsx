@@ -127,10 +127,12 @@ export function AtePage({ date }: { date: string }) {
           )}
           <input class="search" type="search" placeholder={list.length ? 'Something else?' : 'Search'} aria-label="Search food" value={search} onInput={(e) => setSearch(e.currentTarget.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (found[0]) add(found[0].food); } }} />
+          {!q && !list.length && <ul class="rows pick" style={{ marginBottom: '20px' }}><li><button type="button" onClick={() => setGuess({ title: '' })}>Ate out? Estimate it <small class="quiet">a rough guess</small></button></li></ul>}
           {q ? (
             <ul class="rows pick">
               {found.map((f) => <li key={f.key}><button type="button" onClick={() => add(f.food)}>{f.name} <small class="quiet">{f.hint}</small></button></li>)}
               {!found.some((f) => f.name.toLowerCase() === q) && <li><button type="button" onClick={() => add({ name: search.trim(), fresh: true, text: '', unit: 'g', units: ['g', 'pc'] })}>“{search.trim()}” <small class="quiet">new, without values</small></button></li>}
+              {!list.length && <li><button type="button" onClick={() => setGuess({ title: search.trim() })}>“{search.trim()}” <small class="quiet">only an estimate</small></button></li>}
             </ul>
           ) : (
             <>
@@ -146,7 +148,6 @@ export function AtePage({ date }: { date: string }) {
               </>}
             </>
           )}
-          {!list.length && <p><button type="button" class="link" onClick={() => setGuess({ title: search.trim() })}>Only an estimate</button></p>}
         </>
       )}
       {(list.length > 0 || guess) && (

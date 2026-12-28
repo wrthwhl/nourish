@@ -7,10 +7,10 @@ import { nothingLeft, stepKeys } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
 import type { Along } from '../../shared/prep.ts';
 import type { Item } from '../../shared/schema.ts';
-import { CookAlong, PutAway, inAll } from './along.tsx';
+import { CookAlong, PutAway, inAll, wholeAt } from './along.tsx';
 import { useData } from './data.ts';
 import { goUp, here, transition } from './nav.tsx';
-import { PHASE, StepText, Storage, itemAmount, madeFrom, stepsUsing, type Cookable, type Progress } from './recipe.tsx';
+import { PHASE, StepText, Storage, itemAmount, madeFrom, stepsUsing, wholeAmount, type Cookable, type Progress } from './recipe.tsx';
 import { clock, startTimer } from './timers.tsx';
 import { WeighCard } from './weigh.tsx';
 
@@ -61,13 +61,15 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
   // It goes into the pan with the same food. Anything else is there from the first step on.
   const nowAlong = along.filter((a) => (a.key ? stepsUsing(recipe, a.key)[0] === index : at === 0));
 
+  const whole = wholeAt(recipe, along, index, servings);
+
   const mark = (key: string, on: boolean) => {
     const rest = (progress.used[key] ?? []).filter((s) => s !== index && s !== -1);
     return { ...progress.used, [key]: on ? [...rest, index] : rest };
   };
   const next = () => {
     if (last) {
-      update({ step: 0, used: {} });
+      update({ step: 0, used: {}, cooked: true });
       return leave();
     }
     let used = progress.used;
@@ -98,7 +100,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
           {recipe.steps.map((s, i) => (
             <li key={i} class={`card ${i === index ? 'now' : ''}`}>
               <p class="step-head"><span class={`phase ${s.phase}`}>{PHASE[s.phase]}</span> <b>{i + 1}. {s.title}</b>{s.timer_s && <span class="quiet"> · {clock(s.timer_s)}</span>}</p>
-              <p><StepText text={s.text} recipe={recipe} servings={servings} /></p>
+              <p><StepText text={s.text} recipe={recipe} servings={servings} whole={wholeAt(recipe, along, i, servings)} /></p>
               {skipped.includes(i) && <p class="quiet">Skipped: this meal leaves it out</p>}
               {i === index ? <span class="quiet">You are here</span>
                 : <button class="link" aria-label={`Go to step ${i + 1}`} onClick={() => { if (skipped.includes(i)) setOpened([...opened, i]); update({ step: i, ...(!chosen.includes(i) && { finishOnly: false }) }); setView('step'); scrollTo(0, 0); }}>Go to this step</button>}
@@ -114,7 +116,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
         <p class="step-head"><span class={`phase ${step.phase}`}>{PHASE[step.phase]}</span> <span class="quiet">Step {at + 1} of {visible.length}</span></p>
         {passed.map((i) => <p class="quiet" key={i}>Skipped, left out of this meal: {recipe.steps[i]!.title || `step ${i + 1}`} <button class="link" onClick={() => open(i)}>Show</button></p>)}
         {step.title && <h1>{step.title}</h1>}
-        <p class={`big ${step.text.length > 220 ? 'long' : ''}`}><StepText text={step.text} recipe={recipe} servings={servings} /></p>
+        <p class={`big ${step.text.length > 220 ? 'long' : ''}`}><StepText text={step.text} recipe={recipe} servings={servings} whole={whole} /></p>
         {extra.length > 0 && <p class="quiet">Added to this meal: {extra.map((i) => `${itemAmount(recipe, i, servings)} ${recipe.names[i.key]}`).join(', ')}</p>}
         {step.timer_s && <button class="timer" onClick={() => startTimer(step.title || `Step ${index + 1}`, step.timer_s!)}>Start {clock(step.timer_s)} timer</button>}
         {items.length > 0 && (
@@ -128,7 +130,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
                   {uses.length > 1 && <small> {uses.indexOf(index) + 1} of {uses.length}</small>}
                 </button>
               );
-              return amount ? <div class="use-row" key={i.key}>{tick}{amount(i)}{below?.(i)}</div> : tick;
+              return amount ? <div class="use-row" key={i.key}>{tick}{amount(i)}{below?.(i)}{whole[i.key] && <small class="note rest">For this meal. {wholeAmount(i, whole[i.key]!)} in all.</small>}</div> : tick;
             })}
           </div>
         )}
@@ -138,7 +140,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
         {coming && (
           <section class="coming" aria-label="Next step">
             <p><b>Next: {coming.title || PHASE[coming.phase]}</b>{coming.timer_s && <span> · {clock(coming.timer_s)}</span>}</p>
-            <p><StepText text={coming.text} recipe={recipe} servings={servings} /></p>
+            <p><StepText text={coming.text} recipe={recipe} servings={servings} whole={wholeAt(recipe, along, visible[at + 1]!, servings)} /></p>
           </section>
         )}
         {step.components.map((id) => <LinkedStorage key={id} id={id} />)}
@@ -192,7 +194,7 @@ function Checklist({ recipe, servings, progress, update, amount, below, along = 
 }
 
 /** Food without steps, such as a smoothie: everything at once to tick off, and the screen stays on. */
-export function Gather({ recipe, home, servings, progress, update, amount, below, message }: Cooking) {
+export function Gather({ recipe, home, servings, progress, update, amount, below, message, along = [] }: Cooking) {
   const awake = useScreenOn();
   const leave = () => goUp(home);
   return (
@@ -200,11 +202,11 @@ export function Gather({ recipe, home, servings, progress, update, amount, below
       <header><button class="back" onClick={leave}>‹ Close</button></header>
       <h1>{recipe.title}</h1>
       {message && <p class="bad" role="alert">{message}</p>}
-      <Checklist recipe={recipe} servings={servings} progress={progress} update={update} amount={amount} below={below} />
+      <Checklist recipe={recipe} servings={servings} progress={progress} update={update} amount={amount} below={below} along={along} />
       <Awake {...awake} />
       <CookButtons>
         <button onClick={() => update({ used: {} })}>Clear</button>
-        <button class="primary" onClick={() => { update({ used: {} }); leave(); }}>Done ✓</button>
+        <button class="primary" onClick={() => { update({ used: {}, cooked: true }); leave(); }}>Done ✓</button>
       </CookButtons>
     </div>
   );

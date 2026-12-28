@@ -5,7 +5,7 @@ import { formatAmount, scale } from '../../shared/amounts.ts';
 import { cookText as howMuch, servingsFor, type Along } from '../../shared/prep.ts';
 import { useData } from './data.ts';
 import { shortDate } from './plan.tsx';
-import { StepText, shortName, type Cookable } from './recipe.tsx';
+import { StepText, shortName, stepsUsing, type Cookable, type Whole } from './recipe.tsx';
 import { WeighCard } from './weigh.tsx';
 
 const g = (n: number) => formatAmount(n, 'g');
@@ -19,6 +19,24 @@ export function inAll(recipe: Cookable, a: Along, servings: number) {
   return `${what} for ${forWhom(a)}`;
 }
 
+/** What goes into the pot in this step, for this meal and later ones together. Serving is only about this meal. */
+export function wholeAt(recipe: Cookable, along: Along[], index: number, servings: number): Whole {
+  const out: Whole = {};
+  for (const a of along) {
+    if (!a.key) continue;
+    const uses = stepsUsing(recipe, a.key);
+    const cooks = ['cook_now', 'batch'].includes(recipe.steps[index]!.phase);
+    if (!uses.includes(index) || (index !== uses[0] && !cooks)) continue;
+    for (const [key, more] of Object.entries(a.adds)) {
+      const item = recipe.items.find((i) => i.key === key);
+      if (!item) continue;
+      const before = out[key] ?? { amount: scale(item.amount, recipe.base_servings, servings), about: false, part: false };
+      out[key] = { amount: before.amount + more, about: before.about || !!a.about, part: before.part || key === a.key };
+    }
+  }
+  return out;
+}
+
 /** In the step that cooks the food: the whole amount, and how the later part is done. */
 export function CookAlong({ along: a, recipe, servings }: { along: Along; recipe: Cookable; servings: number }) {
   const { data } = useData<RecipeView>(`recipes/${a.component_id}`);
@@ -28,7 +46,7 @@ export function CookAlong({ along: a, recipe, servings }: { along: Along; recipe
     <section class="card along">
       <h2>{item ? shortName(recipe, item) : a.title}</h2>
       <p><b>{inAll(recipe, a, servings)}.</b></p>
-      {data && steps.length > 0 && <><p class="quiet">The part for later:</p>{steps.map((s, i) => <p key={i}><StepText text={s.text} recipe={data} servings={a.g === null ? data.base_servings : servingsFor(data, a.g)} /></p>)}</>}
+      {data && steps.length > 0 && <><p class="quiet">The {howMuch(a)} for later, as its recipe says:</p>{steps.map((s, i) => <p key={i}><StepText text={s.text} recipe={data} servings={a.g === null ? data.base_servings : servingsFor(data, a.g)} /></p>)}</>}
     </section>
   );
 }

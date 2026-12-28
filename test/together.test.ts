@@ -117,3 +117,12 @@ test('no question when enough stays, another meal takes it, or the box was count
   plan.change([{ kind: 'stock', id: box.id, base_version: box.version, data: { cooked_g: 12, counted_at: new Date(Date.now() + 1000).toISOString() } }]);
   assert.deepEqual(plan.after(['m']).rest, []);
 });
+
+test('says what the later part adds to the same pot, also the water', () => {
+  store.saveIngredient({ id: 'stock', name: 'Stock' }, null);
+  const s = { key: 's', ingredient_id: 'salmon', unit: 'g', state: 'raw' };
+  store.saveRecipe({ ...store.getRecipe('cold-fish')!, items: [{ ...s, amount: 100 }, { key: 'w', ingredient_id: 'stock', amount: 200, unit: 'ml' }] }, store.getRecipe('cold-fish')!.version);
+  store.saveRecipe({ ...store.getRecipe('dinner')!, items: [{ ...s, key: 'f', amount: 125 }, { key: 'pot', ingredient_id: 'stock', amount: 250, unit: 'ml' }] }, store.getRecipe('dinner')!.version);
+  plan.change([dinner('tonight', 0, { also_cook: ['cold-fish'] }), plate()]);
+  assert.deepEqual(plan.meal('tonight').along!.map((a) => a.adds), [{ f: 130, pot: 260 }]);
+});

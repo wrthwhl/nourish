@@ -6,7 +6,7 @@ import type { TalkChange, TalkTurn, TalkView } from '../../server/talk.ts';
 import { load, reloadShown, send, useData, useLocal, useNet } from './data.ts';
 import { go, here } from './nav.tsx';
 import { inShort } from '../../shared/today.ts';
-import { Fold, Suggested, useChange } from './plan.tsx';
+import { Fold, Suggested, offerBack, useChange } from './plan.tsx';
 import { STOPPED, canListen, listen, quiet, speak, type Doing, type Listening } from './speech.ts';
 
 /** `hears`: speech can be turned into text. */
@@ -39,13 +39,16 @@ export function Notice({ reload = [], talk }: { reload?: string[]; talk?: () => 
   useEffect(() => { if (n && !isSeen(n)) { try { localStorage.setItem(NOTICED, n.id); } catch {} noticeSeen(); } }, [n?.id]);
   if (!n) return message ? <p class="bad" role="alert">{message}</p> : null;
   const c = n.change;
+  const accept = async () => {
+    if (await run(`plan-changes/${c!.id}/accept`, {})) offerBack(c!, ['talk', ...reload]);
+  };
   const why = n.why.map((w) => <p class="quiet" key={w}>{w}</p>);
   const body = (
     <>
       {c && <Suggested change={c} />}
       {message && <p class="bad" role="alert">{message}</p>}
       <div class="row">
-        {c?.current && <button class="primary" disabled={busy} onClick={() => run(`plan-changes/${c.id}/accept`, {})}>Accept</button>}
+        {c?.current && <button class="primary" disabled={busy} onClick={accept}>Accept</button>}
         <button class={c?.current ? 'link' : ''} disabled={busy} onClick={() => run(`notices/${n.id}/close`, {})}>{c?.current ? 'Decline' : 'OK'}</button>
         <button class="link" disabled={busy || offline} onClick={talk ?? openTalk}>Talk about it</button>
       </div>

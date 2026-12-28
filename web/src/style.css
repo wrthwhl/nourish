@@ -206,6 +206,7 @@ small { font-size: 0.9rem; }
 .checks td { text-align: right; padding: 5px 0 5px 6px; }
 .checks td:first-of-type { font-weight: 700; }
 .checks td small { display: block; }
+.checks .gap { white-space: normal; }
 .effect td:first-of-type { font-weight: 400; }
 .effect + .row { margin-top: 10px; }
 .days .dish { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

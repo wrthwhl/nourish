@@ -30,7 +30,7 @@ Several sessions may work here at the same time. So:
 - `shared/amounts.ts`, `shared/macros.ts`: scaling, units, macros.
 - `server/index.ts` starts the app on a normal computer (`server/sqlite.ts`), `server/worker.ts` on Cloudflare. `server/auth.ts` decides who gets in on Cloudflare.
 - `server/db.ts` (recipes, ingredients) and `server/plan.ts` (weekly plan): all reading and writing, on top of `server/tables.ts`. `server/app.ts` (API) and `server/mcp.ts` (Claude connector) only call them.
-- `shared/plan.ts`: turns a planned meal into what is eaten, adds up days, compares with targets. A meal stores only what differs from its recipe.
+- `shared/plan.ts`: turns a planned meal into what is eaten, adds up days, compares with targets. `at_least` in a check: something is not counted, so "under" may still be enough (`isOff`). A meal stores only what differs from its recipe.
 - Every plan change goes through `Plan.change` (Marco) or `Plan.propose` (Claude, kept with the state before, so it can be undone).
 - Only one suggestion is open for the same days: `Plan.propose` replaces or joins the others. A replaced one is `declined` with `deleted_at` set, `Plan.outcome` calls it `replaced`.
 - What the code calls stock is "Pantry" on the screen.
@@ -40,7 +40,7 @@ Several sessions may work here at the same time. So:
 - Dates in the stock: `use_by` holds the date, `best_before` (table `best_before`) says it is only a best-before date. Then the food still counts after it. Cooked food always has a use-by date.
 - Cooked food: a `batch` holds what went in and what came out, a box is a stock entry with a `batch_id`. Boxes are stored in dry or raw weight, cooked grams are calculated from their batch. Weighing goes through `Plan.weighed`.
 - Mixed dishes such as chili: a component with `dish` (table `dishes`) is measured in portions (`pc`), all others in dry or raw grams. Always ask `measure` in `shared/macros.ts`, never the main item. `items` of a batch (table `batch_items`) is what really went into that pot, null means as in the recipe. An eaten food keeps the `batch_id` of such a pot, so its values stay.
-- Cooked for later: `also_cook` on a meal (table `meal_cooks`) only names the component. `cookAlong` in `shared/prep.ts` works out how much from later meals, `web/src/along.tsx` shows it. Never put this only into a day note.
+- Cooked for later: `also_cook` on a meal (table `meal_cooks`) only names the component. `cookAlong` in `shared/prep.ts` works out how much from later meals, `web/src/along.tsx` shows it. `adds` is what the later part puts into the same pot, `wholeAt` turns it into the amounts of a step. Never put this only into a day note.
 - A task that cooks: `cook` (table `task_cooks`) is portions of a dish or dry or raw grams. `kitchen` takes the whole pot on the day of the task and later meals eat from it (`pots` in `shared/stock.ts`). null: only what planned meals need.
 - `rest` in `Kitchen`: a few grams left on paper after the last planned meal. Only for asking (`BoxRest`, `Plan.after`), never assumed.
 - Amounts of a meal are changed through `web/src/amount.tsx`, on its page and in cook mode.

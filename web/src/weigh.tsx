@@ -2,7 +2,8 @@
 import { useState } from 'preact/hooks';
 import type { RecipeSummary, RecipeView } from '../../server/db.ts';
 import type { PrepRecipe } from '../../shared/prep.ts';
-import type { KitchenView } from '../../server/plan.ts';
+import { shares } from '../../shared/prep.ts';
+import type { KitchenView, PrepView } from '../../server/plan.ts';
 import type { IngredientView } from '../../server/db.ts';
 import { formatAmount, formatPortions, scale } from '../../shared/amounts.ts';
 import { isDish } from '../../shared/macros.ts';
@@ -61,6 +62,7 @@ function Weigh({ recipe, basis, draft = '', rest = false, onSaved }: { recipe: P
       <label class="field">{dish ? 'Portions' : `${name}, ${c.basis}`}{rest && ', this part'}<span><input class="number" inputMode="decimal" value={into} onInput={(e) => setInto(e.currentTarget.value)} />{!dish && ' g'}</span></label>
       <label class="field">{rest ? 'Cooked, this part' : 'Cooked, all together'}<span><input class="number" inputMode="decimal" value={cooked} onInput={(e) => setCooked(e.currentTarget.value)} /> g</span></label>
       {second !== undefined && <label class="field">Of that in the second box<span><input class="number" inputMode="decimal" value={second} onInput={(e) => setSecond(e.currentTarget.value)} /> g</span></label>}
+      {!rest && <ForMeals id={recipe.id} basis={a} cooked={b} boxes={second !== undefined} />}
       {dish && !rest && <Pot pot={pot} recipe={recipe} portions={a || recipe.base_servings} />}
       {c.freezer && <label class="field">Freeze it<input type="checkbox" checked={place === 'freezer'} onChange={(e) => setPlace(e.currentTarget.checked ? 'freezer' : 'fridge')} /></label>}
       {place === 'fridge' && <label class="field">Use by<input type="date" value={useBy} onChange={(e) => setUseBy(e.currentTarget.value)} /></label>}
@@ -69,6 +71,21 @@ function Weigh({ recipe, basis, draft = '', rest = false, onSaved }: { recipe: P
       <button class="primary" disabled={busy}>Save</button>{' '}
       <button type="button" class="link" onClick={() => setSecond(second === undefined ? '' : undefined)}>{second === undefined ? 'Split into 2 boxes' : 'Only one box'}</button>
     </form>
+  );
+}
+
+/** What each planned meal takes, before the boxes are filled. */
+function ForMeals({ id, basis, cooked, boxes }: { id: string; basis?: number | null; cooked?: number | null; boxes: boolean }) {
+  const { data } = useData<PrepView>('prep');
+  const need = data?.to_cook.find((t) => t.component_id === id);
+  if (!need) return null;
+  const known = !!basis && !!cooked;
+  return (
+    <div class="ask">
+      <p><b>{known ? 'Your meals take' : 'It is for'}</b></p>
+      {shares(need.meals, basis || 1, cooked || 0).map((m) => <p key={m.id}>{m.title}, {m.date === today() ? 'today' : shortDate(m.date)}{known && <>: <b>{g(m.g)}</b></>}</p>)}
+      {!known ? <p class="quiet">Type the cooked weight to see how much each one takes.</p> : boxes && <p class="quiet">So you can choose what goes into which box.</p>}
+    </div>
   );
 }
 

@@ -335,12 +335,13 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] The 12 real cases for Claude are in `private/ai-cases.ts`, only their shape is public
 - [x] Online demo with short stories, so that people and AI agents can review the app. Runs completely in the visitor's browser, at https://nourish-demo.wrthwhl.workers.dev (Dec 28)
 
-**What an AI agent stumbled over in the demo** (in progress: review-findings, since Dec 28)
-- [ ] Finishing cook mode asks whether the meal was eaten
-- [ ] Undo shows right after a suggestion is accepted
-- [ ] A total with "≥" is not called too low when it may be high enough
-- [ ] "Only an estimate" is easy to see when logging food eaten out
-- [ ] Prep shows what each meal needs before the boxes are filled
+**What an AI agent stumbled over in the demo**, and one from Marco (Dec 28)
+- [x] After the last cooking step the meal asks "Did you eat it?", big and on top. Nothing is ticked by itself
+- [x] Undo shows right after a suggestion is accepted, not only under "Changed by Claude"
+- [x] "≥ 1965" is no longer called too low: it says "up to 35 under", not in red, and a suggestion names what is not counted
+- [x] "Ate out? Estimate it" stands at the top when logging food, and searching offers it too
+- [x] Before the boxes are filled, prep shows how much of the pot each meal takes
+- [x] A step that also cooks for a later meal says the whole amount, "150 g (50 g of it for this meal)", also for what it is cooked with, such as water
 
 ## Products and ingredients (idea, Marco Dec 26, not planned yet)
 - An ingredient is what a recipe asks for ("Chicken"), a product is what is bought: label values, pack size, Migros number. A pantry pack is always one product

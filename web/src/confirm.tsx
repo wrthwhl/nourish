@@ -156,13 +156,22 @@ export function ConfirmCard({ meals: all, reload, folded = false }: { meals: Ope
   return folded ? <details class="card"><summary>{heading}</summary>{body}</details> : <section class="card"><h2>{heading}</h2>{body}</section>;
 }
 
-export function MealConfirm({ meal, reload }: { meal: MealView; reload: string[] }) {
+/** `later`: just cooked, so it is asked with big buttons, and "Not yet" is an answer too. */
+export function MealConfirm({ meal, reload, later }: { meal: MealView; reload: string[]; later?: () => void }) {
   useChanges();
   const { eat, skip, change, locked, message, result } = useConfirm(reload, () => ({ title: meal.recipe.title, date: meal.date, version: meal.version }));
   const e = meal.eaten;
   const w = e ? undefined : waiting().find((x): x is Tick => x.kind === 'tick' && x.id === meal.id && !x.refused);
   const moving = !e && isOnItsWay(meal.id);
   if (meal.date > today() && !e) return null;
+  if (later && !e && !w && !moving) return (
+    <section class="card" role="status">
+      <h2>Cooked. Did you eat it?</h2>
+      <p class="quiet">It only counts, and comes off your pantry, once you tap Eaten.</p>
+      {message && <p class="bad" role="alert">{message}</p>}
+      <div class="row"><button class="primary" onClick={() => eat([meal.id])}>Eaten</button><button class="link" onClick={later}>Not yet</button></div>
+    </section>
+  );
   return (
     <>
       {message && <p class="bad" role="alert">{message}</p>}

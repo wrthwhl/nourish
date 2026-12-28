@@ -1069,7 +1069,7 @@ export class Plan extends Tables {
     const macros = dayMacros(views.filter((v) => v.eaten?.status !== 'skipped').map((v) => v.macros));
     const target = targetFor(date, day?.type ?? null, look.targets ??= this.targets());
     const take = dueOn(date, supplements, intakes, () => views.map((v) => mealFat(v, v.recipe.title, v.macros, v.eaten, v.time)));
-    return { date, type: day?.type ?? null, note: day?.note ?? '', version: day?.version ?? null, target, meals: views, tasks, take, macros, checks: views.length ? checkDay(macros.totals, target) : [] };
+    return { date, type: day?.type ?? null, note: day?.note ?? '', version: day?.version ?? null, target, meals: views, tasks, take, macros, checks: views.length ? checkDay(macros, target) : [] };
   }
 
   /** What a change does: each meal and each day before and after. */

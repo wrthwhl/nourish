@@ -137,15 +137,15 @@ export const targetFor = (date: string, type: DayType | null, targets: Target[])
   targets.filter((t) => t.day_type === type && t.from_date <= date).sort((a, b) => (a.from_date < b.from_date ? 1 : -1))[0] ?? null;
 
 export const TARGETS = [['kcal', 'kcal'], ['protein_g', 'protein'], ['fat_g', 'fat'], ['carbs_g', 'carbs']] as const;
-export type Check = { nutrient: (typeof TARGETS)[number][0]; value: number; min: number | null; max: number | null; state: 'under' | 'ok' | 'over' };
+export type Check = { nutrient: (typeof TARGETS)[number][0]; value: number; min: number | null; max: number | null; state: 'under' | 'ok' | 'over'; /** Something is not counted, so the value may be higher and `under` is the most it can lack. */ at_least?: true };
 
 /** Compares whole numbers, the way they are shown. */
-export function checkDay(totals: Totals, target: Pick<Target, `${(typeof TARGETS)[number][1]}_${'min' | 'max'}`> | null): Check[] {
+export function checkDay({ totals, gaps }: Pick<Macros, 'totals' | 'gaps'>, target: Pick<Target, `${(typeof TARGETS)[number][1]}_${'min' | 'max'}`> | null): Check[] {
   if (!target) return [];
   return TARGETS.flatMap(([nutrient, name]) => {
     const [min, max] = [target[`${name}_min`], target[`${name}_max`]];
     if (min === null && max === null) return [];
     const v = Math.round(totals[nutrient]);
-    return [{ nutrient, value: v, min, max, state: min !== null && v < min ? 'under' as const : max !== null && v > max ? 'over' as const : 'ok' as const }];
+    return [{ nutrient, value: v, min, max, state: min !== null && v < min ? 'under' as const : max !== null && v > max ? 'over' as const : 'ok' as const, ...(gaps.some((g) => g.nutrients.includes(nutrient)) && { at_least: true as const }) }];
   });
 }

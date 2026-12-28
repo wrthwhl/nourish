@@ -71,8 +71,11 @@ test('targets hold from a date on, so past days keep theirs', () => {
   assert.equal(targetFor('2030-01-09', 'gym', all)!.kcal_max, 2500);
   assert.equal(targetFor('2030-01-09', 'rest', all), null);
   const zero = { kcal: 0, protein_g: 0, fat_g: 0, carbs_g: 0, fibre_g: 0, sodium_mg: 0 };
-  const states = checkDay({ ...zero, kcal: 2099.6, fat_g: 65.6 }, targetFor(D, 'gym', all)).map((c) => c.state);
+  const states = checkDay({ totals: { ...zero, kcal: 2099.6, fat_g: 65.6 }, gaps: [] }, targetFor(D, 'gym', all)).map((c) => c.state);
   assert.deepEqual(states, ['ok', 'over']);
+  // Something is not counted: it may be enough, so it is not called too low without saying so.
+  const open = checkDay({ totals: { ...zero, kcal: 2000 }, gaps: [{ name: 'Sauce', reason: 'no values yet', nutrients: ['kcal'] }] }, targetFor(D, 'gym', all));
+  assert.deepEqual(open.map((c) => [c.nutrient, c.state, c.at_least]), [['kcal', 'under', true], ['fat_g', 'ok', undefined]]);
   plan.change([{ kind: 'day', id: D, data: { type: 'gym' } }]);
   assert.equal(day().target!.from_date, '2030-01-01');
   assert.throws(() => plan.change([t('swim/2030-01-01', {})]));
