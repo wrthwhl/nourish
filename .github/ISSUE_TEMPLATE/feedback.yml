@@ -1,0 +1,29 @@
+name: Feedback on the demo
+description: What you noticed while trying Nourish. For people and AI agents.
+title: 'Feedback: '
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for trying it. Every field but one is optional. This is public, so please leave out anything private.
+  - type: input
+    id: story
+    attributes:
+      label: Which story?
+      placeholder: At the shop, or all of them
+  - type: textarea
+    id: noticed
+    attributes:
+      label: What did you notice?
+      description: What did you want to do, what did you expect, and what happened instead? Answers to the questions of the story fit here too.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What would you change first?
+  - type: input
+    id: device
+    attributes:
+      label: What did you use?
+      placeholder: Pixel 9 with Chrome, or the name of the AI agent and how it tried the app

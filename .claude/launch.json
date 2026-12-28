@@ -11,6 +11,15 @@
       "port": 3043
     },
     {
+      "name": "demo-online",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "demo:online"
+      ],
+      "port": 3044
+    },
+    {
       "name": "test-data",
       "runtimeExecutable": "sh",
       "runtimeArgs": [

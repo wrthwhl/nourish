@@ -12,11 +12,11 @@ import type { Reminders } from './reminders.ts';
 import { MAX_SOUND, hintFor, transcribe, type Ear } from './speech.ts';
 import { parse } from './tables.ts';
 
-/** `hosts` are the names the app answers to. This stops other websites from reaching it through your browser. */
-export function createApp({ store, plan, reminders, notices, talk, purse, ear }: { store: Store; plan: Plan; reminders?: Reminders; notices?: Notices; talk?: Talk; purse?: Purse; ear?: Ear }, hosts: string[]) {
+/** `hosts` are the names the app answers to. This stops other websites from reaching it through your browser. null: there is no network, the app runs inside the page (the online demo). */
+export function createApp({ store, plan, reminders, notices, talk, purse, ear }: { store: Store; plan: Plan; reminders?: Reminders; notices?: Notices; talk?: Talk; purse?: Purse; ear?: Ear }, hosts: string[] | null) {
   const app = new Hono();
 
-  app.use(async (c, next) => {
+  if (hosts) app.use(async (c, next) => {
     const host = hostname(`http://${c.req.header('host') ?? ''}`);
     const origin = c.req.header('origin');
     if (!host || !hosts.includes(host)) return c.json({ error: 'Unknown host name' }, 403);
