@@ -1,7 +1,7 @@
 // Starts the online demo: the kitchen inside the page answers what the app asks its server, then the app starts as usual.
 import schema from '../server/schema.sql?raw';
 import { addDays, today } from '../shared/plan.ts';
-import { kitchen } from './kitchen.ts';
+import { eatenBefore, kitchen } from './kitchen.ts';
 import { STORIES } from './stories.ts';
 
 type Saved = { day: string; story: string; bytes: Uint8Array };
@@ -34,10 +34,9 @@ if (!saved) {
   localStorage.clear();
   sessionStorage.clear();
 }
-const TIMES: Record<string, string> = { breakfast: '07:30', coffee: '09:00', lunch: '12:30', snack: '16:00' };
 const home = kitchen({
   schema, saved: saved?.bytes,
-  fill: ({ plan }) => story && plan.change(story.ate.map((slot) => ({ kind: 'eaten', id: `${T}-${slot}`, data: { status: 'eaten', at: new Date(`${T}T${TIMES[slot]}:00`).toISOString() } }))),
+  fill: ({ plan }) => story && plan.change(eatenBefore(story.ate)),
 });
 if (wanted) history.replaceState(null, '', (story?.path ?? '/').replace('{today}', T).replace('{tomorrow}', addDays(T, 1)));
 

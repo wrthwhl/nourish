@@ -26,7 +26,7 @@ export const STORIES: Story[] = [
   },
   {
     id: 'other', title: 'I ate something else', path: '/', ate: ['breakfast', 'coffee'],
-    situation: 'You were out for lunch and did not eat what was planned. In the afternoon you also had 150 g of quark at home.',
+    situation: 'You ate out and did not have the planned lunch. At home you also had 150 g of quark.',
     goal: 'Make today show what really happened: the planned lunch was not eaten, the quark was. For the lunch outside a rough guess is enough.',
     done: 'The planned lunch no longer counts, the quark and your guess do.',
     questions: ['Where did you look first?', 'Do you trust the numbers for the day now? Why, or why not?', 'What did you expect that was not there?'],
@@ -41,7 +41,7 @@ export const STORIES: Story[] = [
   {
     id: 'shop', title: 'At the shop', path: '/shopping', ate: ['breakfast', 'coffee', 'lunch'],
     situation: 'You are in the supermarket with one hand free. The app has worked out what is missing for the planned meals.',
-    goal: 'Put three things in your basket. One comes in a bigger pack than you need. Then pay and put everything away at home.',
+    goal: 'Put three things in your basket. For one of them, whichever you like, the pack is bigger than what you need. Then pay and put everything away at home.',
     done: 'The three things are off the list and in the pantry, one of them with the bigger amount.',
     questions: ['Did you know why each thing is on the list?', 'What happened between the basket and the pantry, in your own words?', 'Would you use this instead of your own list? Why?'],
   },
@@ -68,7 +68,8 @@ export const OVERALL = ['What is this app for, in one sentence?', 'What is the b
 export const LIMITS = [
   'Everything runs in your browser. Nothing you do is sent anywhere, and nobody else sees it.',
   'The kitchen, the people and all numbers are made up. Each story starts with a fresh kitchen.',
-  'Claude is made up too: it suggests half of a meal, or logs a food at home when you name it with an amount, such as "150 g quark". So judge how it is shown, not what it says.',
+  'Claude is made up too: it suggests half of what is weighed in a meal, or logs a food at home when you name it with an amount, such as "150 g quark". So judge how it is shown, not what it says.',
+  'The app goes by the real time. If it is morning where you are, treat an evening story as if it were evening, and leave times empty.',
   'No speech, no reminders and no notifications. Those need the real app.',
   'It is made for one person with a phone, so a narrow window (about 390 × 844) shows it best.',
 ];

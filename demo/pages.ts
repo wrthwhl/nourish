@@ -78,7 +78,7 @@ export const agentPage = (site: string) => `# Nourish: guide for reviewing it as
 
 ## How to try it
 
-**With a browser you can control** (best): open a story address below. A narrow window of about 390 × 844 shows it as on a phone. The page needs JavaScript and WebAssembly. Buttons, links and boxes to tick have names, so the accessibility tree is enough to use it. Every story address starts with a fresh kitchen. Going on from there, also by address or reload, keeps your changes.
+**With a browser you can control** (best): open a story address below. A narrow window of about 390 × 844 shows it as on a phone. The page needs JavaScript and WebAssembly. Use the accessibility tree to find what to click, and a screenshot to judge what a person sees: the tree also lists what is folded away. The name of a box to tick can be in the element inside it. Give a page about two seconds after opening it, and look elements up again after a tap, because parts of the page are replaced. Every story address starts with a fresh kitchen. Going on from there, also by address or reload, keeps your changes.
 
 **With a shell, without a browser**: run it on your own computer. The same made-up kitchen then has an API and an MCP connector, the way Claude uses the real app.
 
@@ -114,6 +114,8 @@ Free look around: ${site}/?story=free
 ${OVERALL.map((q) => `- ${q}`).join('\n')}
 
 ## What a useful report has in it
+
+A step is one tap or one entry a person would make. Looking, waiting and searching do not count.
 
 Only what you saw. Keep facts and opinions apart: an agent does not get hungry, tired or impatient, so mark guesses about people as guesses.
 

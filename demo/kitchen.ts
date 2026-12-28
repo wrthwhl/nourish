@@ -10,6 +10,7 @@ import { Purse } from '../server/purse.ts';
 import { Reminders } from '../server/reminders.ts';
 import type { Sql } from '../server/tables.ts';
 import { Talk } from '../server/talk.ts';
+import { today } from '../shared/plan.ts';
 
 const sqlite = await sqlite3InitModule();
 
@@ -52,6 +53,13 @@ export class PageSql implements Sql {
     return sqlite.capi.sqlite3_js_db_export(this.db.pointer!);
   }
 }
+
+const TIMES: Record<string, string> = { breakfast: '07:30', coffee: '09:00', lunch: '12:30', snack: '16:00' };
+/** Ticks meals of today. Never later than now: a meal still to come would take from what is bought in between. */
+export const eatenBefore = (slots: string[], now = Date.now()) => slots.map((slot, i) => {
+  const at = Math.min(Date.parse(`${today()}T${TIMES[slot]}:00`), now - (slots.length - i) * 60_000);
+  return { kind: 'eaten', id: `${today()}-${slot}`, data: { status: 'eaten', at: new Date(at).toISOString() } };
+});
 
 /** `thinks` is how long the made-up Claude takes, `fill` changes the new kitchen before anybody sees it. */
 export function kitchen({ schema, saved, thinks = 1500, fill }: { schema: string; saved?: Uint8Array; thinks?: number; fill?: (parts: ReturnType<typeof open>) => void }) {

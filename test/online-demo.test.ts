@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { isDeepStrictEqual } from '../demo/deep-equal.ts';
-import { kitchen } from '../demo/kitchen.ts';
+import { eatenBefore, kitchen } from '../demo/kitchen.ts';
 import { agentPage, startPage } from '../demo/pages.ts';
 import { STORIES } from '../demo/stories.ts';
 import { today } from '../shared/plan.ts';
@@ -35,6 +35,14 @@ test('the made-up Claude answers inside the page', async () => {
   for (let i = 0; i < 4; i++) await k.run();
   const { turns } = await get(k, 'talk');
   assert.match(JSON.stringify(turns), /Made-up answer: done/);
+});
+
+test('what was eaten before a story starts takes nothing from what is bought in it, at any time of day', () => {
+  const k = kitchen({ schema, fill: ({ plan }) => plan.change(eatenBefore(['breakfast', 'coffee', 'lunch'])) });
+  k.plan.bought([{ ingredient_id: 'bell-pepper', amount: 500, unit: 'g', place: 'fridge' }]);
+  assert.ok(k.plan.kitchen().foods.find((f) => f.key === 'i/bell-pepper')!.left!.amount >= 500);
+  const now = Date.now();
+  for (const e of eatenBefore(['breakfast', 'snack'], now)) assert.ok(Date.parse(e.data.at) < now);
 });
 
 test('comparing works as in Node', () => {

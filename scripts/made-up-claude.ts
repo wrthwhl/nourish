@@ -26,7 +26,8 @@ type Block = { type: string; [key: string]: unknown };
 /** What it does when it is talked to: one round with a tool, then a sentence. */
 function talk(messages: { content: Block[] }[]): Block[] {
   const last = messages.at(-1)!.content;
-  if (last[0]!.type === 'tool_result') return [{ type: 'text', text: last.some((b) => b.is_error) ? 'Made-up answer: that did not work.' : 'Made-up answer: done. Have a look.' }];
+  const tried = messages.at(-2)?.content.find((b) => b.type === 'tool_use')?.name;
+  if (last[0]!.type === 'tool_result') return [{ type: 'text', text: last.some((b) => b.is_error) ? 'Made-up answer: that did not work.' : tried === 'change_meals' ? 'Made-up answer: this is a suggestion, nothing is changed yet.' : 'Made-up answer: done. Have a look.' }];
   const [context, said] = last.map((b) => String(b.text)) as [string, string];
   const words = said.split('\n').at(-1)!;
   const use = (name: string, input: object): Block[] => [{ type: 'thinking', thinking: '', signature: 'made-up' }, { type: 'tool_use', id: `tool_${messages.length}`, name, input }];
@@ -36,7 +37,7 @@ function talk(messages: { content: Block[] }[]): Block[] {
   const amount = words.match(/(\d+)/)?.[1];
   if (food && amount) return use('log_food', { foods: [{ food: food[2], amount: +amount }] });
   const { meals, text } = half(context);
-  return meals.length ? use('change_meals', { reason: 'Half of everything', asked: false, meals }) : [{ type: 'text', text }];
+  return meals.length ? use('change_meals', { reason: 'Half of what is weighed', asked: false, meals }) : [{ type: 'text', text }];
 }
 
 /** The whole answer to one request, as Claude would send it. */
