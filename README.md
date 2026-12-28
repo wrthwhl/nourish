@@ -7,11 +7,14 @@ A kitchen app for one person who cooks in batches: recipes, a weekly plan, the p
 I made it for my own kitchen, and it is what I cook with.
 
 <p>
-  <img src="docs/images/today.png" width="19%" alt="Today: the next meal, with what to cook, reheat and add at serving">
-  <img src="docs/images/week.png" width="19%" alt="The week, with a change suggested by Claude waiting for an answer">
-  <img src="docs/images/cook.png" width="19%" alt="Cook mode: one step at a time with a timer">
-  <img src="docs/images/ask.png" width="19%" alt="Talking to Claude: a smaller lunch, with old and new amounts and what it does to the day">
-  <img src="docs/images/log.png" width="19%" alt="Looking back: averages against the targets">
+  <img src="docs/images/today.png" width="24%" alt="Today: energy so far, the next meal, and what to cook, reheat and add at serving">
+  <img src="docs/images/cook.png" width="24%" alt="Cook mode: one step at a time, the amount in large type and the next step in sight">
+  <img src="docs/images/ask.png" width="24%" alt="Talking to Claude: a smaller meal, with old and new amounts and what it does to the day">
+  <img src="docs/images/shopping.png" width="24%" alt="The shopping list by section, worked out from the plan and the pantry">
+  <img src="docs/images/week.png" width="24%" alt="The week: meals, and bars against the targets of each day">
+  <img src="docs/images/pantry.png" width="24%" alt="The pantry: cooked food in boxes, with dates and what still needs it">
+  <img src="docs/images/log.png" width="24%" alt="Looking back: averages against the targets, week by week">
+  <img src="docs/images/recipes.png" width="24%" alt="Recipes in dark mode, each with a small drawing worked out from its ingredients">
 </p>
 
 *All data in the pictures is made up.*

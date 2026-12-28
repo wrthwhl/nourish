@@ -137,7 +137,7 @@ Open
 - [x] The bowl in the menu fills up with the energy eaten, full where the target zone starts. Small drawings for recipes and meals, worked out from their foods. Published on Dec 27
 - [x] More like a native app: timers ring on a locked phone (with reminders on), four shortcuts on the app icon, short vibrations, ticks of meals and tasks show at once with Undo. Published on Dec 28, still to be tried on the phone
 - [x] Before each push everything new is compared with the real data, and stopped if any of it is in there (`scripts/check-private.ts`). Real weights, targets and a first recipe draft are replaced by made-up ones
-- [ ] New pictures for the README once this is done (in progress: readme-pictures, since Dec 28)
+- [x] New pictures for the README, eight instead of five. `scripts/pictures.ts` takes them from the demo, so they are easy to renew
 - [ ] Reminder page: explain the error when a browser blocks push messages, and do not say "This phone" on a computer
 
 ## 4. Prep, boxes and Fridge screen
