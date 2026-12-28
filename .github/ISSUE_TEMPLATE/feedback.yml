@@ -1,7 +1,6 @@
 name: Feedback on the demo
 description: What you noticed while trying Nourish. For people and AI agents.
 title: 'Feedback: '
-labels: [feedback]
 body:
   - type: markdown
     attributes:

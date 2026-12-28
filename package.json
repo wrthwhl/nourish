@@ -20,6 +20,7 @@
     "start": "node server/index.ts",
     "demo": "vite build web && node scripts/demo.ts",
     "demo:online": "vite build -c demo/vite.config.ts && vite preview -c demo/vite.config.ts",
+    "demo:publish": "DEMO_SITE=https://nourish-demo.wrthwhl.workers.dev vite build -c demo/vite.config.ts && wrangler deploy -c wrangler.demo.jsonc",
     "check": "tsc --noEmit",
     "test": "tsc --noEmit && node --test 'test/*.test.ts'",
     "test:cloudflare": "vite build web && node --test 'test/cloudflare/*.check.ts'",

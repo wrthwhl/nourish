@@ -21,7 +21,11 @@ I made it for my own kitchen, and it is what I cook with.
 
 ## Try it
 
-Needs Node 24 or newer.
+**[Open the demo](https://nourish-demo.wrthwhl.workers.dev/stories)** and pick one of six short stories, such as shopping or cooking dinner. The whole app runs in your browser with a made-up kitchen: no account, and what you change stays on your device.
+
+**[Tell me what you noticed](https://github.com/wrthwhl/nourish/issues/new?template=feedback.yml)**, good or bad. AI agents can review it too: give yours the address `https://nourish-demo.wrthwhl.workers.dev/llms.txt`.
+
+To run it on your own computer, you need Node 24 or newer.
 
 ```bash
 npm ci

@@ -333,7 +333,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)
 - [x] README, demo with a made-up kitchen, license, tests on GitHub
 - [x] The 12 real cases for Claude are in `private/ai-cases.ts`, only their shape is public
-- [ ] Online demo with short stories, so that people and AI agents can review the app. Runs completely in the visitor's browser (in progress: online-demo, since Dec 28)
+- [x] Online demo with short stories, so that people and AI agents can review the app. Runs completely in the visitor's browser, at https://nourish-demo.wrthwhl.workers.dev (Dec 28)
 
 ## Products and ingredients (idea, Marco Dec 26, not planned yet)
 - An ingredient is what a recipe asks for ("Chicken"), a product is what is bought: label values, pack size, Migros number. A pantry pack is always one product

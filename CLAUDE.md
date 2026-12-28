@@ -79,6 +79,7 @@ Several sessions may work here at the same time. So:
 - `npm run demo`: runs the app on http://localhost:3043 with a made-up kitchen (`scripts/demo-data.ts`), new every time. Use it for screenshots
 - `node scripts/pictures.ts [name]`: takes the README pictures from the demo with Chrome, after `npm run build`
 - `npm run demo:online`: builds the online demo and shows it on http://localhost:3044. `DEMO_SITE` is its address in `llms.txt`
+- `npm run demo:publish`: publishes the online demo at https://nourish-demo.wrthwhl.workers.dev, only files and separate from the real app. From the main folder, after asking Marco
 - `npm start`: runs the app on http://localhost:3040 with `data/nourish.db`
 - `npm run dev` with `npm run dev:web`: same, with live reload of the screens
 - `npm run test:cloudflare`: the same tests plus login and connector checks in Cloudflare's engine
