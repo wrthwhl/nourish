@@ -42,7 +42,7 @@ async function open(path: string, move: Move) {
 
 export function go(path: string) {
   if (path === location.pathname) return;
-  history.pushState({ depth: ++depth }, '', path);
+  history.pushState({ depth: ++depth, from: location.pathname }, '', path);
   void open(path, 'forward');
 }
 
@@ -59,6 +59,12 @@ export function goUp(path: string) {
     history.replaceState({ depth: 0 }, '', path);
     void open(path, 'back');
   }
+}
+
+/** Goes to this very page, wherever we came from. Back then leads to where we were before. */
+export function upTo(path: string) {
+  if (depth > 0 && history.state?.from === path) history.back();
+  else swap(path, 'back');
 }
 
 export function usePath() {

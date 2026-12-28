@@ -9,10 +9,13 @@ import type { Along } from '../../shared/prep.ts';
 import type { Item } from '../../shared/schema.ts';
 import { CookAlong, PutAway, inAll, wholeAt } from './along.tsx';
 import { useData } from './data.ts';
-import { goUp, here, transition } from './nav.tsx';
+import { goUp, here, transition, upTo } from './nav.tsx';
 import { PHASE, StepText, Storage, itemAmount, madeFrom, stepsUsing, wholeAmount, type Cookable, type Progress } from './recipe.tsx';
 import { clock, startTimer } from './timers.tsx';
 import { WeighCard } from './weigh.tsx';
+
+/** A planned meal asks on its page whether it was eaten, also when cooking started on Today. */
+const finished = (home: string) => (home.startsWith('/meal/') ? upTo(home) : goUp(home));
 
 const isBatch = (p: string) => p === 'batch' || p === 'store';
 
@@ -70,7 +73,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
   const next = () => {
     if (last) {
       update({ step: 0, used: {}, cooked: true });
-      return leave();
+      return finished(home);
     }
     let used = progress.used;
     for (const k of keys) used = { ...used, [k]: [...new Set([...(used[k] ?? []), index])] };
@@ -206,7 +209,7 @@ export function Gather({ recipe, home, servings, progress, update, amount, below
       <Awake {...awake} />
       <CookButtons>
         <button onClick={() => update({ used: {} })}>Clear</button>
-        <button class="primary" onClick={() => { update({ used: {}, cooked: true }); leave(); }}>Done ✓</button>
+        <button class="primary" onClick={() => { update({ used: {}, cooked: true }); finished(home); }}>Done ✓</button>
       </CookButtons>
     </div>
   );
