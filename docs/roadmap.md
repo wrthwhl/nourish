@@ -135,7 +135,7 @@ Open
 - [x] Meal page: Claude only through the menu, "Start cooking" is the main button, time and note are one line while empty. Cook mode: larger text, next step in sight. Six text sizes and four corners in the whole app. Published on Dec 27
 - [x] Pantry: a box that is empty except for a rounding rest no longer stays on the list as "~0 g". Published on Dec 27
 - [x] The bowl in the menu fills up with the energy eaten, full where the target zone starts. Small drawings for recipes and meals, worked out from their foods. Published on Dec 27
-- [x] More like a native app: timers ring on a locked phone (with reminders on), four shortcuts on the app icon, short vibrations, ticks of meals and tasks show at once with Undo. Built Dec 27, not published yet, still to be tried on the phone
+- [x] More like a native app: timers ring on a locked phone (with reminders on), four shortcuts on the app icon, short vibrations, ticks of meals and tasks show at once with Undo. Published on Dec 28, still to be tried on the phone
 - [x] Before each push everything new is compared with the real data, and stopped if any of it is in there (`scripts/check-private.ts`). Real weights, targets and a first recipe draft are replaced by made-up ones
 - [ ] New pictures for the README once this is done
 - [ ] Reminder page: explain the error when a browser blocks push messages, and do not say "This phone" on a computer
