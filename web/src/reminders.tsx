@@ -5,16 +5,15 @@ import { load, useData } from './data.ts';
 import { Link } from './nav.tsx';
 import { CopiesCard } from './offline.tsx';
 import { Back, useChange } from './plan.tsx';
+import { canPush as can, turnOnPush } from './push.ts';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Europe/Zurich' });
-const can = 'serviceWorker' in navigator && 'PushManager' in window;
 const KINDS = [
   ['prep', 'Prep', 'tasks with a time'],
   ['cook', 'Start cooking', 'meals with a time'],
   ['shop', 'Shopping and use up', 'shop tasks, food that runs out'],
   ['evening', 'Evening check', 'at most once a day, only if there is something'],
 ] as const;
-const BLOCKED = 'Notifications for Nourish are blocked. Allow them in the phone settings, under Apps, Nourish, Notifications.';
 
 export function RemindersPage() {
   const { data, error } = useData<RemindersView>('reminders');
@@ -22,6 +21,7 @@ export function RemindersPage() {
   /** The address of this phone, null when reminders are off here. */
   const [here, setHere] = useState<string | null>();
   const [problem, setProblem] = useState('');
+  const [turning, setTurning] = useState(false);
   useEffect(() => {
     if (!can) return;
     void navigator.serviceWorker.getRegistration().then((r) => r?.pushManager.getSubscription()).then((s) => setHere(s?.endpoint ?? null), () => setHere(null));
@@ -36,16 +36,13 @@ export function RemindersPage() {
 
   const turnOn = async () => {
     setProblem('');
+    setTurning(true);
     try {
-      if ((await Notification.requestPermission()) !== 'granted') return setProblem(BLOCKED);
-      await navigator.serviceWorker.register('/sw.js');
-      const { pushManager } = await navigator.serviceWorker.ready;
-      // One made with another key would no longer work.
-      await (await pushManager.getSubscription())?.unsubscribe();
-      const s = (await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: data!.key })).toJSON();
-      if (await run('reminders/phone', { endpoint: s.endpoint, ...s.keys })) setHere(s.endpoint!);
+      setHere(await turnOnPush());
     } catch (e) {
-      setProblem(`That did not work: ${(e as Error).message}`);
+      setProblem((e as Error).message);
+    } finally {
+      setTurning(false);
     }
   };
   const turnOff = async () => {
@@ -73,7 +70,7 @@ export function RemindersPage() {
         ) : (
           <>
             <p>Reminders are off.</p>
-            <button class="primary" disabled={busy || here === undefined} onClick={turnOn}>Turn on</button>
+            <button class="primary" disabled={busy || turning || here === undefined} onClick={turnOn}>Turn on</button>
           </>
         )}
       </section>

@@ -39,3 +39,25 @@ test('other reminders are always shown', async () => {
   assert.equal(shown!.options.tag, 'task/x/1');
   assert.equal(shown!.options.requireInteraction, undefined);
 });
+
+test('Stop, a tap or swiping away stops a timer, and the app opens only when needed', async () => {
+  const touch = async (event: string, action: string, ok = true) => {
+    const on: Record<string, (e: object) => void> = {};
+    const calls: string[] = [];
+    const self = {
+      addEventListener: (name: string, f: (e: object) => void) => void (on[name] = f),
+      clients: { matchAll: async () => [], openWindow: async (url: string) => void calls.push(`open ${url}`) },
+    };
+    const fetch = async (path: string, { body }: { body: string }) => (calls.push(`${path} ${body}`), { ok });
+    runInNewContext(readFileSync(new URL('../web/public/sw.js', import.meta.url), 'utf8'), { self, fetch, Promise, URL });
+    let done: Promise<unknown> = Promise.resolve();
+    on[event]!({ action, notification: { tag: 'timer/a', data: { id: 'timer/a', url: '/r/x/cook' }, close() {} }, waitUntil: (p: Promise<unknown>) => (done = p) });
+    await done;
+    return calls;
+  };
+  const stop = '/api/timers/stop {"id":"a"}';
+  assert.deepEqual(await touch('notificationclick', 'stop'), [stop]);
+  assert.deepEqual(await touch('notificationclose', ''), [stop]);
+  assert.deepEqual(await touch('notificationclick', ''), [stop, 'open /r/x/cook']);
+  assert.deepEqual(await touch('notificationclick', 'stop', false), [stop, 'open /r/x/cook']);
+});

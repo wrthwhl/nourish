@@ -55,10 +55,10 @@ self.addEventListener('push', (e) => {
 async function show(m) {
   const timer = m.id.startsWith('timer/');
   if (timer && (await ringsInApp(m.id.slice('timer/'.length)))) return;
-  // The same tag replaces the older notification instead of adding a second one.
+  // The same tag replaces the older notification instead of adding a second one, and rings again.
   await self.registration.showNotification(m.title, {
     body: m.body, tag: m.id, renotify: true, icon: '/icon-192.png', badge: '/badge.png', data: m, actions: m.actions,
-    ...(timer && { requireInteraction: true, vibrate: [300, 150, 300, 150, 500] }),
+    ...(timer && { requireInteraction: true, vibrate: [600, 200, 600, 200, 600, 200, 600, 200, 600, 200, 600] }),
   });
 }
 
@@ -79,8 +79,22 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil(clicked(e.action, e.notification.data));
 });
 
+// Swiping a timer away stops it too.
+self.addEventListener('notificationclose', (e) => {
+  if (e.notification.tag.startsWith('timer/')) e.waitUntil(stopTimer(e.notification.tag));
+});
+
+/** Nourish rings again and again until it knows. The open app has to be quiet as well. */
+async function stopTimer(tag) {
+  const id = tag.slice('timer/'.length);
+  for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ stopped: id });
+  return post('/api/timers/stop', { id });
+}
+
 async function clicked(action, m) {
-  if (action && (await answer(action, m.id))) return;
+  // Any tap on a timer stops it. Only when the login has expired "Stop" opens the app.
+  if (m.id.startsWith('timer/') && (await stopTimer(m.id)) && action) return;
+  if (action && action !== 'stop' && (await post('/api/reminders/answer', { id: m.id, action }))) return;
   // A plain tap, or the login has expired: open the app.
   const [open] = await self.clients.matchAll({ type: 'window' });
   if (!open) return self.clients.openWindow(m.url);
@@ -89,10 +103,10 @@ async function clicked(action, m) {
   return new URL(open.url).pathname === m.url ? undefined : open.navigate(m.url);
 }
 
-async function answer(action, id) {
+async function post(path, body) {
   try {
-    const res = await fetch('/api/reminders/answer', {
-      method: 'POST', redirect: 'manual', body: JSON.stringify({ id, action }),
+    const res = await fetch(path, {
+      method: 'POST', redirect: 'manual', body: JSON.stringify(body),
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
     });
     return res.ok;

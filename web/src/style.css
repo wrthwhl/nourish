@@ -168,8 +168,12 @@ small { font-size: 0.9rem; }
 .dock .today[aria-current] .bowl { background: var(--card); border: 2px solid var(--teal); }
 .timers { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .timers button { background: var(--teal); color: var(--on-teal); border-radius: 12px; padding: 0 14px; font-variant-numeric: tabular-nums; }
-.timers .done { background: var(--bad); color: var(--bg); }
+.timers .done { background: var(--bad); color: var(--bg); width: 100%; min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
 .timers small { width: 100%; }
+.timers .silent { width: 100%; padding: 10px 14px; border: 2px solid var(--bad); border-radius: 12px; background: var(--card); }
+.timers .silent p { margin: 0 0 8px; }
+.timers .silent p:last-child { margin: 0; }
+.timers .silent .primary { background: var(--acc); color: var(--on-acc); }
 .undo { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 8px; padding: 0 6px 0 14px; min-height: 48px; border-radius: 12px; background: var(--ink); color: var(--bg); animation: rise 0.2s; }
 /* A card whose question turned out not to be needed. */
 .card:empty { display: none; }

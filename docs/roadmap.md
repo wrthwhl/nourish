@@ -345,6 +345,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 
 **Timers that cannot ring on a locked phone** (in progress: timer-warning, since Dec 28)
 - [ ] With reminders off, a running timer says so clearly and offers to turn them on right there
+- [ ] When time is up it rings like an alarm, again and again until stopped, also from the notification
 
 ## Products and ingredients (idea, Marco Dec 26, not planned yet)
 - An ingredient is what a recipe asks for ("Chicken"), a product is what is bought: label values, pack size, Migros number. A pantry pack is always one product

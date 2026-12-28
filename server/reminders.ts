@@ -36,6 +36,9 @@ const TEST_REMINDER: Reminder = {
 const TIMER = 'timer/';
 /** Later than this, a timer that rings only confuses. */
 const TIMER_USEFUL = 10 * 60_000;
+/** An alarm: it rings again after this time until it is stopped, at most so many times (5 minutes). */
+const RING_AGAIN = 10_000;
+const RINGS = 30;
 /** What was sent is forgotten after this time. */
 const KEEP = 30 * 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -86,7 +89,7 @@ export class Reminders extends Tables {
     this.put('reminders', { id: TEST, due_at: iso(now + TEST_IN), sent: 0, sent_at: null, answer: null, answered_at: null });
   }
 
-  /** Also rings for a timer that is running on the phone. Sent twice, it is still one. `rings` is false when no phone gets reminders. */
+  /** Also rings for a timer that is running on the phone, again and again until stopTimer. Sent twice, it is still one. `rings` is false when no phone gets reminders. */
   startTimer(input: unknown, now = Date.now()): { rings: boolean } {
     const { id, label, seconds, url } = parse(timerSchema, input);
     this.sql.all('DELETE FROM timers WHERE due_at < ?', iso(now - 86_400_000));
@@ -95,6 +98,7 @@ export class Reminders extends Tables {
   }
   stopTimer(id: string) {
     this.sql.all('DELETE FROM timers WHERE id = ?', id);
+    this.sql.all('DELETE FROM reminders WHERE id = ?', TIMER + id);
   }
 
   answer(input: unknown, now = Date.now()) {
@@ -141,7 +145,7 @@ export class Reminders extends Tables {
       ...this.notices().map((reminder) => ({ reminder, since: 0 })),
       ...take.flatMap(({ date, take }) => takeReminders(date, take).map((reminder) => ({ reminder, since: Math.max(...take.map((d) => Date.parse(d.created_at))) }))),
     ];
-    const sent = new Map(this.all("SELECT id, due_at, sent_at, answer FROM reminders WHERE deleted_at IS NULL").map((r) => [r.id as string, r as Sent]));
+    const sent = new Map(this.all("SELECT id, due_at, sent, sent_at, answer FROM reminders WHERE deleted_at IS NULL").map((r) => [r.id as string, r as Sent & { sent: number }]));
     const out: ReturnType<Reminders['coming']> = [];
     const test = sent.get(TEST);
     if (test?.due_at) out.push({ at: Date.parse(test.due_at), id: TEST, reminder: TEST_REMINDER, until: now + TEST_REMINDER.useful });
@@ -149,9 +153,12 @@ export class Reminders extends Tables {
     if (!this.phones().length) return out;
     for (const t of this.all('SELECT id, label, url, due_at FROM timers WHERE deleted_at IS NULL')) {
       const id = TIMER + t.id;
-      const at = Date.parse(t.due_at);
-      if (sent.has(id) || at + TIMER_USEFUL <= now) continue;
-      out.push({ at, id, until: at + TIMER_USEFUL, reminder: { id, times: [at], useful: TIMER_USEFUL, later: 0, title: 'Time is up', body: t.label, url: t.url, actions: [] } });
+      const due = Date.parse(t.due_at);
+      const rung = sent.get(id);
+      if ((rung?.sent ?? 0) >= RINGS || due + TIMER_USEFUL <= now) continue;
+      const at = rung?.sent_at ? Date.parse(rung.sent_at) + RING_AGAIN : due;
+      // The first one may arrive late, the others only make noise now.
+      out.push({ at, id, until: rung ? at + RING_AGAIN : due + TIMER_USEFUL, reminder: { id, times: [due], useful: TIMER_USEFUL, later: 0, title: 'Time is up', body: t.label, url: t.url, actions: [{ action: 'stop', title: 'Stop' }] } });
     }
     for (const { reminder: r, since } of all) {
       if (!r) continue;
@@ -185,7 +192,7 @@ export class Reminders extends Tables {
       if (!r) continue;
       const { title, body, url, actions } = r;
       const results = await Promise.all(this.phones().map(async (p) => {
-        const result = await this.sender(p, key, this.site, { id, title, body, url, actions }, Math.max(60, Math.round((until - now) / 1000)));
+        const result = await this.sender(p, key, this.site, { id, title, body, url, actions }, Math.max(id.startsWith(TIMER) ? 10 : 60, Math.round((until - now) / 1000)));
         if (result === 'gone') this.removePhone(p.endpoint);
         return result;
       }));

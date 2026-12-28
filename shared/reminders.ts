@@ -3,7 +3,7 @@ import { addDays, today } from './plan.ts';
 import type { ReminderSettings, Task } from './schema.ts';
 import type { Due } from './supplements.ts';
 
-export type Action = { action: 'done' | 'later'; title: string };
+export type Action = { action: 'done' | 'later' | 'stop'; title: string };
 /** `times` is when to send, `useful` how long each one still makes sense. All in ms. `insist`: "Later" does not end the repeats. */
 export type Reminder = { id: string; times: number[]; useful: number; later: number; title: string; body: string; url: string; actions: Action[]; insist?: boolean };
 /** A meal whose cooking has a start. */

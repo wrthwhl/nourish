@@ -395,7 +395,7 @@ test('stopped ones leave the day but keep their history, and Claude can be undon
   assert.equal(plan.supplements().supplements.length, 0);
 });
 
-test('a timer rings once on the phone, at the right second', async () => {
+test('a timer rings on the phone at the right second, and again until it is stopped', async () => {
   ready();
   const timer = { id: 'a1', label: 'Simmer the lentils', seconds: 90, url: '/meal/x/cook' };
   assert.deepEqual(r.startTimer(timer, T), { rings: true });
@@ -405,8 +405,18 @@ test('a timer rings once on the phone, at the right second', async () => {
   await r.run(T + 89_000);
   assert.equal(sent.length, 0);
   await Promise.all([r.run(T + 90_000), r.run(T + 90_000)]);
-  assert.deepEqual(sent, [{ id: 'timer/a1', title: 'Time is up', body: 'Simmer the lentils', url: '/meal/x/cook', actions: [] }]);
-  assert.equal(r.next(T + 90_000), null);
+  assert.deepEqual(sent, [{ id: 'timer/a1', title: 'Time is up', body: 'Simmer the lentils', url: '/meal/x/cook', actions: [{ action: 'stop', title: 'Stop' }] }]);
+  assert.equal(r.next(T + 90_000), T + 100_000);
+  await r.run(T + 99_000);
+  assert.equal(sent.length, 1);
+  await r.run(T + 100_000);
+  assert.equal(sent.length, 2);
+  r.stopTimer('a1');
+  assert.equal(r.next(T + 100_000), null);
+  // Nobody there: it gives up after 5 minutes.
+  r.startTimer({ ...timer, id: 'a2' }, T);
+  for (let at = r.next(T); at !== null; at = r.next(at)) await r.run(at);
+  assert.equal(sent.length, 2 + 30);
 });
 
 test('a stopped timer stays quiet, one that failed is tried again, but not for long', async () => {
