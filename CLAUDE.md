@@ -33,6 +33,7 @@ Several sessions may work here at the same time. So:
 - `server/db.ts` (recipes, ingredients) and `server/plan.ts` (weekly plan): all reading and writing, on top of `server/tables.ts`. `server/app.ts` (API) and `server/mcp.ts` (Claude connector) only call them.
 - `shared/plan.ts`: turns a planned meal into what is eaten, adds up days, compares with targets. `at_least` in a check: something is not counted, so "under" may still be enough (`isOff`). A meal stores only what differs from its recipe.
 - Every plan change goes through `Plan.change` (Marco) or `Plan.propose` (Claude, kept with the state before, so it can be undone).
+- Undo of Marco's own changes: `Plan.change` returns the changes that take it back, nothing is stored. On the screen `changeUndo` from `useChange` offers it, with a few words on what was done. Use it for every new change that can be made by mistake.
 - Only one suggestion is open for the same days: `Plan.propose` replaces or joins the others. A replaced one is `declined` with `deleted_at` set, `Plan.outcome` calls it `replaced`.
 - What the code calls stock is "Pantry" on the screen.
 - `docs/pantry.md`: the pantry rules in plain words. Keep it in step with `shared/stock.ts`.

@@ -579,15 +579,17 @@ export class Plan extends Tables {
 
   // ---------- changing ----------
 
-  /** Marco's own change, made in the app. */
-  change(input: unknown): void {
-    this.tx(() => {
+  /** Marco's own change, made in the app. Gives back what undoes it, as long as nothing was changed again since. */
+  change(input: unknown): PlanChangeInput[] {
+    return this.tx(() => {
       const changes = this.checked(input);
-      this.apply(changes);
+      const applied = this.apply(changes);
       const kinds = changes.map((c) => c.kind);
       if (kinds.some((k) => FOOD.includes(k))) this.onChange?.('change');
       // Other targets are wanted, not a problem that came up.
       else if (kinds.includes('target')) this.onChange?.('claude');
+      // A record that is gone starts anew, so it has no version to name.
+      return applied.toReversed().map((a) => ({ kind: a.kind, id: a.id, base_version: this.read(a.kind, a.id) ? a.version : null, data: a.before }) as PlanChangeInput);
     });
   }
   /** Told about every change that can lead to a problem with food, see notices.ts. */

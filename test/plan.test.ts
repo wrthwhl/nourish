@@ -180,3 +180,20 @@ test('planned food cannot be deleted, past meals still calculate with deleted fo
   const { deleted } = plan.export();
   assert.deepEqual([deleted.recipes.map((r) => r.id), deleted.ingredients.map((i) => i.id)], [['cooked-lentils', 'egg-lentils'], ['egg']]);
 });
+
+test("what undoes Marco's own change comes back with it", () => {
+  const M = addDays(today(), 3);
+  plan.change([{ kind: 'meal', id: 'undo', data: { date: M, role: 'Lunch', recipe_id: 'egg-lentils', note: 'mine' } }, { kind: 'meal_time', id: 'undo', data: { time: '12:00' } }]);
+  const before = plan.meal('undo');
+  const same = () => { const m = plan.meal('undo'); return [m.date, m.position, m.servings, m.note, m.changes, m.time?.time]; };
+  const was = same();
+  plan.change(plan.change([{ kind: 'meal', id: 'undo', base_version: before.version, data: { date: addDays(M, 1), servings: 2, changes: [{ key: 'e', amount: 0 }] } }]));
+  assert.deepEqual(same(), was);
+  plan.change(plan.change([{ kind: 'meal', id: 'undo', base_version: plan.meal('undo').version, data: null }]));
+  assert.deepEqual(same(), was, 'a removed meal is back, with its time');
+  const late = plan.change([{ kind: 'meal', id: 'undo', base_version: plan.meal('undo').version, data: { note: 'other' } }]);
+  plan.change([{ kind: 'meal', id: 'undo', base_version: plan.meal('undo').version, data: { note: 'newer' } }]);
+  assert.throws(() => plan.change(late), /changed meanwhile/);
+  plan.change(plan.change([{ kind: 'day', id: M, data: { type: 'gym' } }]));
+  assert.equal(plan.week(M).days.find((d) => d.date === M)!.type, null);
+});

@@ -102,8 +102,7 @@ export function createApp({ store, plan, reminders, notices, talk, purse, receip
   });
   app.post('/api/logged', async (c) => c.json({ id: plan.logged(await body(c)) }));
   app.post('/api/plan', async (c) => {
-    plan.change((await body(c)).changes);
-    return c.json({ ok: true });
+    return c.json({ ok: true, undo: plan.change((await body(c)).changes) });
   });
   app.post('/api/plan-changes/:id/:action{accept|decline|undo}', (c) => {
     plan.resolve(c.req.param('id'), c.req.param('action') as 'accept' | 'decline' | 'undo');

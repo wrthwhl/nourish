@@ -419,6 +419,9 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Confirmed matches are remembered, then Claude is no longer needed for them. They are not in the backup
 - [ ] Try it with a real receipt: only made-up ones were used so far
 
+## Planning the week (flow review, Jan 2)
+- [x] Undo for a few seconds after your own changes: a meal moved or removed, another amount, more servings, gym or rest day, another order of the day
+
 ## The same rules on every page (Marco, Jan 1)
 What the cook flow taught, applied to all other pages: lists instead of cards, one yellow button, red only where something has to be done, nothing cut off.
 - [x] Small corrections: names and reasons wrap, wide tables scroll in their own place, targets are black, no button that cannot work, Undo after ticking a supplement, Claude's settings in short lines

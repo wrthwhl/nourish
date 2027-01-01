@@ -118,9 +118,9 @@ export function forget(start: string) {
 export const send = <T = unknown>(path: string, body: object, ms?: number) => request<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...(ms && { signal: AbortSignal.timeout(ms) }) });
 
 /** Changes the plan, then loads what the page shows. */
-export async function post(path: string, body: object, reload: string[]): Promise<void> {
+export async function post<T = unknown>(path: string, body: object, reload: string[]): Promise<T> {
   try {
-    await send(path, body);
+    return await send<T>(path, body);
   } finally {
     // Also after a refusal: then something newer is there to see.
     if (!net.offline) await Promise.all(reload.map((p) => load(p).catch(() => {})));

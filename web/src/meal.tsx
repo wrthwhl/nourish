@@ -153,7 +153,7 @@ function CookMeal({ meal, progress, update: save }: { meal: MealView; progress: 
 /** `cooked`: just cooked, so the question whether it was eaten comes first. `later` puts it back to its place. */
 function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { rest: Rest[]; setRest: (rest: Rest[]) => void; meal: MealView; error?: string; cooked: boolean; later: () => void; choices: Record<string, PotFor>; choose: (choices: Record<string, PotFor>) => void }) {
   const week = weekPath(meal.date);
-  const { message, busy, set, setFoods, setAmount, eaten } = useMealEdit(meal);
+  const { message, busy, set, setUndo, setFoods, setAmount, eaten } = useMealEdit(meal);
   const removing = useChange(week);
   const [adding, setAdding] = useState(false);
   const [sure, setSure] = useState(false);
@@ -165,7 +165,7 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
   const lost = meal.changes.filter((c) => !recipe.items.some((i) => i.key === c.key));
 
   const remove = async () => {
-    if (await removing.run('plan', { changes: [{ kind: 'meal', id: meal.id, base_version: meal.version, data: null }] })) goUp(`/day/${meal.date}`);
+    if (await removing.changeUndo(`Removed: ${meal.recipe.title}`, { kind: 'meal', id: meal.id, base_version: meal.version, data: null })) goUp(`/day/${meal.date}`);
   };
   // What was added comes first: it is often there instead of something the recipe has and this meal leaves out.
   const groups = [...new Set([...recipe.items.filter((i) => isAdded(i.key)), ...recipe.items].map((i) => i.group))];
@@ -187,15 +187,15 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
       {(message || removing.message) && <p class="bad" role="alert">{message || removing.message}</p>}
       {meal.recipe_id && !eaten && !cooked && (
         <div class="scaling">
-          <button aria-label="Fewer servings" disabled={busy || meal.servings <= 0.5} onClick={() => set({ servings: meal.servings - 0.5 })}>−</button>
+          <button aria-label="Fewer servings" disabled={busy || meal.servings <= 0.5} onClick={() => setUndo('Fewer servings', { servings: meal.servings - 0.5 })}>−</button>
           <output>{meal.servings} {meal.servings === 1 ? 'serving' : 'servings'}</output>
-          <button aria-label="More servings" disabled={busy} onClick={() => set({ servings: meal.servings + 0.5 })}>+</button>
+          <button aria-label="More servings" disabled={busy} onClick={() => setUndo('More servings', { servings: meal.servings + 0.5 })}>+</button>
         </div>
       )}
       {!cooked && start}
       {meal.own_steps && !eaten && (
         <p class="quiet">{meal.own_steps === 'unfit' ? `The steps made for this meal no longer fit its foods${meal.recipe_id ? ', so those of the recipe count' : ''}.` : meal.recipe_id ? 'Steps changed for this meal.' : 'This meal has its own steps.'}{' '}
-          <button class="link" disabled={busy} onClick={() => set({ steps: null })}>{meal.own_steps === 'unfit' ? 'Forget them' : meal.recipe_id ? "Use the recipe's steps" : 'Remove them'}</button></p>
+          <button class="link" disabled={busy} onClick={() => setUndo('Own steps removed', { steps: null })}>{meal.own_steps === 'unfit' ? 'Forget them' : meal.recipe_id ? "Use the recipe's steps" : 'Remove them'}</button></p>
       )}
       {meal.note && note}
       <MealConfirm meal={meal} reload={[`meals/${meal.id}`, week]} later={cooked ? later : undefined} />
@@ -227,7 +227,7 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
         {!meal.note && note}
       </div>
       <section class="card">
-        <label class="field">Day<input type="date" value={meal.date} onChange={(e) => e.currentTarget.value && set({ date: e.currentTarget.value })} /></label>
+        <label class="field">Day<input type="date" value={meal.date} onChange={(e) => e.currentTarget.value && setUndo(`Moved to ${longDate(e.currentTarget.value)}`, { date: e.currentTarget.value })} /></label>
         <div class="row">
           {sure ? <><span>Remove this meal?</span><button class="danger" onClick={remove}>Remove</button><button class="link" onClick={() => setSure(false)}>Keep</button></>
             : <button class="danger" onClick={() => setSure(true)}>Remove from the plan</button>}

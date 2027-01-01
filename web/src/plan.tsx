@@ -9,7 +9,7 @@ import { TARGETS, addDays, today, type MealMacros, dayMacros } from '../../share
 import { timeText } from '../../shared/reminders.ts';
 import { barOf, doneText, everyDay, howText, inShort, missingText, nextMeal, placeInDay, toBuyText } from '../../shared/today.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
-import { ApiError, NEEDS, isOffline, post, useData, useDraft, useNet } from './data.ts';
+import { ApiError, NEEDS, isOffline, post, reloadShown, send, useData, useDraft, useNet } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
 import { ConfirmCard, Yesterday } from './confirm.tsx';
 import { MealList, entriesOf, type Entry } from './meals.tsx';
@@ -50,12 +50,13 @@ export function useChange(...reload: string[]) {
   const [message, setMessage] = useState('');
   const [sending, setBusy] = useState(false);
   const { offline } = useNet();
-  const run = async (path: string, body: object, later?: () => void): Promise<boolean | 'later'> => {
+  const run = async (path: string, body: object, later?: () => void, done?: (answer: unknown) => void): Promise<boolean | 'later'> => {
     setBusy(true);
     setMessage('');
     try {
       if (isOffline()) throw new ApiError(0, NEEDS);
-      await post(path, body, reload);
+      const answer = await post(path, body, reload);
+      done?.(answer);
       return true;
     } catch (e) {
       let problem = e as Error;
@@ -73,7 +74,17 @@ export function useChange(...reload: string[]) {
       setBusy(false);
     }
   };
-  return { message, busy: sending || offline, sending, run, change: async (...changes: PlanChangeInput[]) => (await run('plan', { changes })) === true };
+  const change = async (...changes: PlanChangeInput[]) => (await run('plan', { changes })) === true;
+  /** The same, and offers Undo for a few seconds. `text` says what was done. */
+  const changeUndo = async (text: string, ...changes: PlanChangeInput[]) => (await run('plan', { changes }, undefined, (answer) => offerUndo(text, Promise.resolve(true), async () => {
+    try {
+      await send('plan', { changes: (answer as { undo: PlanChangeInput[] }).undo });
+    } catch (e) {
+      return `Not undone: ${(e as Error).message}`;
+    }
+    await reloadShown().catch(() => {});
+  }))) === true;
+  return { message, busy: sending || offline, sending, run, change, changeUndo };
 }
 
 const has = (m: MealMacros, n: Nutrient) => (m.gaps.some((g) => g.nutrients.includes(n)) ? '≥ ' : m.estimated ? '~ ' : '');
@@ -158,7 +169,7 @@ export function DayPage({ date }: { date: string }) {
   const { data: saved, error } = useData<WeekView>(path);
   const week = saved && withWaiting(saved);
   const { data: talk } = useData<TalkData>('talk');
-  const { message, busy, sending, change } = useChange(path);
+  const { message, busy, sending, change, changeUndo } = useChange(path);
   const [whole, setWhole] = useState(false);
   const [retime, setRetime] = useState<{ from: number; to: number; time: string; hint: string }>();
   const askRef = useRef<HTMLFormElement>(null);
@@ -191,7 +202,7 @@ export function DayPage({ date }: { date: string }) {
   const list = folded ? entries.filter((e) => !isDone(e)) : entries;
   const reorder = (from: number, to: number, time?: string) => {
     const order = entries.toSpliced(from, 1).toSpliced(to, 0, entries[from]!);
-    return change(...order.flatMap((e, i): PlanChangeInput[] => {
+    return changeUndo(`Moved: ${entries[from]!.title}`, ...order.flatMap((e, i): PlanChangeInput[] => {
       const position = i + 1;
       const timed = e === entries[from] ? time : undefined;
       if (e.task) return e.position === position && !timed ? [] : [{ kind: 'task', id: e.id, base_version: e.task.version, data: { position, ...(timed && { time: timed }) } }];
@@ -214,7 +225,7 @@ export function DayPage({ date }: { date: string }) {
     return reorder(from, to);
   };
   const set = (data: object) => change({ kind: 'day', id: date, base_version: day.version, data });
-  const type = <DayType key={date} type={day.type} busy={busy} set={(type) => set({ type })} />;
+  const type = <DayType key={date} type={day.type} busy={busy} set={(type) => changeUndo(type === 'gym' ? 'Now a gym day' : 'Now a rest day', { kind: 'day', id: date, base_version: day.version, data: { type } })} />;
   return (
     <>
       {!now && <Back to={`/plan/${week.from}`} />}
