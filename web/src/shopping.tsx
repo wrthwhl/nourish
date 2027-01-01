@@ -7,14 +7,14 @@ import { addDays, today } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
 import type { Bought, Line, Trip } from '../../shared/stock.ts';
 import { ConfirmCard } from './confirm.tsx';
-import { MissingDates } from './dates.tsx';
+import { DatesLink, MissingDates } from './dates.tsx';
 import { SECTION } from './ingredients.tsx';
 import { Link, weekPath } from './nav.tsx';
 import { openTalk, type TalkData } from './talk.tsx';
 import { forget, parseNumber, useData, useLocal } from './data.ts';
 import { Suggestions, newId, onDay, shortDate, useChange } from './plan.tsx';
 import { Fixes } from './fixes.tsx';
-import { NoMealYet } from './unplanned.tsx';
+import { NoMealYet, useLater } from './unplanned.tsx';
 import { PLACE, Pick, Tabs, amount, mealText, swissDay } from './stock.tsx';
 
 /** `list`: the id of a trip, or "all" for everything together. */
@@ -31,6 +31,9 @@ export function ShoppingPage({ list: start }: { list?: string }) {
   const [buying, setBuying] = useState(false);
   /** What was just put away, in words. */
   const [stored, setStored] = useState<string[]>([]);
+  /** The packs that were there before: only what was just bought is asked about. */
+  const [before, setBefore] = useState<string[]>([]);
+  const put = useLater();
   /** The trip that was just used, while something is still on its list. */
   const [used, setUsed] = useState<string>();
   /** The missing dates were put off. */
@@ -41,7 +44,6 @@ export function ShoppingPage({ list: start }: { list?: string }) {
   const lines = trip?.lines ?? data.shopping.lines;
   /** Each trip has its own ticks: the same food can be on two lists. */
   const keyOf = (l: Line) => (trip ? `${trip.id}/${l.key}` : l.key);
-  const { dates } = data;
   const chosen = lines.filter((l) => ticked.includes(keyOf(l)));
   const groups = bySection(lines.filter((l) => !ticked.includes(keyOf(l))));
   /** Forgets ticks of what is no longer on the list. */
@@ -90,21 +92,29 @@ export function ShoppingPage({ list: start }: { list?: string }) {
     setBuying(false);
     setLater(false);
     setStored(done ?? []);
+    if (done) setBefore(data.foods.flatMap((f) => f.lots.map((l) => l.id)));
     if (!done) return;
     setTicks({ ticked: [] });
     setUsed(ends ? undefined : trip?.id);
   }} />;
-  const open_trip = trips.find((t) => t.id === used);
+  // One question after another, each only about what was just bought.
+  const dates = data.dates.filter((u) => !before.includes(u.lot_id));
+  const no_meal = data.unplanned.filter((u) => !u.item.component_id && !before.includes(u.lot_id) && put.open(u));
+  const open_trip = trips.find((t) => t.id === used && t.lines.length > 0);
+  const ask = !stored.length ? undefined : dates.length && !later ? 'dates' : no_meal.length ? 'no_meal' : open_trip ? 'trip' : 'nothing';
+  const older = data.dates.length - dates.length;
   return (
     <>
       <Tabs shopping />
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {message && <p class="bad" role="alert">{message}</p>}
-      {stored.length > 0 && <section class="card" role="status"><p>{stored.map((s) => <span class="note" key={s}>✓ {s}</span>)}</p>{(later || !dates.length) && <button class="link" onClick={() => setStored([])}>OK</button>}</section>}
-      {stored.length > 0 && open_trip && open_trip.lines.length > 0 && <TripDone trip={open_trip} reload={['kitchen', path]} close={() => setUsed(undefined)} />}
+      {stored.length > 0 && <section class="card" role="status"><p>{stored.map((s) => <span class="note" key={s}>✓ {s}</span>)}</p>{ask === 'nothing' && <button class="link" onClick={() => setStored([])}>OK</button>}</section>}
       <Fixes reload={[path]} />
-      {stored.length > 0 && !later && dates.length > 0 && <section><h2>{dates.length === 1 ? 'One date is missing' : `${dates.length} dates are missing`}</h2><MissingDates list={dates} reload={[path]} /><p class="add-row"><button onClick={() => setLater(true)}>Later</button></p></section>}
-      {stored.length > 0 && (later || !dates.length) && <NoMealYet list={data.unplanned.filter((u) => u.fresh && !u.item.component_id)} reload={[path]} />}
+      {ask === 'dates' && <section><h2>{dates.length === 1 ? 'One date is missing' : `${dates.length} dates are missing`}</h2><MissingDates list={dates} reload={[path]} /><p class="add-row"><button onClick={() => setLater(true)}>Later</button></p></section>}
+      {ask === 'no_meal' && <NoMealYet list={no_meal} reload={[path]} put={put} />}
+      {ask === 'trip' && <TripDone trip={open_trip!} reload={['kitchen', path]} close={() => setUsed(undefined)} />}
+      {ask && ask !== 'dates' && data.dates.length > 0 && <p><DatesLink count={data.dates.length} /></p>}
+      {ask === 'dates' && older > 0 && <p class="quiet">Older food without a date is under <Link to="/stock/dates">Missing dates</Link> in the pantry.</p>}
       {asked.length > 0 && <Asked trip={asked[0]!} reload={['kitchen', path]} bought={() => setView('all')} />}
       <ConfirmCard meals={data.open} reload={[path]} folded />
       <Suggestions changes={data.changes} reload={path} />
