@@ -6,13 +6,14 @@ import { PLACES, type Place } from '../../shared/schema.ts';
 import { briefly, byMeals, bySection, toBuy } from '../../shared/shopping.ts';
 import { addDays, today } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
+import { boughtOf, productsOf, type Match, type Product, type ReceiptView } from '../../shared/receipt.ts';
 import type { Bought, Line, Trip } from '../../shared/stock.ts';
 import { ConfirmCard } from './confirm.tsx';
 import { DatesLink, MissingDates } from './dates.tsx';
 import { SECTION } from './ingredients.tsx';
 import { Link, weekPath } from './nav.tsx';
 import { openTalk, type TalkData } from './talk.tsx';
-import { forget, parseNumber, useData, useLocal } from './data.ts';
+import { forget, parseNumber, send, useData, useLocal } from './data.ts';
 import { Suggestions, newId, onDay, shortDate, useChange } from './plan.tsx';
 import { Fixes } from './fixes.tsx';
 import { NoMealYet, useLater } from './unplanned.tsx';
@@ -228,6 +229,10 @@ function NewTrip({ day, first, reload }: { day: string; first?: boolean; reload:
 type Typed = { text: string; unit: 'g' | 'pc'; place: Place };
 /** What can be bought: a line of the list, or something else that came along. */
 type Row = Pick<Line, 'key' | 'name' | 'ingredient_id' | 'shopping_id'>;
+/** A line of the receipt. `sure` once Claude, an earlier answer or Marco says what it is. */
+type Printed = Product & Omit<Match, 'text'>;
+/** Claude needs a moment for a long receipt. */
+const READING_MS = 75_000;
 
 /** Puts what was bought into the stock. The whole list is filled in, so only what was different has to be changed. `got`: what is ticked at first. */
 function BoughtForm({ lines, got: first, kitchen, ends, reload, close }: { lines: Line[]; got: string[]; kitchen: KitchenView; /** The trip that is done with this. */ ends: (everything: boolean) => string | undefined; reload: string[]; close: (done?: string[], ended?: string) => void }) {
@@ -245,21 +250,108 @@ function BoughtForm({ lines, got: first, kitchen, ends, reload, close }: { lines
   const [got, setGot] = useState(first);
   const [more, setMore] = useState<Row[]>([]);
   const [adding, setAdding] = useState(false);
+  const { data: foods } = useData<IngredientView[]>('ingredients');
+  const [printed, setPrinted] = useState<Printed[]>([]);
+  const [pasting, setPasting] = useState(false);
+  const [note, setNote] = useState('');
   /** Rows that are being changed. */
   const [open, setOpen] = useState<string[]>([]);
   const set = (key: string, t: Partial<Typed>) => setTyped({ ...typed, [key]: { ...typed[key]!, ...t } });
   const rows: Row[] = [...lines, ...more];
   const bought = rows.filter((r) => got.includes(r.key));
   const leveled = (r: Row) => kitchen.foods.find((f) => f.key === r.key)?.lots.some((x) => x.level);
+  /** The row of a food, also one that is not there yet. */
+  const keyOf = (id: string) => rows.find((r) => r.ingredient_id === id)?.key ?? kitchen.foods.find((f) => f.ingredient_id === id)?.key ?? id;
+  const empty = (i: IngredientView): Typed => ({ text: '', unit: i.g_per_pc && !i.pack_g ? 'pc' : 'g', place: placeOf(keyOf(i.id)) });
   const add = (i: IngredientView) => {
+    const key = keyOf(i.id);
     setAdding(false);
-    if (!rows.some((r) => r.key === i.id)) {
-      setMore([...more, { key: i.id, name: i.name, ingredient_id: i.id, shopping_id: null }]);
-      setTyped({ ...typed, [i.id]: { text: i.pack_g ? String(i.pack_g) : '', unit: 'g', place: placeOf(i.id) } });
+    if (!rows.some((r) => r.key === key)) {
+      setMore([...more, { key, name: i.name, ingredient_id: i.id, shopping_id: null }]);
+      setTyped({ ...typed, [key]: { ...empty(i), text: i.pack_g ? String(i.pack_g) : '' } });
     }
-    setGot([...got.filter((k) => k !== i.id), i.id]);
-    setOpen([...open, i.id]);
+    setGot([...got.filter((k) => k !== key), key]);
+    setOpen([...open, key]);
   };
+  /** What a receipt says about these foods: its amounts count, and what it has is bought. `only`: nothing else is. */
+  const use = (all: Printed[], ids: string[], only = false) => {
+    setPrinted(all);
+    const next = { ...typed };
+    const extra = [...more];
+    for (const id of ids) {
+      const food = foods?.find((f) => f.id === id);
+      const mine = all.filter((p) => p.ingredient_id === id && p.sure);
+      if (!food || !mine.length) continue;
+      const key = keyOf(id);
+      if (!rows.some((r) => r.key === key)) extra.push({ key, name: food.name, ingredient_id: id, shopping_id: null });
+      const old = next[key] ?? empty(food);
+      const parts = mine.map((p) => boughtOf(p, food));
+      const count = mine.reduce((n, p) => n + p.count, 0);
+      const same = parts.every((p) => p && p.unit === parts[0]!.unit);
+      // Not on the receipt and no usual pack: right if it is as many pieces as on the list, otherwise it is asked.
+      next[key] = same ? { ...old, text: String(parts.reduce((n, p) => n + p!.amount, 0)), unit: parts[0]!.unit } : old.unit === 'pc' && parseNumber(old.text) === count ? old : { ...old, text: '' };
+    }
+    setTyped(next);
+    setMore(extra);
+    const here = [...ids.filter((id) => all.some((p) => p.ingredient_id === id && p.sure)).map(keyOf), ...lines.filter((l) => l.shopping_id && all.some((p) => p.item === l.shopping_id)).map((l) => l.key)];
+    setGot([...new Set([...(only ? more.map((m) => m.key) : got.filter((k) => !ids.some((id) => keyOf(id) === k))), ...here])]);
+  };
+  const read = async (text: string) => {
+    const products = productsOf(text);
+    if (!products.length) return setNote('No products found in this text.');
+    setNote('');
+    try {
+      const { lines: found, problem } = await send<ReceiptView>('receipt', { lines: products.map((p) => p.text) }, READING_MS);
+      const fresh = found.map(({ text: t, ...m }): Printed => ({ ...products.find((p) => p.text === t)!, ...m }));
+      const all = [...printed, ...fresh];
+      use(all, [...new Set(all.flatMap((p) => (p.sure && p.ingredient_id) || []))], !printed.length);
+      setPasting(false);
+      if (problem) setNote(`${problem}. You can pick the foods yourself.`);
+    } catch (e) {
+      setNote((e as Error).message);
+    }
+  };
+  /** Marco says what a line is. null: no food, undefined: open again. */
+  const say = (p: Printed, id: string | null | undefined) => {
+    const all = printed.map((x) => (x === p ? { ...x, ingredient_id: id ?? null, item: null, no_food: id === null, sure: id !== undefined } : x));
+    use(all, [...new Set([id, p.sure && p.ingredient_id].filter((x) => typeof x === 'string'))]);
+  };
+  const unclear = printed.filter((p) => !p.sure);
+  const no_food = printed.filter((p) => p.sure && p.no_food);
+  const learned = () => printed.filter((p) => p.sure && !p.item && (p.no_food || got.includes(keyOf(p.ingredient_id!)))).map((p) => ({ text: p.text, ingredient_id: p.ingredient_id }));
+  const fromReceipt = (r: Row) => printed.filter((p) => p.sure && (p.ingredient_id ? p.ingredient_id === r.ingredient_id : p.item && p.item === r.shopping_id));
+  const missed = printed.length ? rows.filter((r) => !got.includes(r.key) && !fromReceipt(r).length) : [];
+  const list = (these: Row[]) => these.length > 0 && (
+    <ul class="rows">
+      {these.map((r) => {
+        const t = typed[r.key]!;
+        const on = got.includes(r.key);
+        const counts = r.ingredient_id && !leveled(r);
+        const n = parseNumber(t.text);
+        const from = fromReceipt(r);
+        const shown = on && counts && (open.includes(r.key) || !n);
+        return (
+          <li key={r.key}>
+            <div class="tickable">
+              <button type="button" class={`tick ${on}`} role="checkbox" aria-checked={on} aria-label={`Bought: ${r.name}`} onClick={() => setGot(on ? got.filter((k) => k !== r.key) : [...got, r.key])}>{on && '✓'}</button>
+              <div class="line">
+                <span class={`name ${on ? '' : 'quiet'}`}><b>{r.name}</b><small>{!on ? 'Not bought' : !r.ingredient_id ? 'Comes off the list' : leveled(r) ? 'Marked as “have it”' : PLACE[t.place]}{on && from.length > 0 && ` · ${from.map((p) => p.text).join(', ')}`}</small></span>
+                {on && counts && !shown && <button type="button" class="amount" aria-label={`Change ${r.name}, ${amount({ amount: n!, unit: t.unit })}`} onClick={() => setOpen([...open, r.key])}>{amount({ amount: n!, unit: t.unit })}</button>}
+              </div>
+            </div>
+            {shown && (
+              <div class="row">
+                <input class="number" inputMode="decimal" placeholder="?" aria-label={`Amount of ${r.name}`} value={t.text} onFocus={(e) => { setOpen([...open, r.key]); e.currentTarget.select(); }} onInput={(e) => set(r.key, { text: e.currentTarget.value })} />
+                <select aria-label="Unit" value={t.unit} onChange={(e) => set(r.key, { unit: e.currentTarget.value as 'g' | 'pc' })}><option>g</option><option>pc</option></select>
+                <select aria-label="Place" value={t.place} onChange={(e) => set(r.key, { place: e.currentTarget.value as Place })}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select>
+                {from.length === 1 && <button type="button" class="link" onClick={() => say(from[0]!, undefined)}>Wrong food</button>}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
   /** "In the pantry: 1 kg Milk, 6 pc Egg" */
   const told = () => {
     const there = bought.filter((r) => r.ingredient_id);
@@ -279,42 +371,59 @@ function BoughtForm({ lines, got: first, kitchen, ends, reload, close }: { lines
         items.push({ ingredient_id: r.ingredient_id, shopping_id: r.shopping_id, ...(counts && { amount: n, unit: t.unit, place: t.place }) });
       }
       const trip = ends(lines.every((l) => got.includes(l.key)));
-      if (await run('bought', { items, ...(trip && { trip }) })) close(told(), trip);
+      if (await run('bought', { items, ...(trip && { trip }), ...(printed.length && { learned: learned() }) })) close(told(), trip);
     }}>
       <button type="button" class="back" onClick={() => close()}>‹ Back</button>
       <h1>What did you buy?</h1>
       {(message || wrong) && <p class="bad" role="alert">{message || wrong}</p>}
-      <p class="quiet">Untick what you didn’t get. Tap an amount if it was different.</p>
-      <ul class="rows">
-        {rows.map((r) => {
-          const t = typed[r.key]!;
-          const on = got.includes(r.key);
-          const counts = r.ingredient_id && !leveled(r);
-          const n = parseNumber(t.text);
-          const shown = on && counts && (open.includes(r.key) || !n);
-          return (
-            <li key={r.key}>
-              <div class="tickable">
-                <button type="button" class={`tick ${on}`} role="checkbox" aria-checked={on} aria-label={`Bought: ${r.name}`} onClick={() => setGot(on ? got.filter((k) => k !== r.key) : [...got, r.key])}>{on && '✓'}</button>
-                <div class="line">
-                  <span class={`name ${on ? '' : 'quiet'}`}><b>{r.name}</b><small>{!on ? 'Not bought' : !r.ingredient_id ? 'Comes off the list' : leveled(r) ? 'Marked as “have it”' : PLACE[t.place]}</small></span>
-                  {on && counts && !shown && <button type="button" class="amount" aria-label={`Change ${r.name}, ${amount({ amount: n!, unit: t.unit })}`} onClick={() => setOpen([...open, r.key])}>{amount({ amount: n!, unit: t.unit })}</button>}
-                </div>
-              </div>
-              {shown && (
-                <div class="row">
-                  <input class="number" inputMode="decimal" aria-label={`Amount of ${r.name}`} value={t.text} onFocus={(e) => { setOpen([...open, r.key]); e.currentTarget.select(); }} onInput={(e) => set(r.key, { text: e.currentTarget.value })} />
-                  <select aria-label="Unit" value={t.unit} onChange={(e) => set(r.key, { unit: e.currentTarget.value as 'g' | 'pc' })}><option>g</option><option>pc</option></select>
-                  <select aria-label="Place" value={t.place} onChange={(e) => set(r.key, { place: e.currentTarget.value as Place })}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {pasting ? <PasteReceipt read={read} busy={busy} close={() => { setPasting(false); setNote(''); }} /> : (
+        <>
+          <p class="quiet">Untick what you didn’t get. Tap an amount if it was different.</p>
+          <p class="add-row"><button type="button" onClick={() => setPasting(true)}>{printed.length ? '+ Another receipt' : 'Paste a receipt'}</button></p>
+        </>
+      )}
+      {note && <p role="status">{note}</p>}
+      {unclear.length > 0 && <section><h2>Which food is this?</h2><ul class="rows">{unclear.map((p) => <WhichFood key={p.text} line={p} foods={foods} say={(id) => say(p, id)} />)}</ul></section>}
+      {no_food.length > 0 && <details class="in-basket"><summary>No food ({no_food.length})</summary><ul class="rows">{no_food.map((p) => <li key={p.text}><div class="item"><div class="name">{p.text}</div><button type="button" class="link" onClick={() => say(p, undefined)}>It is food</button></div></li>)}</ul></details>}
+      {missed.length > 0 && <h2>Bought</h2>}
+      {list(rows.filter((r) => !missed.includes(r)))}
+      {missed.length > 0 && <details class="in-basket"><summary>On your list, not on the receipt ({missed.length})</summary>{list(missed)}</details>}
       {adding ? <section class="card" onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}><Pick placeholder="What else did you buy?" pick={add} /><button type="button" class="link" onClick={() => setAdding(false)}>Cancel</button></section>
         : <p class="add-row"><button type="button" onClick={() => setAdding(true)}>+ Something else</button></p>}
-      {bought.length > 0 && !adding && <div class="save-bar"><button class="primary" disabled={busy} style={{ width: '100%', minHeight: '54px' }}>Put into the pantry</button></div>}
+      {bought.length > 0 && !adding && !pasting && <div class="save-bar"><button class="primary" disabled={busy} style={{ width: '100%', minHeight: '54px' }}>Put into the pantry</button></div>}
     </form>
+  );
+}
+
+function PasteReceipt({ read, busy, close }: { read: (text: string) => Promise<void>; busy: boolean; close: () => void }) {
+  const [text, setText] = useState('');
+  const [reading, setReading] = useState(false);
+  return (
+    <section class="card">
+      <label class="field wide">Text of the receipt<textarea rows={6} value={text} autoFocus onInput={(e) => setText(e.currentTarget.value)} /></label>
+      <p class="quiet">Only the names of products leave your phone. Shop, card, customer number and prices stay here.</p>
+      <div class="row">
+        <button type="button" class="primary" disabled={busy || reading || !text.trim()} onClick={async () => { setReading(true); await read(text); setReading(false); }}>{reading ? 'Reading…' : 'Read receipt'}</button>
+        <button type="button" class="link" onClick={close}>Cancel</button>
+      </div>
+    </section>
+  );
+}
+
+/** A line of the receipt that nobody is sure about. */
+function WhichFood({ line, foods, say }: { line: Printed; foods?: IngredientView[]; say: (id: string | null) => void }) {
+  const [other, setOther] = useState(false);
+  const guess = foods?.find((f) => f.id === line.ingredient_id);
+  return (
+    <li class="which">
+      <b>{line.text}</b>
+      {other ? <div onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}><Pick placeholder="Name of the food" pick={(i) => say(i.id)} /><button type="button" class="link" onClick={() => setOther(false)}>Cancel</button></div> : (
+        <div class="confirm">
+          {guess && <button type="button" onClick={() => say(guess.id)}>{guess.name}</button>}
+          <button type="button" onClick={() => setOther(true)}>{guess ? 'Other food' : 'Pick the food'}</button>
+          <button type="button" onClick={() => say(null)}>No food</button>
+        </div>
+      )}
+    </li>
   );
 }

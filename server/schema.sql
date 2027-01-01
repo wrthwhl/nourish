@@ -452,6 +452,13 @@ CREATE TABLE IF NOT EXISTS ask_settings (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- What a line of a receipt was, once it was confirmed. Without an ingredient: no food.
+CREATE TABLE IF NOT EXISTS receipt_names (
+  id TEXT PRIMARY KEY, -- the name as printed, in small letters
+  ingredient_id TEXT REFERENCES ingredients(id),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 -- ---------- supplements and medicines ----------
 
 CREATE TABLE IF NOT EXISTS supplements (

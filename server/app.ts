@@ -7,13 +7,14 @@ import { boughtSchema } from '../shared/schema.ts';
 import type { Page, Plan } from './plan.ts';
 import type { Notices } from './notices.ts';
 import type { Purse } from './purse.ts';
+import { learnedSchema, type Receipts } from './receipts.ts';
 import type { Talk } from './talk.ts';
 import type { Reminders } from './reminders.ts';
 import { MAX_SOUND, hintFor, transcribe, type Ear } from './speech.ts';
 import { parse } from './tables.ts';
 
 /** `hosts` are the names the app answers to. This stops other websites from reaching it through your browser. null: there is no network, the app runs inside the page (the online demo). */
-export function createApp({ store, plan, reminders, notices, talk, purse, ear }: { store: Store; plan: Plan; reminders?: Reminders; notices?: Notices; talk?: Talk; purse?: Purse; ear?: Ear }, hosts: string[] | null) {
+export function createApp({ store, plan, reminders, notices, talk, purse, receipts, ear }: { store: Store; plan: Plan; reminders?: Reminders; notices?: Notices; talk?: Talk; purse?: Purse; receipts?: Receipts; ear?: Ear }, hosts: string[] | null) {
   const app = new Hono();
 
   if (hosts) app.use(async (c, next) => {
@@ -87,8 +88,10 @@ export function createApp({ store, plan, reminders, notices, talk, purse, ear }:
   });
   app.get('/api/fixes', (c) => c.json(plan.fixes()));
   app.post('/api/bought', async (c) => {
-    const { items, trip } = await body(c);
+    const { items, trip, learned } = await body(c);
+    const names = learned === undefined ? [] : parse(learnedSchema, learned);
     plan.bought(parse(boughtSchema.array().min(1), items), typeof trip === 'string' ? trip : undefined);
+    receipts?.remember(names);
     return c.json({ ok: true });
   });
   app.get('/api/often', (c) => c.json(plan.often()));
@@ -137,6 +140,7 @@ export function createApp({ store, plan, reminders, notices, talk, purse, ear }:
       return c.json({ ok: true });
     });
   }
+  if (receipts) app.post('/api/receipt', async (c) => c.json(await receipts.read((await body(c)).lines)));
   if (talk) {
     app.get('/api/talk', (c) => c.json({ ...talk.view(), notice: notices?.view() ?? null, hears: !!ear }));
     app.post('/api/talk', async (c) => {

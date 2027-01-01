@@ -7,6 +7,7 @@ import { claude, type ClaudeSettings } from './claude.ts';
 import { Notices } from './notices.ts';
 import { open } from './plan.ts';
 import { Purse } from './purse.ts';
+import { Receipts } from './receipts.ts';
 import { Reminders } from './reminders.ts';
 import type { Ear } from './speech.ts';
 import { Watched } from './tables.ts';
@@ -54,7 +55,7 @@ export class Nourish extends DurableObject<Env> {
     this.notices = new Notices(sql, parts, client, purse);
     this.reminders.notices = () => this.notices.reminders();
     this.talk = new Talk(sql, parts, client, purse, this.notices);
-    this.app = createApp({ ...parts, reminders: this.reminders, notices: this.notices, talk: this.talk, purse, ear: env.AI }, [env.HOST]);
+    this.app = createApp({ ...parts, reminders: this.reminders, notices: this.notices, talk: this.talk, purse, receipts: new Receipts(sql, parts, client, purse), ear: env.AI }, [env.HOST]);
   }
   async fetch(req: Request) {
     const res = await this.app.fetch(req);

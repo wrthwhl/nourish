@@ -1,5 +1,6 @@
 // A made-up Claude for the demo and the tests, costs nothing. It suggests half of every food of the open meal, and saves "150 g" of a food at home as eaten.
 import type { Answer } from '../server/ask.ts';
+import { RECEIPT_INSTRUCTIONS, type ReceiptAnswer } from '../server/receipts.ts';
 
 type Step = NonNullable<Answer['meals'][number]['steps']>[number];
 export function half(context: string): Answer {
@@ -40,9 +41,20 @@ function talk(messages: { content: Block[] }[]): Block[] {
   return meals.length ? use('change_meals', { reason: 'Half of what is weighed', asked: false, meals }) : [{ type: 'text', text }];
 }
 
+/** German words on a receipt, for the foods of the made-up kitchen. */
+const WORDS: Record<string, string> = { milch: 'milk', joghurt: 'yoghurt', quark: 'quark', eier: 'egg', banane: 'banana', heidelbeer: 'blueberries', peperoni: 'bell-pepper', spinat: 'spinach', lachs: 'salmon', poulet: 'chicken', linsen: 'lentils', reis: 'rice', brot: 'bread', limette: 'lime', avocado: 'avocado', feta: 'feta', olivenöl: 'olive-oil', tomaten: 'tomatoes', haferflocken: 'oats' };
+function receipt(question: string): ReceiptAnswer {
+  const foods = new Set([...question.matchAll(/ \[([\w-]+)\]$/gm)].map((m) => m[1]!));
+  return { lines: [...question.slice(question.indexOf('# Receipt')).matchAll(/^(\d+)\. (.*)$/gm)].map(([, n, text]) => {
+    const word = Object.keys(WORDS).find((w) => text!.toLowerCase().includes(w) && foods.has(WORDS[w]!));
+    const no_food = /papier|seife|putz|tasche|shampoo/i.test(text!);
+    return { n: +n!, food: no_food || !word ? null : WORDS[word]!, no_food, sure: no_food || (!!word && !/drink|dessert|geräuchert/i.test(text!)) };
+  }) };
+}
+
 /** The whole answer to one request, as Claude would send it. */
 export function reply(r: any) {
-  const content: Block[] = r.tools ? talk(r.messages) : [{ type: 'text', text: JSON.stringify(half(r.messages[0].content[0].text)) }];
+  const content: Block[] = r.tools ? talk(r.messages) : [{ type: 'text', text: JSON.stringify(r.system === RECEIPT_INSTRUCTIONS ? receipt(r.messages[0].content[0].text) : half(r.messages[0].content[0].text)) }];
   return {
     id: 'msg', type: 'message', role: 'assistant', model: r.model, stop_reason: content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn', stop_sequence: null,
     content, usage: { input_tokens: 10_000, output_tokens: 500 },

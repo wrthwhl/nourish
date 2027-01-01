@@ -414,6 +414,9 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 ## Saying what was bought (story S4, Marco's answer of Jan 1)
 - [x] "Done shopping" opens "What did you buy?" with the whole list filled in, no ticking before. Untick what was not there, change an amount, add something else, confirm once
 - [x] A trip of a past day opens the same page after "Yes", with what was on its list
+- [x] "Paste a receipt" on the same page: the phone keeps shop, card, customer number and prices, only names of products are sent. Claude matches them to foods, unsure ones and what is no food are listed apart, amounts come from the receipt or the usual pack, otherwise they are asked
+- [x] Confirmed matches are remembered, then Claude is no longer needed for them. They are not in the backup
+- [ ] Try it with a real receipt: only made-up ones were used so far
 
 ## The same rules on every page (Marco, Jan 1)
 What the cook flow taught, applied to all other pages: lists instead of cards, one yellow button, red only where something has to be done, nothing cut off.
