@@ -359,6 +359,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Suggestions write "Seared chicken, 180 g raw weight", not "180 g raw Seared chicken"
 - [x] Reminders: on a computer the page says "This computer", and blocked notifications say at once where to allow them
 - [x] Folded lists and links in lists are at least 44 px high to tap
+- [x] Back returns to the place in the list where you were. The page after the phone's own back swipe is no longer moved a second time (read in the code, not yet tried on a phone)
 
 ## Missing dates in one list (story 26, Jan 1)
 - [x] The pantry says how many dates are missing. The list has every pack without one: what came today first, then the fridge, then the rest. Each date is saved at once, with Undo
@@ -440,6 +441,7 @@ What the cook flow taught, applied to all other pages: lists instead of cards, o
 - [x] The pantry shows peppers and the like in pieces and lets you count them that way
 - [x] Today: a day nobody ticked is one line, old tasks say what their buttons do and stand below the list in the evening, and only food that runs out today or tomorrow is asked about
 - [x] A suggestion the plan has moved on from disappears, and a skipped meal no longer offers to cook it
+- [x] New pictures for the README, always as if it were half past five. The made-up Claude of the demo reads steps with several lines again, so "I want something smaller" works there
 
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)

@@ -20,7 +20,7 @@ const WEEK_AGO = new Date(Date.parse(D) - 7 * 864e5).toISOString().slice(0, 10);
 const SHOTS: Shot[] = [
   { name: 'today', path: '/', ate: ['breakfast', 'coffee', 'lunch', 'snack'] },
   { name: 'cook', path: `/meal/${D}-dinner/cook` },
-  { name: 'shopping', path: '/shopping', steps: [`await until(() => document.querySelectorAll('main input[type=checkbox], main [role=checkbox]')[3], () => [0, 2].forEach((i) => document.querySelectorAll('main input[type=checkbox], main [role=checkbox]')[i].click()))`] },
+  { name: 'shopping', path: '/shopping', steps: [0, 2].map((i) => `await until(() => document.querySelectorAll('main input[type=checkbox], main [role=checkbox]')[3], () => document.querySelectorAll('main input[type=checkbox], main [role=checkbox]')[${i}].click())`) },
   { name: 'week', path: '/plan' },
   { name: 'log', path: `/log/${WEEK_AGO}` },
   { name: 'pantry', path: '/stock' },
@@ -55,6 +55,10 @@ try {
     });
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: shot.dark ? 'dark' : 'light' }] });
+    // Half past five in the afternoon, whenever the pictures are taken.
+    await send('Emulation.setTimezoneOverride', { timezoneId: 'Europe/Zurich' });
+    await send('Page.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `{ const now = Date.now, by = new Date().setHours(17, 30, 0, 0) - now(); globalThis.Date = class extends Date { constructor(...a) { a.length ? super(...a) : super(now() + by); } static now() { return now() + by; } }; }` });
     await send('Page.navigate', { url: HOME + shot.path });
     await wait(1500);
     for (const step of shot.steps ?? []) {

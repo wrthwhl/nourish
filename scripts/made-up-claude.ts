@@ -9,7 +9,7 @@ export function half(context: string): Answer {
   const own = context.slice(at);
   const id = own.match(/\[meal ([\w-]+)\]/)?.[1];
   const amounts = [...own.matchAll(/^(\w+): (\d+(?:\.\d+)?) (?:g|ml|portions?)\b/gm)].map((m) => ({ key: m[1]!, amount: Math.round(+m[2]! * 50) / 100 }));
-  const steps = [...own.matchAll(/^- (.*?) \((\w+)(?:, timer (\d+) s)?\): (.*)$/gm)].map((m): Step => ({ title: m[1]!, phase: m[2] as Step['phase'], timer_s: m[3] ? +m[3] : null, text: m[4]! }));
+  const steps = [...own.matchAll(/^- (.*?) \((\w+)(?:, timer (\d+) s)?\): (.*(?:\n(?!- |#).+)*)/gm)].map((m): Step => ({ title: m[1]!, phase: m[2] as Step['phase'], timer_s: m[3] ? +m[3] : null, text: m[4]! }));
   if (steps.length) steps.at(-1)!.text += ' Serve it on a small plate.';
   if (!id || !amounts.length) return { text: 'Made-up answer: it is fine as it is.', meals: [] };
   return { text: 'Made-up answer: half of everything, on a small plate.', meals: [{ id, date: null, role: null, title: null, recipe_id: null, amounts, add: [], steps: steps.length ? steps : null }] };
