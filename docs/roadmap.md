@@ -381,6 +381,8 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] The order of the steps and the pages are worked out from that, without Claude and without internet. Recipes without it stay as they are
 - [x] Cook mode uses these pages: about three short lines, the one with the timer last, and an amount is changed in its line. After the timer starts it says "Wait until 4:00 left", "Wait until it rings" or "About 16 minutes free", and what comes then, and it rings for the next job and for checks too. With something to do right away it goes on at once
 - [x] Food cooked with a meal and a prep session use the same order, side by side. After the last step of a pot its page ends, for the scale
+- [x] Today says how long a meal really takes, what runs at the same time counted once, and when to start when the meal has a time. Without the kinds of steps it says nothing it doesn't know
+- [x] A step for the evening before, such as soaking, stands on Today that evening and in the evening reminder, not in cook mode
 - [ ] The real recipes get it, after Marco answered what is missing in them and with the new version online
 
 ## Prep works like cooking (story P2, Jan 1)

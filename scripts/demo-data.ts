@@ -212,7 +212,7 @@ export function demo(store: Store, plan: Plan) {
   box('black-bean-chili', 3, 1240, [{ cooked_g: 827 }, { cooked_g: 413, place: 'freezer' }]);
 
   plan.change([
-    { kind: 'task', id: 'demo-oats', data: { date: day(0), title: 'Mix the oats for tomorrow', time: '21:00' } },
+    { kind: 'task', id: 'demo-lunchbox', data: { date: day(0), title: 'Put the lunch box next to the keys', time: '21:00' } },
     { kind: 'task', id: 'demo-shop', data: { date: day(1), title: 'Shop for the next days', about: 'shop', time: '17:00' } },
     { kind: 'task', id: 'demo-lentils', data: { date: day(3), title: 'Cook a new pot of lentils', recipe_id: 'cooked-lentils', time: '18:00' } },
     { kind: 'meal_time', id: `${day(0)}-dinner`, data: { time: '19:00', start_min: 25 } },

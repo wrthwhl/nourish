@@ -1,12 +1,13 @@
 // Reads and changes the weekly plan. Every change goes through apply(), so Claude's can be undone.
 import * as z from 'zod';
-import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, tickedSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit } from '../shared/schema.ts';
+import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, tickedSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit, type Step } from '../shared/schema.ts';
 import { isDish, measure, type Lookup } from '../shared/macros.ts';
-import type { Fresh } from '../shared/fresh.ts';
+import { withFresh, type Fresh } from '../shared/fresh.ts';
+import { wholeTime } from '../shared/steps.ts';
 import { fits, type Fit } from '../shared/fits.ts';
 import { share, type Use } from '../shared/fix.ts';
 import { addDays, batchFor, checkDay, dayMacros, isAdded, mealMacros, mealRecipe, monday, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
-import { formatAmount, formatFood } from '../shared/amounts.ts';
+import { formatAmount, formatFood, nothingLeft, scale } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
 import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
@@ -71,7 +72,8 @@ export type Moved = { food: string; meal: { id: string; title: string; date: str
 /** `text`: what each meal gets, `over`: days that are then over a target. */
 export type ShareView = { meals: number; text: string; over: string[] };
 /** What Today shows besides the plan, worked out from the pantry. */
-export type Ahead = { /** By meal. */ lacks: Record<string, Lack[]>; /** How much work a meal is, by meal. */ how: Record<string, How>; thaw: Thaw[]; unplanned: Unplanned[]; late: TooLate[] };
+export type Ahead = { /** By meal. */ lacks: Record<string, Lack[]>; /** How much work a meal is, by meal. */ how: Record<string, How>; /** Minutes from the first step to the plate, by meal. Missing when its steps do not say what they are. */ takes: Record<string, number>; thaw: Thaw[]; /** What belongs to this evening, for meals of tomorrow. */ evening: Tonight[]; unplanned: Unplanned[]; late: TooLate[] };
+export type Tonight = { key: string; text: string; hint: string; meal: { id: string; title: string } };
 export type PrepView = { to_cook: ToCook[]; components: PrepRecipe[]; home: Record<string, Amount | null>; empty: string[] };
 
 /** `days` is what happened on the last days, newest first, only from the first day it was taken. */
@@ -183,6 +185,12 @@ export class Plan extends Tables {
     const by = <T>(get: (m: MealView) => T | undefined) => Object.fromEntries(open.flatMap((m): [string, T][] => { const x = get(m); return x === undefined ? [] : [[m.id, x]]; }));
     return {
       thaw: kitchen.thaw,
+      evening: this.tonight(now, look, kitchen),
+      takes: by((m) => {
+        const r = this.allSteps(m, look, kitchen);
+        const min = wholeTime(r.steps, r.steps.flatMap((s, i) => (nothingLeft(s.text, r.items) ? [i] : [])));
+        return min ? Math.ceil(min) : undefined;
+      }),
       // Only what has a day or two left.
       unplanned: kitchen.unplanned.filter((u) => u.use_by <= addDays(now, 2)),
       late: kitchen.late,
@@ -194,6 +202,27 @@ export class Plan extends Tables {
         return kitchen.fresh[m.id]?.length ? 'cook' : howOf(partsOf(m, sources), sources);
       }),
     };
+  }
+
+  /** All steps of a meal, with those of food that is cooked for it because no box has any. */
+  private allSteps(m: MealView, look: Look, kitchen: Kitchen): { steps: Step[]; items: Item[]; names: Record<string, string>; base_servings: number } {
+    const fresh = (kitchen.fresh[m.id] ?? []).map(({ component_id, ...f }): Fresh => ({ ...f, recipe: this.named(component_id, look) }));
+    return withFresh(m.recipe, fresh, []).recipe;
+  }
+  /** What belongs to the evening of this day, for meals of the next one. */
+  private tonight(date: string, look: Look, kitchen: Kitchen): Tonight[] {
+    const next = addDays(date, 1);
+    return this.mealsBetween(next, next).map((m) => this.mealView(m, look, true)).filter((m) => !m.eaten).flatMap((m) => {
+      const r = this.allSteps(m, look, kitchen);
+      return r.steps.flatMap((s): Tonight[] => {
+        if (!s.work?.evening || nothingLeft(s.text, r.items)) return [];
+        const text = s.text.replace(/\{(\w+)(#?)\}/g, (all, key: string, only: string) => {
+          const i = r.items.find((x) => x.key === key);
+          return i ? `${formatFood(scale(i.amount, r.base_servings, m.servings), i.unit, !!i.component_id)}${only ? '' : ` ${r.names[key]}`}` : all;
+        });
+        return [{ key: `${m.id}/${s.work.key}`, text, hint: s.work.hint, meal: { id: m.id, title: m.recipe.title } }];
+      });
+    });
   }
 
   /** With `before`, only what was eaten before that day comes off. */
@@ -294,7 +323,9 @@ export class Plan extends Tables {
     const meals = this.all(`SELECT coalesce(nullif(m.title, ''), r.title, m.role) AS title FROM meals m LEFT JOIN recipes r ON r.id = m.recipe_id LEFT JOIN meals_eaten e ON e.id = m.id AND e.deleted_at IS NULL
       WHERE m.deleted_at IS NULL AND e.id IS NULL AND m.date BETWEEN ? AND ? ORDER BY m.date, m.position`, addDays(date, -REMIND_DAYS), date).map((r) => r.title as string);
     const soon = addDays(date, 2);
-    const kitchen = this.calculate(this.lookup(), []);
+    const look = this.lookup();
+    const kitchen = this.calculate(look, []);
+    const ahead = this.tonight(date, look, kitchen).map((t) => t.text);
     const thaw = kitchen.thaw.filter((t) => t.meal.date === addDays(date, 1)).map((t) => t.name);
     const use_up = !food ? [] : kitchen.foods.flatMap((f) => {
       const lot = f.lots.filter((l) => l.use_by && l.use_by <= soon && !l.reserve && l.left !== 0 && (!f.needed.length || l.too_late_for.length) && !(l.best_before && l.use_by < date)).sort((a, b) => a.use_by!.localeCompare(b.use_by!))[0];
@@ -310,7 +341,7 @@ export class Plan extends Tables {
       const left = supplies.get(s.id);
       return left?.low && (sunday || left.doses <= 3) ? [lowText(s, left.doses)] : [];
     });
-    return { date, meals, use_up, thaw: [...new Set(thaw)], take, low, tasks: this.tasksBetween(next, next).filter((t) => t.status === 'open' && t.time && t.time < '10:00') };
+    return { date, meals, ahead, use_up, thaw: [...new Set(thaw)], take, low, tasks: this.tasksBetween(next, next).filter((t) => t.status === 'open' && t.time && t.time < '10:00') };
   }
 
   // ---------- supplements and medicines ----------

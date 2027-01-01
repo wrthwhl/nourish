@@ -1,13 +1,13 @@
 // Today: how far the day is, and what the next meal needs.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Ahead, DayView, MealView } from '../../server/plan.ts';
+import type { Ahead, DayView, MealView, Tonight } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { drawingOf } from '../../shared/drawing.ts';
 import { dayMacros, today } from '../../shared/plan.ts';
-import { WORDS, missingText, partsOf, wordOf } from '../../shared/today.ts';
+import { WORDS, missingText, partsOf, startAt, wordOf } from '../../shared/today.ts';
 import type { Thaw } from '../../shared/stock.ts';
 import { inAll } from './along.tsx';
-import { load, post, useData, useShared } from './data.ts';
+import { load, post, useData, useLocal, useShared } from './data.ts';
 import { Drawing } from './drawing.tsx';
 import { makes } from './meals.tsx';
 import { Link } from './nav.tsx';
@@ -35,13 +35,32 @@ export function SoFar({ day }: { day: DayView }) {
 }
 
 /** The next meal shows a little more in its own place in the list: its foods, and the way to the first step. */
-export function NextMore({ meal }: { meal: MealView }) {
+export function NextMore({ meal, takes }: { meal: MealView; /** Minutes until it is ready. */ takes?: number }) {
+  const start = startAt(meal.time?.time, takes);
   return (
     <div class="next-more">
+      {takes && <p>{start ? <><b>Start at {start}</b>, it takes {takes} min</> : `Takes ${takes} min`}</p>}
       <Parts key={meal.id} id={meal.id} version={`${meal.version}`} />
       {meal.note && <p class="quiet">{meal.note}</p>}
       {(meal.can_cook || makes(meal)) && <Link class="button primary" to={`/meal/${meal.id}/cook`}>Prepare now</Link>}
     </div>
+  );
+}
+
+/** A step for the evening before. The tick is only on this phone: nothing else depends on it. */
+export function TonightRow({ tonight: t }: { tonight: Tonight }) {
+  const [done, setDone] = useLocal<{ text: string }>(`tonight.${t.key}`, { text: '' });
+  const on = done.text === t.text;
+  return (
+    <li class={`task ${on ? 'eaten' : ''}`}>
+      <div class="thaw">
+        <button class="mark" role="checkbox" aria-checked={on} aria-label={t.text} onClick={() => setDone({ text: on ? '' : t.text })}><span>{on && '✓'}</span></button>
+        <div class="name">
+          <span class="title">{t.text}</span>
+          <small class="sum">This evening, for tomorrow: {t.meal.title}{t.hint && `. ${t.hint}`}</small>
+        </div>
+      </div>
+    </li>
   );
 }
 

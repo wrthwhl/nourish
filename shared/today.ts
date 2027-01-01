@@ -72,8 +72,14 @@ export function howOf(parts: Part[], sources: Record<string, Source>): How {
   const words = parts.flatMap((p) => p.items.map((i) => wordOf(p, i, sources[i.key])));
   return words.includes('Cook') ? 'cook' : words.some((w) => w !== 'Add') ? 'warm' : 'nothing';
 }
-/** In a few words. A time only when the plan has one: times of steps are never added up. */
-export const howText = (how: How, start_min: number | null = null) => (how === 'nothing' ? 'nothing to cook' : start_min ? `${start_min} min` : how === 'warm' ? 'only to warm' : 'to cook');
+/** In a few words. `takes`: worked out from steps that run side by side. Without it only a time from the plan counts: times of steps are never just added up. */
+export const howText = (how: How, start_min: number | null = null, takes?: number) => (how === 'nothing' ? 'nothing to cook' : takes || start_min ? `${takes || start_min} min` : how === 'warm' ? 'only to warm' : 'to cook');
+/** When to begin, so that it is ready at its time: "18:46". null: no time in the plan, or not known how long it takes. */
+export function startAt(time: string | null | undefined, takes: number | null | undefined): string | null {
+  if (!time || !takes) return null;
+  const at = (min(time) - takes + 24 * 60) % (24 * 60);
+  return `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`;
+}
 /** "3 eaten, 1 skipped": what is folded away. */
 export function doneText(states: string[]): string {
   return (['eaten', 'done', 'skipped', 'dropped'] as const).flatMap((s) => { const n = states.filter((x) => x === s).length; return n ? [`${n} ${s === 'dropped' ? 'not needed' : s}`] : []; }).join(', ');

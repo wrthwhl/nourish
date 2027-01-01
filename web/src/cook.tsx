@@ -45,7 +45,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
   const [view, setView] = useState<View>('step');
   const all = recipe.steps.map((_, i) => i);
   const short = all.filter((i) => !isBatch(recipe.steps[i]!.phase));
-  const canFilter = short.length > 0 && short.length < all.length;
+  const canFilter = short.length > 0 && all.some((i) => isBatch(recipe.steps[i]!.phase) && !recipe.steps[i]!.work?.evening);
   const chosen = canFilter && progress.finishOnly ? short : all;
   // Steps for food this meal leaves out. Each is named in the step after it, because something added may need the same step.
   const [opened, setOpened] = useState<number[]>([]);
