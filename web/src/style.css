@@ -371,7 +371,7 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .confirm { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .confirm .name { line-height: 1.25; }
 .which { padding: 10px 14px; }
-.which .confirm { flex-wrap: wrap; }
+.which .confirm, .ask .confirm { flex-wrap: wrap; }
 .confirm button:not(.link) { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 0 14px; font-weight: 700; }
 .confirm button[aria-pressed='true'] { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
 .ask { border-left: 3px solid var(--acc); padding-left: 12px; margin: 8px 0; }

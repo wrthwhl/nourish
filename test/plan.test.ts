@@ -197,3 +197,26 @@ test("what undoes Marco's own change comes back with it", () => {
   plan.change(plan.change([{ kind: 'day', id: M, data: { type: 'gym' } }]));
   assert.equal(plan.week(M).days.find((d) => d.date === M)!.type, null);
 });
+
+test('a meal goes where it belongs in the day', () => {
+  const [A, B] = [addDays(today(), 10), addDays(today(), 11)];
+  const names = (date: string) => { const d = plan.week(date).days.find((x) => x.date === date)!; return [...d.meals.map((m) => ({ n: m.role, p: m.position })), ...d.tasks.map((t) => ({ n: t.title, p: t.position }))].sort((a, b) => a.p - b.p).map((x) => x.n); };
+  const meal = (id: string, date: string, role: string, more = {}) => ({ kind: 'meal', id, data: { date, role, ...more } });
+  plan.change([meal('p1', A, 'Breakfast'), meal('p2', A, 'Dinner')]);
+  plan.change([meal('p3', A, 'Lunch')]);
+  assert.deepEqual(names(A), ['Breakfast', 'Lunch', 'Dinner']);
+  plan.change([{ kind: 'task', id: 'pt', data: { date: A, title: 'Thaw', time: '13:00' } }]);
+  plan.change([meal('p4', B, 'Lunch'), meal('p5', B, 'Dinner')]);
+  const back = plan.change([{ kind: 'meal', id: 'p4', base_version: 1, data: { date: A } }]);
+  assert.deepEqual(names(A), ['Breakfast', 'Lunch', 'Lunch', 'Thaw', 'Dinner']);
+  plan.change(back);
+  assert.deepEqual([names(A), names(B)], [['Breakfast', 'Lunch', 'Thaw', 'Dinner'], ['Lunch', 'Dinner']]);
+  plan.change([meal('p6', A, 'Something')]);
+  assert.equal(names(A).at(-1), 'Something', 'a name that says no time goes last');
+  plan.change([meal('p7', B, 'Something'), { kind: 'meal_time', id: 'p7', data: { time: '15:00' } }]);
+  assert.deepEqual(names(B), ['Lunch', 'Something', 'Dinner'], 'its own time counts');
+  const c = plan.propose([meal('p8', B, 'Breakfast')], 'More to eat', false);
+  assert.deepEqual(c.meals.map((m) => m.id), ['p8'], 'a suggestion only names the new meal');
+  plan.resolve(c.id, 'accept');
+  assert.deepEqual(names(B), ['Breakfast', 'Lunch', 'Something', 'Dinner']);
+});

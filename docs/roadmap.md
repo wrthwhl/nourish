@@ -421,6 +421,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 
 ## Planning the week (flow review, Jan 2)
 - [x] Undo for a few seconds after your own changes: a meal moved or removed, another amount, more servings, gym or rest day, another order of the day
+- [x] A new or moved meal goes where it belongs in the day, lunch before dinner. If that day has the same meal already, the app offers to swap the two
 
 ## The same rules on every page (Marco, Jan 1)
 What the cook flow taught, applied to all other pages: lists instead of cards, one yellow button, red only where something has to be done, nothing cut off.

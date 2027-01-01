@@ -2,7 +2,7 @@
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { IngredientView, RecipeSummary, RecipeView } from '../../server/db.ts';
-import type { KitchenView, MealView } from '../../server/plan.ts';
+import type { KitchenView, MealView, WeekView } from '../../server/plan.ts';
 import { formatFood, stepKeys } from '../../shared/amounts.ts';
 import { drawingOf } from '../../shared/drawing.ts';
 import { isDish, measure } from '../../shared/macros.ts';
@@ -154,7 +154,8 @@ function CookMeal({ meal, progress, update: save }: { meal: MealView; progress: 
 function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { rest: Rest[]; setRest: (rest: Rest[]) => void; meal: MealView; error?: string; cooked: boolean; later: () => void; choices: Record<string, PotFor>; choose: (choices: Record<string, PotFor>) => void }) {
   const week = weekPath(meal.date);
   const { message, busy, set, setUndo, setFoods, setAmount, eaten } = useMealEdit(meal);
-  const removing = useChange(week);
+  const removing = useChange(`meals/${meal.id}`, week);
+  const [taken, setTaken] = useState<{ date: string; other: MealView }>();
   const [adding, setAdding] = useState(false);
   const [sure, setSure] = useState(false);
   const { recipe } = meal;
@@ -164,6 +165,20 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
   const own = eaten ? [] : (meal.along ?? []).flatMap((a) => { const f = meal.fresh?.find((x) => x.recipe.id === a.component_id); return f ? [{ ...a, own: f.g }] : []; });
   const lost = meal.changes.filter((c) => !recipe.items.some((i) => i.key === c.key));
 
+  const moveTo = async (date: string) => { if (await setUndo(`Moved to ${longDate(date)}`, { date })) setTaken(undefined); };
+  /** A day with the same meal already: two dinners are seldom meant. */
+  const move = async (date: string) => {
+    if (date === meal.date) return setTaken(undefined);
+    const there = (await load<WeekView>(weekPath(date)).catch(() => undefined))?.days.find((d) => d.date === date)?.meals;
+    const other = eaten ? undefined : there?.find((m) => !m.eaten && m.role.toLowerCase() === meal.role.toLowerCase());
+    return other ? setTaken({ date, other }) : moveTo(date);
+  };
+  const swapWith = async () => {
+    const { date, other } = taken!;
+    if (await removing.changeUndo(`Swapped with ${other.recipe.title}`,
+      { kind: 'meal', id: meal.id, base_version: meal.version, data: { date, position: other.position } },
+      { kind: 'meal', id: other.id, base_version: other.version, data: { date: meal.date, position: meal.position } })) setTaken(undefined);
+  };
   const remove = async () => {
     if (await removing.changeUndo(`Removed: ${meal.recipe.title}`, { kind: 'meal', id: meal.id, base_version: meal.version, data: null })) goUp(`/day/${meal.date}`);
   };
@@ -227,7 +242,17 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
         {!meal.note && note}
       </div>
       <section class="card">
-        <label class="field">Day<input type="date" value={meal.date} onChange={(e) => e.currentTarget.value && setUndo(`Moved to ${longDate(e.currentTarget.value)}`, { date: e.currentTarget.value })} /></label>
+        <label class="field">Day<input type="date" value={taken?.date ?? meal.date} onChange={(e) => e.currentTarget.value && move(e.currentTarget.value)} /></label>
+        {taken && (
+          <div class="ask">
+            <p><b>{longDate(taken.date)} already has {withArticle(taken.other.role)}:</b> {taken.other.recipe.title}</p>
+            <div class="confirm">
+              <button disabled={busy} onClick={swapWith}>Swap the two</button>
+              <button disabled={busy} onClick={() => moveTo(taken.date)}>Have both</button>
+              <button class="link" onClick={() => setTaken(undefined)}>Cancel</button>
+            </div>
+          </div>
+        )}
         <div class="row">
           {sure ? <><span>Remove this meal?</span><button class="danger" onClick={remove}>Remove</button><button class="link" onClick={() => setSure(false)}>Keep</button></>
             : <button class="danger" onClick={() => setSure(true)}>Remove from the plan</button>}
@@ -262,6 +287,8 @@ function Row({ meal, item, busy, save }: { meal: MealView; item: Item; busy: boo
     </div>
   );
 }
+
+const withArticle = (role: string) => `${/^[aeiou]/i.test(role) ? 'an' : 'a'} ${role.toLowerCase()}`;
 
 type Food = { id: string; name: string; component: boolean; units: Unit[] };
 

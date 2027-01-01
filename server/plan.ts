@@ -1056,7 +1056,49 @@ export class Plan extends Tables {
     });
   }
 
-  private apply(changes: PlanChange[]): Applied[] {
+  /**
+   * A new meal, or one on another day, goes where its time or its role belongs: lunch before dinner. Meals have whole numbers as places,
+   * so what comes after it may have to make room. Done when it is saved, so a suggestion does not name meals that only move up.
+   */
+  private inPlace(changes: PlanChange[]): PlanChange[] {
+    const out = [...changes];
+    for (const [i, c] of changes.entries()) {
+      if (c.kind !== 'meal' || !c.data || c.data.position !== undefined) continue;
+      const old = this.read('meal', c.id!) as Meal | undefined;
+      const date = c.data.date ?? old?.date;
+      if (!date || old?.date === date) continue;
+      const clock = out.find((x) => x.kind === 'meal_time' && x.id === c.id)?.data as { time?: string | null } | null | undefined;
+      // A snack has no usual place: it goes last, as anything without a time.
+      const role = /snack/i.test(c.data.role ?? old?.role ?? '') ? '' : c.data.role ?? old?.role ?? '';
+      const time = clock?.time ?? (this.read('meal_time', c.id!) as MealTime | undefined)?.time ?? usualTime(role);
+      if (!time) continue;
+      // The day as it will be: without what leaves it, with what came before in this list.
+      const day = new Map(this.placed(date, c.id).map((p) => [p.id, p]));
+      for (const x of out) {
+        if ((x.kind !== 'meal' && x.kind !== 'task') || x === c) continue;
+        const d = x.data as { date?: string; position?: number; role?: string } | null;
+        const there = day.get(x.id!);
+        if (!d || (d.date && d.date !== date)) day.delete(x.id!);
+        else if (d.position !== undefined && (there || d.date === date)) day.set(x.id!, { time: null, role: d.role, ...there, id: x.id!, kind: x.kind, position: d.position });
+      }
+      const others = [...day.values()];
+      const at = placeFor(time, others);
+      const next = Math.min(...others.filter((o) => o.position > at).map((o) => o.position));
+      const position = Number.isInteger(at) ? at : Math.floor(at) + 1;
+      if (position >= next) for (const o of others) {
+        if (o.position < next) continue;
+        const n = out.findIndex((x) => x.kind === o.kind && x.id === o.id);
+        const moved = { position: o.position + 1 };
+        if (n >= 0) out[n] = { ...out[n]!, data: { ...out[n]!.data, ...moved } } as PlanChange;
+        else out.push({ kind: o.kind, id: o.id, base_version: this.read(o.kind, o.id)!.version, data: moved } as PlanChange);
+      }
+      out[i] = { ...c, data: { ...c.data, position } };
+    }
+    return out;
+  }
+
+  private apply(wanted: PlanChange[]): Applied[] {
+    const changes = this.inPlace(wanted);
     // A batch entered by mistake goes together with its boxes.
     const wrong = changes.filter((c) => c.kind === 'batch' && c.data === null).map((c) => c.id);
     const boxes = this.rows<Lot>('stock').filter((l) => wrong.includes(l.batch_id!) && !changes.some((c) => c.id === l.id)).map((l): PlanChange => ({ kind: 'stock', id: l.id, base_version: l.version, data: null }));
@@ -1252,10 +1294,10 @@ export class Plan extends Tables {
   }
 
   /** What already has a place on a day. */
-  private placed(date: string, except?: string): Placed[] {
+  private placed(date: string, except?: string): (Placed & { id: string; kind: 'meal' | 'task' })[] {
     // A snack has no usual place, so the time it was eaten counts.
-    return this.all(`SELECT m.id, m.position, m.role, t.time, CASE WHEN m.role LIKE '%snack%' THEN e.at END AS at FROM meals m LEFT JOIN meal_times t ON t.id = m.id AND t.deleted_at IS NULL LEFT JOIN meals_eaten e ON e.id = m.id AND e.deleted_at IS NULL WHERE m.date = ? AND m.deleted_at IS NULL
-      UNION ALL SELECT id, position, NULL, time, NULL FROM tasks WHERE date = ? AND deleted_at IS NULL`, date, date).filter((r) => r.id !== except).map(({ at, ...r }) => ({ ...r, time: r.time ?? (at && clockNow(new Date(at))) }) as Placed);
+    return this.all(`SELECT m.id, 'meal' AS kind, m.position, m.role, t.time, CASE WHEN m.role LIKE '%snack%' THEN e.at END AS at FROM meals m LEFT JOIN meal_times t ON t.id = m.id AND t.deleted_at IS NULL LEFT JOIN meals_eaten e ON e.id = m.id AND e.deleted_at IS NULL WHERE m.date = ? AND m.deleted_at IS NULL
+      UNION ALL SELECT id, 'task', position, NULL, time, NULL FROM tasks WHERE date = ? AND deleted_at IS NULL`, date, date).filter((r) => r.id !== except).map(({ at, ...r }) => ({ ...r, time: r.time ?? (at && clockNow(new Date(at))) }) as Placed & { id: string; kind: 'meal' | 'task' });
   }
 
   private checkMeal(m: MealData) {
