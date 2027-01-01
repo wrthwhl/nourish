@@ -439,6 +439,7 @@ What the cook flow taught, applied to all other pages: lists instead of cards, o
 - [x] While cooking and on the page of a task there is one yellow button, and Claude's button covers nothing
 - [x] A pack or box no meal uses offers what else to do with it on its own page too
 - [x] The pantry shows peppers and the like in pieces and lets you count them that way
+- [x] New pictures for the README, always as if it were half past five. The made-up Claude of the demo reads steps with several lines again, so "I want something smaller" works there
 
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)
