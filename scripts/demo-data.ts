@@ -214,6 +214,7 @@ export function demo(store: Store, plan: Plan) {
   plan.change([
     { kind: 'task', id: 'demo-lunchbox', data: { date: day(0), title: 'Put the lunch box next to the keys', time: '21:00' } },
     { kind: 'task', id: 'demo-shop', data: { date: day(1), title: 'Shop for the next days', about: 'shop', time: '17:00' } },
+    { kind: 'task', id: 'demo-shop-again', data: { date: day(4), title: 'Shop again', about: 'shop' } },
     { kind: 'task', id: 'demo-lentils', data: { date: day(3), title: 'Cook a new pot of lentils', recipe_id: 'cooked-lentils', time: '18:00' } },
     { kind: 'meal_time', id: `${day(0)}-dinner`, data: { time: '19:00', start_min: 25 } },
   ]);

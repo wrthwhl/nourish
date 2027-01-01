@@ -224,12 +224,15 @@ export function talkContext(app: App, screen: Screen): TalkContext {
     return '';
   };
   const lines = kitchen.shopping.lines.flatMap((l) => (clean(l.name) ? [`${l.name}${l.ingredient_id ? ` [${l.ingredient_id}]` : ''}${l.buy ? `: ${formatFood(l.buy.amount, l.buy.unit, false)}` : ''}${l.shopping_id ? ` [item ${l.shopping_id}]` : ''}`] : []));
+  const { trips, no_trip } = kitchen.shopping;
+  const named = (list: { name: string }[]) => list.map((l) => l.name).filter(clean).join(', ') || 'nothing';
+  const byTrip = !trips.length ? '' : `\nBy shopping trip:\n${trips.map((t) => `[task ${t.id}] ${t.date}${t.time ? ` ${t.time}` : ''}: ${named(t.lines)}`).join('\n')}${no_trip.length ? `\nNo trip brings this in time: ${no_trip.filter((l) => clean(l.name)).map((l) => `${l.name} for ${l.why.join(', ')}`).join('; ')}` : ''}`;
   const text = [
     eye.now(), eye.rules(),
     `# Plan\n${days.map((d) => eye.dayText(d, portions, true)).join('\n\n')}`, ...eye.open(),
     ...(kitchen.open.length ? [`# Past meals not marked as eaten or skipped yet\n${kitchen.open.map((m) => `[meal ${m.id}] ${clean(m.role)}, ${m.date}: ${clean(m.title)}`).join('\n')}`] : []),
     `# Pantry\n${kitchen.foods.flatMap((f) => pantry(f, true) ?? []).filter(clean).join('\n')}`,
-    `# Shopping list\n${lines.join('\n') || 'empty'}`,
+    `# Shopping list\n${lines.join('\n') || 'empty'}${byTrip}`,
     `# Values\n${eye.values(known).join('\n')}`,
     `# Other foods the app knows, not at home\n${rest.map((i) => `${i.name} [${i.id}]: ${eye.perAmount(i)}`).join('\n') || 'none'}`,
     eye.recipes(), page(),

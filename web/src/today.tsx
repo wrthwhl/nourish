@@ -4,14 +4,14 @@ import type { Ahead, DayView, MealView, Tonight } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { drawingOf } from '../../shared/drawing.ts';
 import { dayMacros, today } from '../../shared/plan.ts';
-import { WORDS, missingText, partsOf, startAt, wordOf } from '../../shared/today.ts';
+import { WORDS, missingText, partsOf, startAt, toBuyText, wordOf } from '../../shared/today.ts';
 import type { Thaw } from '../../shared/stock.ts';
 import { inAll } from './along.tsx';
 import { load, post, useData, useLocal, useShared } from './data.ts';
 import { Drawing } from './drawing.tsx';
 import { makes } from './meals.tsx';
 import { Link } from './nav.tsx';
-import { Bar, range, shortDate, shown, useChange } from './plan.tsx';
+import { Bar, onDay, range, shortDate, shown, useChange } from './plan.tsx';
 import { allThatIsLeft, namedAmount, shortName } from './recipe.tsx';
 import { offerUndo } from './undo.tsx';
 
@@ -137,6 +137,7 @@ function Parts({ id, version }: { id: string; version: string }) {
             word !== 'Thaw' && from?.place === 'freezer' && 'from the freezer',
           ].filter(Boolean);
           const missing = missingText(meal.lacks?.[i.key], meal.recipe.names[i.key]);
+          notes.push(...toBuyText(meal.lacks?.[i.key], meal.recipe.names[i.key]!, onDay));
           return (
             <p key={i.key}>{namedAmount(meal.recipe, i, meal.servings)}{notes.length > 0 && <small class="quiet"> {notes.join(' · ')}</small>}{missing.length > 0 && <small class="bad"> {missing.join(' · ')}</small>}
               {/* A frozen box: warm it as it is, or cook the food fresh. */}

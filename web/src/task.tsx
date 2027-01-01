@@ -70,6 +70,7 @@ export function TaskForm({ task, date }: { task?: Task; date: string }) {
       <Back to={back} />
       <h1>{task ? 'Task' : `New task, ${shortDate(date)}`}</h1>
       {message && <p class="bad" role="alert">{message}</p>}
+      {task?.about === 'shop' && task.status === 'open' && <button class="primary" onClick={() => go(`/shopping/${task.id}`)}>Open its list ▸</button>}
       {task && (stores ? <button class="primary" onClick={() => go(`/prep/task/${task.id}`)}>Start prep ▸</button>
         : task.recipe_id ? <button class="primary" onClick={() => go(`/r/${task.recipe_id}/cook`)}>Cook ▸</button>
         : task.about === 'prep' && task.status === 'open' && <button class="link" onClick={() => go(`/prep/task/${task.id}`)}>Start a prep session ▸</button>)}
@@ -81,7 +82,7 @@ export function TaskForm({ task, date }: { task?: Task; date: string }) {
         <label class="field wide">What<input required value={draft.title} onInput={(e) => set({ title: e.currentTarget.value })} /></label>
         <label class="field">Day<input type="date" required value={draft.date} onInput={(e) => set({ date: e.currentTarget.value })} /></label>
         <WhenFields value={draft} set={set} />
-        {!draft.time && <p class="quiet">Without a time there is no reminder.</p>}
+        {!draft.time && <p class="quiet">Without a time there is no reminder.{draft.about === 'shop' && ' The list then covers dinner that day and everything later.'}</p>}
         <div class="choice" role="group" aria-label="Kind">
           <button type="button" aria-pressed={draft.about === 'prep'} onClick={() => set({ about: 'prep' })}>Prep</button>
           <button type="button" aria-pressed={draft.about === 'shop'} onClick={() => set({ about: 'shop' })}>Shopping</button>
@@ -119,7 +120,8 @@ export function LateTasks({ tasks, reload }: { tasks: Task[]; reload: string }) 
         <div key={t.id}>
           <div>{t.title} <small class="quiet">{shortDate(t.date)}</small></div>
           <div class="confirm">
-            <button disabled={busy} aria-label={`Done: ${t.title}`} onClick={() => set(t, { status: 'done' })}>Done</button>
+            {t.about === 'shop' ? <button aria-label={`Bought: ${t.title}`} onClick={() => go('/shopping/all')}>Bought it</button>
+              : <button disabled={busy} aria-label={`Done: ${t.title}`} onClick={() => set(t, { status: 'done' })}>Done</button>}
             <button disabled={busy} aria-label={`Do today: ${t.title}`} onClick={() => set(t, { date: today(), time: null })}>Today</button>
             <button disabled={busy} aria-label={`Drop: ${t.title}`} onClick={() => set(t, { status: 'dropped' })}>Drop</button>
           </div>

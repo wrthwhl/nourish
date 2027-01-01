@@ -3,18 +3,23 @@ import { useState } from 'preact/hooks';
 import type { KitchenView } from '../../server/plan.ts';
 import { PLACES, type Place } from '../../shared/schema.ts';
 import { briefly, bySection } from '../../shared/shopping.ts';
-import type { Bought, Line } from '../../shared/stock.ts';
+import { addDays, today } from '../../shared/plan.ts';
+import { timeText } from '../../shared/reminders.ts';
+import type { Bought, Line, Trip } from '../../shared/stock.ts';
 import { ConfirmCard } from './confirm.tsx';
 import { MissingDates } from './dates.tsx';
 import { SECTION } from './ingredients.tsx';
-import { Link } from './nav.tsx';
+import { Link, weekPath } from './nav.tsx';
+import { openTalk, type TalkData } from './talk.tsx';
 import { forget, parseNumber, useData, useLocal } from './data.ts';
-import { Suggestions, newId, useChange } from './plan.tsx';
+import { Suggestions, newId, onDay, shortDate, useChange } from './plan.tsx';
 import { Fixes } from './fixes.tsx';
 import { NoMealYet } from './unplanned.tsx';
 import { PLACE, Pick, Tabs, amount, mealText, swissDay } from './stock.tsx';
 
-export function ShoppingPage() {
+/** `list`: the id of a trip, or "all" for everything together. */
+export function ShoppingPage({ list: start }: { list?: string }) {
+  const [view, setView] = useState(start);
   const [until, setUntil] = useState('');
   const path = until ? `kitchen?until=${until}` : 'kitchen';
   const { data, error } = useData<KitchenView>(path);
@@ -26,15 +31,21 @@ export function ShoppingPage() {
   const [buying, setBuying] = useState(false);
   /** What was just put away, in words. */
   const [stored, setStored] = useState<string[]>([]);
+  /** The trip that was just used, while something is still on its list. */
+  const [used, setUsed] = useState<string>();
   /** The missing dates were put off. */
   const [later, setLater] = useState(false);
   if (!data) return <><Tabs shopping /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
-  const { lines, unsure } = data.shopping;
+  const { unsure, trips, no_trip, asked } = data.shopping;
+  const trip = view === 'all' ? undefined : trips.find((t) => t.id === view) ?? trips[0];
+  const lines = trip?.lines ?? data.shopping.lines;
+  /** Each trip has its own ticks: the same food can be on two lists. */
+  const keyOf = (l: Line) => (trip ? `${trip.id}/${l.key}` : l.key);
   const { dates } = data;
-  const chosen = lines.filter((l) => ticked.includes(l.key));
-  const groups = bySection(lines.filter((l) => !ticked.includes(l.key)));
+  const chosen = lines.filter((l) => ticked.includes(keyOf(l)));
+  const groups = bySection(lines.filter((l) => !ticked.includes(keyOf(l))));
   /** Forgets ticks of what is no longer on the list. */
-  const tick = (key: string) => setTicks({ ticked: ticked.includes(key) ? ticked.filter((k) => k !== key) : [...ticked.filter((k) => lines.some((l) => l.key === k)), key] });
+  const tick = (key: string) => setTicks({ ticked: ticked.includes(key) ? ticked.filter((k) => k !== key) : [...ticked.filter((k) => data.shopping.lines.some((l) => l.key === k || k.endsWith(`/${l.key}`))), key] });
   const extra = (d: object) => change({ kind: 'shopping', id: newId(), data: d }).then((ok) => ok && setAdding(false));
   const remove = (l: Line) => {
     const row = data.items.find((i) => i.id === l.shopping_id)!;
@@ -43,13 +54,13 @@ export function ShoppingPage() {
   const rows = (list: Line[]) => (
     <ul class="rows">
       {list.map((l) => {
-        const on = ticked.includes(l.key);
+        const on = ticked.includes(keyOf(l));
         const shown = open === l.key;
         const extraRow = data.items.find((i) => i.id === l.shopping_id)?.wanted;
         return (
           <li key={l.key}>
             <div class={`tickable ${on}`}>
-              <button class="tick" role="checkbox" aria-checked={on} aria-label={`In the basket: ${l.name}`} onClick={() => tick(l.key)}>{on && '✓'}</button>
+              <button class="tick" role="checkbox" aria-checked={on} aria-label={`In the basket: ${l.name}`} onClick={() => tick(keyOf(l))}>{on && '✓'}</button>
               <button class="line" aria-expanded={shown} onClick={() => setOpen(shown ? '' : l.key)}>
                 <span class="name"><b>{l.name}</b><small>{briefly(l).join(' · ')}</small></span>
                 <b class="much">{l.packs ? `${l.packs} ${l.packs === 1 ? 'pack' : 'packs'}` : l.buy ? `${l.about ? '~' : ''}${amount(l.buy)}` : l.if_eaten ? amount(l.if_eaten) : ''}</b>
@@ -73,26 +84,47 @@ export function ShoppingPage() {
       })}
     </ul>
   );
-  if (buying && chosen.length) return <BoughtForm lines={chosen} kitchen={data} path={path} close={(done) => { setBuying(false); setLater(false); setStored(done ?? []); if (done) setTicks({ ticked: [] }); }} />;
+  // Everything of this trip is bought, or a trip nobody answered is now answered: it is done.
+  const ends = trip ? (chosen.length === lines.length ? trip.id : undefined) : asked[0]?.id;
+  if (buying && chosen.length) return <BoughtForm lines={chosen} kitchen={data} trip={ends} reload={[path, 'today', weekPath(trip?.date), weekPath()]} close={(done) => {
+    setBuying(false);
+    setLater(false);
+    setStored(done ?? []);
+    if (!done) return;
+    setTicks({ ticked: [] });
+    setUsed(ends ? undefined : trip?.id);
+  }} />;
+  const open_trip = trips.find((t) => t.id === used);
   return (
     <>
       <Tabs shopping />
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {message && <p class="bad" role="alert">{message}</p>}
       {stored.length > 0 && <section class="card" role="status"><p>{stored.map((s) => <span class="note" key={s}>✓ {s}</span>)}</p>{(later || !dates.length) && <button class="link" onClick={() => setStored([])}>OK</button>}</section>}
+      {stored.length > 0 && open_trip && open_trip.lines.length > 0 && <TripDone trip={open_trip} reload={['kitchen', path]} close={() => setUsed(undefined)} />}
       <Fixes reload={[path]} />
       {stored.length > 0 && !later && dates.length > 0 && <section><h2>{dates.length === 1 ? 'One date is missing' : `${dates.length} dates are missing`}</h2><MissingDates list={dates} reload={[path]} /><p class="add-row"><button onClick={() => setLater(true)}>Later</button></p></section>}
       {stored.length > 0 && (later || !dates.length) && <NoMealYet list={data.unplanned.filter((u) => u.fresh && !u.item.component_id)} reload={[path]} />}
+      {asked.length > 0 && <Asked trip={asked[0]!} reload={['kitchen', path]} bought={() => setView('all')} />}
       <ConfirmCard meals={data.open} reload={[path]} folded />
       <Suggestions changes={data.changes} reload={path} />
-      <label class="field">For meals until<input type="date" min={data.today} value={data.until} onChange={(e) => { forget('kitchen?'); setUntil(e.currentTarget.value); }} /></label>
+      {trips.length > 0 && (
+        <div class="choice" role="group" aria-label="Shopping trip">
+          {trips.map((t) => <button key={t.id} aria-pressed={t === trip} onClick={() => setView(t.id)}>{t.date === data.today ? 'Today' : shortDate(t.date)} ({t.lines.length})</button>)}
+          <button aria-pressed={!trip} onClick={() => setView('all')}>All ({data.shopping.lines.length})</button>
+        </div>
+      )}
+      {trip && <p class="quiet">{[trip.title, timeText(trip), trip.note].filter(Boolean).join(' · ')} <Link class="link" to={`/task/${trip.id}`}>Change</Link></p>}
+      {trip && no_trip.length > 0 && <NoTrip lines={no_trip} today={data.today} reload={['kitchen', path]} />}
+      {!trip && <label class="field">For meals until<input type="date" min={data.today} value={data.until} onChange={(e) => { forget('kitchen?'); setUntil(e.currentTarget.value); }} /></label>}
       {lines.length > 0 && <div class="basket"><div class="bar" aria-hidden="true"><i style={{ width: `${(chosen.length / lines.length) * 100}%` }} /></div><small class="quiet" role="status">{chosen.length} of {lines.length} in the basket</small></div>}
       {groups.map(([s, list]) => <section key={s}>{(groups.length > 1 || s !== 'other') && <h2 class="aisle">{SECTION[s]}</h2>}{rows(list)}</section>)}
       {chosen.length > 0 && <section class="in-basket"><h2 class="aisle">In the basket</h2>{rows(chosen)}</section>}
-      {!lines.length && <p class="message">{data.foods.length ? 'Nothing to buy.' : 'Enter what is in your pantry first, then the list shows what is missing.'}</p>}
+      {!lines.length && <p class="message">{data.foods.length ? (trip ? 'Nothing to buy on this trip.' : 'Nothing to buy.') : 'Enter what is in your pantry first, then the list shows what is missing.'}</p>}
       <div style={{ marginTop: '12px' }}>
         {adding ? <section class="card"><Pick placeholder="What do you need?" pick={(i) => extra({ ingredient_id: i.id })} other={(name) => extra({ name })} /><button class="link" onClick={() => setAdding(false)}>Cancel</button></section>
           : <p class="add-row"><button onClick={() => setAdding(true)}>+ Item</button></p>}
+        <NewTrip first={!trips.length} day={addDays(data.today, 1)} reload={['kitchen', path]} />
       </div>
       {unsure.length > 0 && (
         <details class="card" open={unsure.length <= 6}>
@@ -106,11 +138,80 @@ export function ShoppingPage() {
   );
 }
 
+/** A trip of a past day. What was on its list counts as missing until Marco says so. */
+function Asked({ trip: t, reload, bought }: { trip: { id: string; version: number; title: string; date: string }; reload: string[]; bought: () => void }) {
+  const { message, busy, change } = useChange(...reload, 'today', weekPath(t.date), weekPath());
+  const [ticking, setTicking] = useState(false);
+  const set = (data: object) => change({ kind: 'task', id: t.id, base_version: t.version, data });
+  return (
+    <section class="ask">
+      <p><b>{ticking ? 'Tick what you bought' : `Did you go shopping ${onDay(t.date)}?`}</b></p>
+      {message && <p class="bad" role="alert">{message}</p>}
+      {!ticking && <div class="confirm">
+        <button onClick={() => { setTicking(true); bought(); }}>Yes</button>
+        <button disabled={busy} onClick={() => set({ date: today(), time: null })}>I go today</button>
+        <button disabled={busy} onClick={() => set({ status: 'dropped' })}>No, drop it</button>
+      </div>}
+    </section>
+  );
+}
+
+/** Not everything on the list was bought. */
+function TripDone({ trip: t, reload, close }: { trip: Trip; reload: string[]; close: () => void }) {
+  const { message, busy, change } = useChange(...reload, 'today', weekPath(t.date));
+  return (
+    <section class="ask">
+      <p><b>{t.lines.length} still on this list. Is the trip done?</b></p>
+      {message && <p class="bad" role="alert">{message}</p>}
+      <div class="confirm">
+        <button disabled={busy} onClick={async () => { if (await change({ kind: 'task', id: t.id, base_version: t.version, data: { status: 'done' } })) close(); }}>Yes, done</button>
+        <button onClick={close}>Not yet</button>
+      </div>
+    </section>
+  );
+}
+
+/** Missing for meals before the first trip that could bring it. */
+function NoTrip({ lines, today: now, reload }: { lines: Line[]; today: string; reload: string[] }) {
+  const { data: claude } = useData<TalkData>('talk');
+  const meals = [...new Set(lines.flatMap((l) => l.why))].sort((a, b) => a.slice(-10).localeCompare(b.slice(-10)));
+  const first = meals[0]?.slice(-10) ?? now;
+  return (
+    <section class="ask">
+      <p><b>No trip brings this in time</b></p>
+      {lines.map((l) => <div class="item" key={l.key}><div class="name">{l.name}<small class="note">{l.why.map(mealText).join(' · ')}</small></div><b>{l.buy ? `${l.about ? '~' : ''}${amount(l.buy)}` : l.if_eaten ? amount(l.if_eaten) : ''}</b></div>)}
+      <NewTrip day={first < now ? now : first} reload={reload} />
+      {claude?.ready && <p><button class="link" onClick={() => openTalk(`No shopping trip brings ${lines.map((l) => l.name).join(', ')} in time for ${meals.map(mealText).join('; ')}. What could I cook instead, or which meals could I move?`)}>Ask Claude for another meal</button></p>}
+    </section>
+  );
+}
+
+/** `first`: none is planned yet. */
+function NewTrip({ day, first, reload }: { day: string; first?: boolean; reload: string[] }) {
+  const [date, setDate] = useState<string>();
+  const [time, setTime] = useState('');
+  const { message, busy, change } = useChange(...reload, 'today', weekPath(date ?? day));
+  if (date === undefined) return <><p class="add-row"><button onClick={() => setDate(day)}>+ Shopping trip</button></p>{first && <p class="quiet">With a day for it, each trip gets its own list, and the app says what comes too late.</p>}</>;
+  return (
+    <form class="card" onSubmit={async (e) => {
+      e.preventDefault();
+      if (await change({ kind: 'task', id: newId(), base_version: null, data: { title: 'Shopping', about: 'shop', date, time: time || null } })) setDate(undefined);
+    }}>
+      <h2>New shopping trip</h2>
+      {message && <p class="bad" role="alert">{message}</p>}
+      <label class="field">Day<input type="date" required min={today()} value={date} onInput={(e) => setDate(e.currentTarget.value)} /></label>
+      <label class="field">Time<input type="time" value={time} onInput={(e) => setTime(e.currentTarget.value)} /></label>
+      <p class="quiet">{time ? 'For the meals after it. Reminds you once.' : 'Without a time: for dinner that day and everything later.'}</p>
+      <div class="row"><button class="primary" disabled={busy || !date}>Save</button><button type="button" class="link" onClick={() => setDate(undefined)}>Cancel</button></div>
+    </form>
+  );
+}
+
 type Typed = { text: string; unit: 'g' | 'pc'; place: Place };
 
 /** Puts what was bought into the stock, after a look at the amounts. */
-function BoughtForm({ lines, kitchen, path, close }: { lines: Line[]; kitchen: KitchenView; path: string; close: (done?: string[]) => void }) {
-  const { message, busy, run } = useChange('kitchen', path);
+function BoughtForm({ lines, kitchen, trip, reload, close }: { lines: Line[]; kitchen: KitchenView; /** Done with this. */ trip?: string; reload: string[]; close: (done?: string[]) => void }) {
+  const { message, busy, run } = useChange('kitchen', ...reload);
   const [wrong, setWrong] = useState('');
   const start = (l: Line): Typed => {
     const lots = kitchen.foods.find((f) => f.key === l.key)?.lots ?? [];
@@ -140,7 +241,7 @@ function BoughtForm({ lines, kitchen, path, close }: { lines: Line[]; kitchen: K
         if (counts && !n) return setWrong(`How much ${l.name} did you buy?`);
         items.push({ ingredient_id: l.ingredient_id, shopping_id: l.shopping_id, ...(counts && { amount: n, unit: t.unit, place: t.place }) });
       }
-      if (await run('bought', { items })) close(told());
+      if (await run('bought', { items, ...(trip && { trip }) })) close(told());
     }}>
       <button type="button" class="back" onClick={() => close()}>‹ Back</button>
       <h1>What did you buy?</h1>

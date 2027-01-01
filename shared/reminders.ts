@@ -31,7 +31,7 @@ function rhythm(first: number, { exact, important }: { exact: boolean; important
 
 export function taskReminder(t: Task): Reminder | null {
   if (!t.time || t.status !== 'open') return null;
-  return { id: `task/${t.id}/${t.date}T${t.time}`, ...rhythm(swissTime(t.date, t.time), t), title: t.title, body: [timeText(t), t.note].filter(Boolean).join('. '), url: `/day/${t.date}`, actions: BUTTONS };
+  return { id: `task/${t.id}/${t.date}T${t.time}`, ...rhythm(swissTime(t.date, t.time), t), title: t.title, body: [timeText(t), t.note].filter(Boolean).join('. '), url: t.about === 'shop' ? `/shopping/${t.id}` : `/day/${t.date}`, actions: BUTTONS };
 }
 
 export function cookReminder(m: Cooking): Reminder {

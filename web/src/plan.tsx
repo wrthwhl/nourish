@@ -7,7 +7,7 @@ import type { ChangeView, DayView, MealView, PlanningView, WeekView } from '../.
 import { formatFood } from '../../shared/amounts.ts';
 import { TARGETS, addDays, today, type MealMacros, dayMacros } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
-import { barOf, doneText, everyDay, howText, inShort, missingText, nextMeal, placeInDay } from '../../shared/today.ts';
+import { barOf, doneText, everyDay, howText, inShort, missingText, nextMeal, placeInDay, toBuyText } from '../../shared/today.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { ApiError, NEEDS, isOffline, post, useData, useDraft, useNet } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
@@ -43,6 +43,9 @@ export const amountText = (m: MealView, key: string) => {
 
 /** Saves changes to the plan and says what went wrong. `busy` is also true without internet, `sending` is not.
  * `later` keeps a change on the phone when there is no internet. Without it, the change needs internet. */
+/** "today" or "on Fri 2 Jan". */
+export const onDay = (date: string) => (date === today() ? 'today' : `on ${shortDate(date)}`);
+
 export function useChange(...reload: string[]) {
   const [message, setMessage] = useState('');
   const [sending, setBusy] = useState(false);
@@ -229,7 +232,7 @@ export function DayPage({ date }: { date: string }) {
       {done.length > 0 && <p class="done-line"><button class="link" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole && 'Hide '}{doneText(done.map((e) => (e.task ? e.task.status : e.meal!.eaten!.status)))}</button></p>}
       <MealList entries={list} next={now ? { id: next?.id, more: next && <NextMore meal={next} takes={ahead?.takes?.[next.id]} /> } : undefined} more={[...(ahead?.evening ?? []).map((t) => <TonightRow key={t.key} tonight={t} />), ...(ahead?.thaw ?? []).map((t) => <ThawRow key={t.lot_id} thaw={t} reload={path} />)]} reload={path} confirm={date <= today()} busy={sending}
         move={(from, to) => { const at = placeInDay(entries.map((e) => e.id), list.map((e) => e.id), from, to); return move(at.from, at.to); }}
-        info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'}{m.eaten.version === 0 && ', not sent yet'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{!m.eaten && m.id !== next?.id && ahead?.how[m.id] && ` · ${howText(ahead.how[m.id]!, m.time?.start_min, ahead.takes?.[m.id])}`}{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}{!m.eaten && missingText(ahead?.lacks[m.id]).map((t) => <span class="note bad" key={t}>{t}</span>)}{!m.eaten && ahead?.late.find((l) => l.meal_id === m.id)?.foods.map((f) => <span class="note" key={f.name}>{f.name} is past its date by then</span>)}</>}
+        info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'}{m.eaten.version === 0 && ', not sent yet'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{!m.eaten && m.id !== next?.id && ahead?.how[m.id] && ` · ${howText(ahead.how[m.id]!, m.time?.start_min, ahead.takes?.[m.id])}`}{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}{!m.eaten && missingText(ahead?.lacks[m.id]).map((t) => <span class="note bad" key={t}>{t}</span>)}{!m.eaten && toBuyText(ahead?.lacks[m.id], '', onDay).map((t) => <span class="note" key={t}>{t}</span>)}{!m.eaten && ahead?.late.find((l) => l.meal_id === m.id)?.foods.map((f) => <span class="note" key={f.name}>{f.name} is past its date by then</span>)}</>}
         add={<>{date <= today() && <Link to={`/day/${date}/ate`}>+ Ate something</Link>}<Link to={`/day/${date}/new`}>+ Meal</Link><Link to={`/day/${date}/task`}>+ Task</Link></>} />
       <LoggedLater date={date} />
       {day.meals.length > 0 && <DayTotal day={saved.days.find((d) => d.date === date)!} />}

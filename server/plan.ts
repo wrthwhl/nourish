@@ -235,7 +235,8 @@ export class Plan extends Tables {
     const since = countedSince(lots);
     const from = since && since < remind ? since : remind;
     const batches = look.batches!().filter((b) => !before || b.cooked_at < `${before}T00:00:00.000Z`);
-    return { lots, batches, meals: this.mealsBetween(from, before ? addDays(before, -1) : '9999-12-31'), eaten: this.eatenBetween(from, '9999-12-31'), shopping, look, until, pots: before ? [] : this.pots() };
+    const tasks = before ? [] : this.openTasks(remind);
+    return { lots, batches, meals: this.mealsBetween(from, before ? addDays(before, -1) : '9999-12-31'), eaten: this.eatenBetween(from, '9999-12-31'), shopping, look, until, pots: tasks.filter((t) => t.cook !== null && t.date >= today()), tasks, times: new Map([...this.timesBetween(today(), '9999-12-31')].map(([id, t]) => [id, t.time])) };
   }
 
   /** Food counted on the day of these meals or batches: what should be left now, to compare with what is there. */
@@ -290,9 +291,9 @@ export class Plan extends Tables {
   private tasksBetween(from: string, to: string): Task[] {
     return this.all(`${TASK} WHERE t.date BETWEEN ? AND ? AND t.deleted_at IS NULL ORDER BY t.date, t.position, t.created_at, t.id`, from, to).map((r) => flat<Task>(r));
   }
-  /** Open tasks from today on that say how much they cook. */
-  private pots(): Task[] {
-    return this.all("SELECT t.*, k.cook FROM task_cooks k JOIN tasks t ON t.id = k.id WHERE k.deleted_at IS NULL AND t.deleted_at IS NULL AND t.status = 'open' AND t.date >= ? ORDER BY t.date, t.position, t.id", today()).map((r) => flat<Task>(r));
+  /** Open tasks, in order. */
+  private openTasks(from: string): Task[] {
+    return this.all(`${TASK} WHERE t.status = 'open' AND t.date >= ? AND t.deleted_at IS NULL ORDER BY t.date, t.position, t.created_at, t.id`, from).map((r) => flat<Task>(r));
   }
   private lateTasks(): Task[] {
     return this.tasksBetween(addDays(today(), -REMIND_DAYS), addDays(today(), -1)).filter((t) => t.status === 'open');
@@ -591,10 +592,11 @@ export class Plan extends Tables {
   /** Told about every change that can lead to a problem with food, see notices.ts. */
   onChange?: (what: Touched) => void;
 
-  /** Marco bought something. */
-  bought(items: Bought[]): void {
+  /** Marco bought something. `trip`: the shopping trip that is done with it. */
+  bought(items: Bought[], trip?: string): void {
     this.tx(() => {
       this.change(this.purchase(items));
+      if (trip) this.tick(trip);
       this.useRests();
     });
   }

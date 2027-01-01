@@ -85,10 +85,16 @@ export function doneText(states: string[]): string {
   return (['eaten', 'done', 'skipped', 'dropped'] as const).flatMap((s) => { const n = states.filter((x) => x === s).length; return n ? [`${n} ${s === 'dropped' ? 'not needed' : s}`] : []; }).join(', ');
 }
 
-/** What is missing at home, in words. `own`: the name already stands next to it. Food that is only unknown is not named here. */
+/** What is missing at home and comes with no shopping trip in time, in words. `own`: the name already stands next to it. Food that is only unknown is not named here. */
 export const missingText = (lacks: Lack[] = [], own = ''): string[] => lacks.flatMap((l) => {
-  if (l.state !== 'missing') return [];
+  if (l.state !== 'missing' || l.trip) return [];
   const what = l.amount ? `${l.about ? 'about ' : ''}${formatAmount(l.amount.amount, l.amount.unit)} missing` : 'none left';
+  return [l.name === own ? what : `${l.name}: ${what}`];
+});
+/** What a shopping trip brings in time: "200 g to buy on Fri 2 Jan". */
+export const toBuyText = (lacks: Lack[] = [], own: string, day: (date: string) => string): string[] => lacks.flatMap((l) => {
+  if (l.state !== 'missing' || !l.trip) return [];
+  const what = `${l.amount ? `${l.about ? 'about ' : ''}${formatAmount(l.amount.amount, l.amount.unit)} ` : ''}to buy ${day(l.trip)}`;
   return [l.name === own ? what : `${l.name}: ${what}`];
 });
 /** Names of the food of a meal that was never entered or cannot be counted. */

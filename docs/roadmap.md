@@ -398,6 +398,13 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] A large extra stays a spare box, or is shared between the later meals with one tap, which says what each gets and which day is then over its targets
 - [x] An undone fix is not made again. Today's meals, meals with their own steps and days without targets are left alone
 
+## Shopping trips (story S1, Marco's answer of Jan 1)
+- [x] A shopping trip is a task with a day, and a time if wanted. Each has its own list: what is missing goes on the last trip before it is needed
+- [x] What no trip brings in time is named on the list and on the meal: plan a trip, or ask Claude for another meal
+- [x] A meal says when its food is bought ("to buy on Sat 2 Jan") instead of showing it as missing. Claude no longer speaks up about such food
+- [x] A trip ends when its list is bought. One of a past day is asked about
+- [ ] The Migros list follows the next trip (story S3)
+
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)
 - [x] README, demo with a made-up kitchen, license, tests on GitHub

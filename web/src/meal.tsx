@@ -7,7 +7,7 @@ import { formatFood, stepKeys } from '../../shared/amounts.ts';
 import { drawingOf } from '../../shared/drawing.ts';
 import { isDish, measure } from '../../shared/macros.ts';
 import { isAdded, sameStep, today } from '../../shared/plan.ts';
-import { missingText, unknownFood } from '../../shared/today.ts';
+import { missingText, toBuyText, unknownFood } from '../../shared/today.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
 import { canBox, inPot, isMore, withFresh, type Pan } from '../../shared/fresh.ts';
 import { mainItem, potFor, servingsFor, type Along, type PotFor } from '../../shared/prep.ts';
@@ -21,7 +21,7 @@ import { Link, go, goUp, weekPath } from './nav.tsx';
 import { MealConfirm } from './confirm.tsx';
 import { openTalk, type TalkData } from './talk.tsx';
 import { MealTimeCard } from './task.tsx';
-import { Back, NoteCard, longDate, useChange } from './plan.tsx';
+import { Back, NoteCard, longDate, onDay, useChange } from './plan.tsx';
 import { StepText, itemAmount, madeFrom, shareOf, shortName, type Progress, type Rest, type Update } from './recipe.tsx';
 import { WeighCard, Weighed } from './weigh.tsx';
 import { Fixes } from './fixes.tsx';
@@ -243,6 +243,7 @@ function Row({ meal, item, busy, save }: { meal: MealView; item: Item; busy: boo
   const out = item.amount === 0;
   const { data: claude } = useData<TalkData>('talk');
   const missing = out ? [] : missingText(meal.lacks?.[item.key], name);
+  const toBuy = out ? [] : toBuyText(meal.lacks?.[item.key], name!, onDay);
   return (
     <div class={`item ${out ? 'out' : ''}`}>
       <div class="name">
@@ -250,6 +251,7 @@ function Row({ meal, item, busy, save }: { meal: MealView; item: Item; busy: boo
         {!out && madeFrom(meal.recipe, item) && <small class="note">{madeFrom(meal.recipe, item)}</small>}
         {item.note && <small class="note">{item.note}</small>}
         {original !== undefined && <small class="note">Recipe: {formatFood(original, item.unit, !!item.component_id)}</small>}
+        {toBuy.length > 0 && <small class="note">{toBuy.join(' · ')}</small>}
         {missing.length > 0 && (
           <small class="note"><span class="bad">{missing.join(' · ')}</span>{claude?.ready && <>{' '}
             <button class="link" onClick={() => openTalk(`I don't have enough for ${name} (${missing.join(', ')}). What could I use instead?`)}>Use something else</button></>}</small>

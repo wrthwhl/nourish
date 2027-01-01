@@ -47,7 +47,15 @@ Simplified on Dec 23, as Marco decided: 18 rules became 15. Two were added the s
 | 20. Cooked with a meal for later ones and not weighed: once the meal is ticked, the app asks for the rest. Putting it away makes a box in dry or raw weight, and its ingredients come off the pantry. The cooked weight stays unknown | 150 g dry lentils in the pot, 60 g for tonight: a box with 90 g dry, 150 g less in the cupboard | in tests |
 | 21. More of a raw or dry food in the pan than planned, by over 10%: the plate stays as planned, and once the meal is ticked the app asks for the rest. Its box belongs to the component made of that food. If there is none, or several, the app adds a plain one ("Cooked trout fillet") without fridge days, so it asks for the date | 200 g trout in the pan, 130 g planned: 130 g eaten, a box with 70 g raw | in tests |
 
-
+## Shopping trips
+| Rule | Example | Used |
+|---|---|---|
+| 22. A trip is a shopping task in the plan. What is missing goes on the last trip before the meal that needs it, so fresh food is bought late. Extras and what runs low go on the next trip | Trips on Saturday and Tuesday: salmon for Wednesday is on Tuesday's list | new, Jan 1 |
+| 23. A trip with a time covers the meals after it. Without a time it covers dinner that day and everything later | Trip on Saturday: dinner yes, lunch no | new, Jan 1 |
+| 24. Food for a pot has to be there when the pot is cooked, not when it is eaten | Lentils for Thursday, cooked on Monday: on a trip before Monday | new, Jan 1 |
+| 25. What stays of a pack is enough for the next trip, unless it does not keep that long once opened | 400 g needed from a pack of 1000 g, 300 g more after the next trip: one pack | new, Jan 1 |
+| 26. If no trip comes in time, the list and the meal say so. Without any trip there is one list, as before | Bell pepper for today, the trip is tomorrow | new, Jan 1 |
+| 27. A trip is done when everything on its list is bought, or when Marco says so. One of a past day is asked about, and its food counts as missing until then | "Did you go shopping on Tue 29 Dec?" | new, Jan 1 |
 
 ## Computing time
 From a cold start on the Mac, middle of 21 runs with real data, before and after Claude's old changes are only read when somebody opens the list:

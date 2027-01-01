@@ -36,6 +36,7 @@ export function StockPage() {
   const { data, error } = useData<KitchenView>('kitchen');
   const [search, setSearch] = useState('');
   if (!data) return <><Tabs shopping={false} /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
+  const late = data.late.filter((l) => !l.covered);
   const q = search.trim().toLowerCase();
   const boxes = data.foods.flatMap((f) => f.lots.filter((l) => f.component_id && !l.reserve && l.left).map((lot) => ({ f, lot })))
     .filter(({ f }) => f.name.toLowerCase().includes(q)).sort((a, b) => (a.lot.use_by ?? '9').localeCompare(b.lot.use_by ?? '9'));
@@ -56,11 +57,11 @@ export function StockPage() {
       <input class="search" type="search" placeholder="Search your pantry" aria-label="Search your pantry" value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
       <PrepLink />
       <DatesLink count={data.dates.length} />
-      {!q && data.late.length > 0 && (
+      {!q && late.length > 0 && (
         <details class="card late">
-          <summary>{data.late.length === 1 ? 'One meal is' : `${data.late.length} meals are`} planned after a use-by date</summary>
-          <p class="quiet">They need new food, which is on the shopping list, or an earlier day.</p>
-          {data.late.map((l) => <div class="item" key={l.meal_id}><div class="name"><Link to={`/meal/${l.meal_id}`}>{l.title}</Link>, {shortDate(l.date)}<small class="note">{l.foods.map((f) => `${f.name}, use by ${shortDate(f.use_by)}`).join(' · ')}</small></div></div>)}
+          <summary>{late.length === 1 ? 'One meal is' : `${late.length} meals are`} planned after a use-by date</summary>
+          <p class="quiet">{data.shopping.trips.length ? 'No shopping trip brings new food in time.' : 'They need new food, which is on the shopping list, or an earlier day.'}</p>
+          {late.map((l) => <div class="item" key={l.meal_id}><div class="name"><Link to={`/meal/${l.meal_id}`}>{l.title}</Link>, {shortDate(l.date)}<small class="note">{l.foods.map((f) => `${f.name}, use by ${shortDate(f.use_by)}`).join(' · ')}</small></div></div>)}
         </details>
       )}
       {foods.some((f) => f.if_eaten) && <p class="quiet">* if you ate the meals not confirmed yet</p>}

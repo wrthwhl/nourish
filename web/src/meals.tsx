@@ -121,7 +121,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
                   <button class="mark" disabled={locked} aria-label={state ? `${words[state === 'eaten' ? 0 : 1]}: ${e.title}. Tap to undo` : `${words[0]}: ${e.title}`}
                     onClick={state ? undo : yes}><span>{state === 'eaten' ? '✓' : state ? '–' : ''}</span></button>
                 )}
-                <Link to={t ? `/task/${e.id}` : `/meal/${e.id}`} draggable={false}>
+                <Link to={t ? (t.about === 'shop' && t.status === 'open' ? `/shopping/${e.id}` : `/task/${e.id}`) : `/meal/${e.id}`} draggable={false}>
                   <span class="name">
                     {e.time?.time && <small class="time">{timeText(e.time)}</small>}
                     <span class="title">{e.title}</span>{m && m.role !== e.title && <small> {m.role}</small>}
