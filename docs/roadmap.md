@@ -373,6 +373,11 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Red in the pantry only for food past its use-by date. Meals planned after the date are one line above the list, and say it themselves
 - [x] "Plan it" recommends a meal (story W5): instead of something similar with the same kcal, when the day still fits its targets. Only for food that can be cooked ahead, the rest is a matter of taste and goes to Claude
 
+## Cooking pages (story C5, Marco's answers of Jan 1)
+- [x] A timer stands right below the line it belongs to, with "+1 min", and what comes when it rings below it
+- [x] The page turns by itself when it rings, but only for who is waiting there, and never while typing. On another page a banner says what rang. "Go on early" is always possible
+- [x] Food and amount in a step are bold with a yellow line under them
+
 ## Prep works like cooking (story P2, Jan 1)
 - [x] A prep session uses the same pages as a meal: one step at a time, ingredients, all steps, the same ticks and the same weighing, which stands at the last step of each food
 - [x] Each food has one amount, added up over all recipes, and says what is missing at home, already before starting
