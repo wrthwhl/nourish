@@ -1,11 +1,12 @@
 // Reads and changes the weekly plan. Every change goes through apply(), so Claude's can be undone.
 import * as z from 'zod';
 import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, tickedSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit, type Step } from '../shared/schema.ts';
-import { isDish, measure, type Lookup } from '../shared/macros.ts';
+import { isDish, measure, servingMacros, type Lookup } from '../shared/macros.ts';
 import { withFresh, type Fresh } from '../shared/fresh.ts';
 import { wholeTime } from '../shared/steps.ts';
 import { fits, type Fit } from '../shared/fits.ts';
 import { share, type Use } from '../shared/fix.ts';
+import { homeFirst, lacking, type Dish } from '../shared/dishes.ts';
 import { migrosChanges, type MigrosView, type OnList } from '../shared/migros.ts';
 import { addDays, batchFor, checkDay, dayMacros, isAdded, mealMacros, mealRecipe, monday, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount, formatFood, nothingLeft, scale } from '../shared/amounts.ts';
@@ -167,6 +168,20 @@ export class Plan extends Tables {
   private named(id: string, look: Look): PrepRecipe {
     const r = look.recipe(id) as Recipe;
     return { ...r, names: Object.fromEntries(r.items.map((i) => [i.key, (i.component_id ? look.recipe(i.component_id)?.title : look.ingredient(i.ingredient_id!)?.name) ?? i.key])) };
+  }
+
+  /** Dishes to choose from for a day, what is at home first. `instead`: the meal that would go, so its food is free again. */
+  dishes(date: string, instead?: string): Dish[] {
+    needDate(date);
+    const look = this.lookup();
+    const old = instead ? this.meal(instead) : undefined;
+    const read = () => this.calculate(this.lookup(), []).foods;
+    const foods = new Map((old && !old.eaten ? this.trial([{ kind: 'meal', id: old.id, base_version: old.version, data: null }], read) : read()).map((f) => [f.key, f]));
+    const list = this.store.listRecipes().filter((r) => !r.is_component).map(({ id, title, foods: drawn }): Dish => {
+      const recipe = look.recipe(id) as Recipe;
+      return { id, title, foods: drawn, macros: servingMacros(recipe, look), ...lacking(recipe, foods, look, date) };
+    });
+    return homeFirst(list);
   }
 
   /** For cooking ahead: what the plan needs, and everything that can be stored. */

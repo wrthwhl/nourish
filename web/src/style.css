@@ -256,6 +256,7 @@ small { font-size: 0.9rem; }
 .danger { color: var(--bad); font-weight: 700; padding: 0 8px; }
 
 .pick button { width: 100%; min-height: 56px; padding: 8px 14px; text-align: left; font-weight: 700; }
+.dishes small { display: block; font-weight: 400; color: var(--mute); overflow-wrap: anywhere; }
 .center { display: grid; place-items: center; text-decoration: none; }
 a.link { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .days + .row { margin-top: 10px; justify-content: space-between; }

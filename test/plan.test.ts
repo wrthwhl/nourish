@@ -220,3 +220,24 @@ test('a meal goes where it belongs in the day', () => {
   plan.resolve(c.id, 'accept');
   assert.deepEqual(names(B), ['Breakfast', 'Lunch', 'Something', 'Dinner']);
 });
+
+test('dishes say what they bring and whether their food is free', () => {
+  const M = addDays(today(), 2);
+  const at = `${addDays(today(), -1)}T08:00:00.000Z`;
+  const find = (date: string, instead?: string) => plan.dishes(date, instead).find((d) => d.id === 'egg-lentils')!;
+  assert.deepEqual(plan.dishes(M).map((d) => d.id), ['egg-lentils'], 'components are no dish');
+  const nothing = find(M);
+  assert.deepEqual([nothing.missing, nothing.unsure], [[], ['Egg', 'Beluga lentils']], 'never counted is not the same as missing');
+  assert.equal(Math.round(nothing.macros.totals.kcal), 330);
+  plan.change([
+    { kind: 'stock', id: 'de', data: { ingredient_id: 'egg', amount: 3, unit: 'pc', place: 'fridge', counted_at: at } },
+    { kind: 'stock', id: 'dl', data: { ingredient_id: 'lentils', amount: 500, unit: 'g', place: 'cupboard', counted_at: at } },
+  ]);
+  assert.deepEqual([find(M).missing, find(M).unsure], [[], []], 'dry lentils are enough, they can be cooked');
+  plan.change([{ kind: 'meal', id: 'taken', data: { date: M, role: 'Dinner', recipe_id: 'egg-lentils' } }]);
+  assert.deepEqual(find(M).missing, ['Egg'], 'two of three eggs are for the other meal');
+  assert.deepEqual(find(M, 'taken').missing, [], 'unless it goes');
+  assert.equal(plan.meal('taken').date, M, 'asking changes nothing');
+  plan.change([{ kind: 'stock', id: 'de', base_version: 1, data: { amount: 10, use_by: addDays(today(), 1) } }]);
+  assert.deepEqual(find(M, 'taken').missing, ['Egg'], 'past their date by then');
+});

@@ -2,8 +2,8 @@
 import { Title, Turn } from './top.tsx';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { RecipeSummary } from '../../server/db.ts';
 import type { ChangeView, DayView, MealView, PlanningView, WeekView } from '../../server/plan.ts';
+import type { Dish } from '../../shared/dishes.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { TARGETS, addDays, today, type MealMacros, dayMacros } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
@@ -508,29 +508,78 @@ function Effect({ date, before, after }: ChangeView['days'][number]) {
 
 const ROLES = ['Breakfast', 'Coffee', 'Smoothie', 'Lunch', 'Dinner', 'Dessert', 'Snack'];
 
+export const withArticle = (role: string) => `${/^[aeiou]/i.test(role) ? 'an' : 'a'} ${role.toLowerCase()}`;
+
+/** Dishes with what they bring, and whether the food for them is at home. `instead`: the meal that would be replaced. */
+export function Dishes({ date, instead, now, busy, pick }: { date: string; instead?: string; /** Leaves this one out. */ now?: string | null; busy: boolean; pick: (d: Dish) => void }) {
+  const { data, error } = useData<Dish[]>(`dishes/${date}${instead ? `?instead=${instead}` : ''}`);
+  if (!data) return <p class={error ? 'bad' : 'quiet'}>{error ?? 'Loading…'}</p>;
+  const list = data.filter((d) => d.id !== now);
+  const groups = [['At home', list.filter((d) => !d.missing.length)], ['Something is missing', list.filter((d) => d.missing.length)]] as const;
+  const at = (d: Dish, n: Nutrient) => `${d.macros.gaps.some((g) => g.nutrients.includes(n)) ? '≥ ' : ''}${Math.round(d.macros.totals[n])}`;
+  return (
+    <>
+      {groups.map(([title, dishes]) => dishes.length > 0 && (
+        <section key={title}>
+          <h3>{title}</h3>
+          <ul class="rows pick dishes">
+            {dishes.map((d) => (
+              <li key={d.id}><button disabled={busy} onClick={() => pick(d)}>
+                {d.title}
+                <small>{at(d, 'kcal')} kcal · {at(d, 'protein_g')} g protein</small>
+                {d.missing.length > 0 && <small>Missing: {d.missing.join(', ')}</small>}
+                {d.unsure.length > 0 && <small>Not in your pantry list: {d.unsure.join(', ')}</small>}
+              </button></li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
 export function NewMeal({ date }: { date: string }) {
-  const { data: recipes } = useData<RecipeSummary[]>('recipes');
-  const { message, busy, change } = useChange(weekPath(date));
+  const { data: week } = useData<WeekView>(weekPath(date));
+  const { message, busy, change, changeUndo } = useChange(weekPath(date));
   const [role, setRole] = useDraft(`new/${date}/role`, 'Dinner');
-  const add = async (data: object) => {
+  /** What was picked, while the app asks about the meal that is there already. */
+  const [asked, setAsked] = useState<object>();
+  const there = week?.days.find((d) => d.date === date)?.meals.find((m) => !m.eaten && m.role.toLowerCase() === role.trim().toLowerCase());
+  const save = async (data: object, instead?: MealView) => {
     const id = newId();
-    if (role.trim() && (await change({ kind: 'meal', id, data: { date, role: role.trim(), ...data } }))) swap(`/meal/${id}`);
+    const meal = { kind: 'meal' as const, id, data: { date, role: role.trim(), ...(instead && { position: instead.position }), ...data } };
+    const ok = instead ? await changeUndo(`Replaced: ${instead.recipe.title}`, { kind: 'meal', id: instead.id, base_version: instead.version, data: null }, meal) : await change(meal);
+    if (ok) swap(`/meal/${id}`);
   };
+  const add = (data: object) => (!role.trim() ? undefined : there ? setAsked(data) : save(data));
   return (
     <>
       <Back to={`/day/${date}`} />
       <h1>New meal, {shortDate(date)}</h1>
-      <div class="choice" role="group" aria-label="Which meal">
-        {ROLES.map((r) => <button key={r} aria-pressed={role === r} onClick={() => setRole(r)}>{r}</button>)}
-      </div>
-      <label class="field wide">Name<input value={role} onInput={(e) => setRole(e.currentTarget.value)} /></label>
       {message && <p class="bad" role="alert">{message}</p>}
-      <h2 style={{ marginTop: '16px' }}>What is it?</h2>
-      <ul class="rows pick">
-        <li><button disabled={busy} onClick={() => add({})}>Just ingredients</button></li>
-        <li><button disabled={busy} onClick={() => add({ estimate: {} })}>Estimate <small class="quiet">eating out, no recipe</small></button></li>
-        {recipes?.filter((r) => !r.is_component).map((r) => <li key={r.id}><button disabled={busy} onClick={() => add({ recipe_id: r.id })}>{r.title} <small class="quiet">recipe</small></button></li>)}
-      </ul>
+      {asked && there ? (
+        <section class="ask">
+          <p><b>{longDate(date)} already has {withArticle(there.role)}:</b> {there.recipe.title}</p>
+          <div class="confirm">
+            <button disabled={busy} onClick={() => save(asked, there)}>Replace it</button>
+            <button disabled={busy} onClick={() => save(asked)}>Have both</button>
+            <button class="link" onClick={() => setAsked(undefined)}>Cancel</button>
+          </div>
+        </section>
+      ) : (
+        <>
+          <div class="choice" role="group" aria-label="Which meal">
+            {ROLES.map((r) => <button key={r} aria-pressed={role === r} onClick={() => setRole(r)}>{r}</button>)}
+          </div>
+          <label class="field wide">Name<input value={role} onInput={(e) => setRole(e.currentTarget.value)} /></label>
+          <h2 style={{ marginTop: '16px' }}>What is it?</h2>
+          <ul class="rows pick">
+            <li><button disabled={busy} onClick={() => add({})}>Just ingredients</button></li>
+            <li><button disabled={busy} onClick={() => add({ estimate: {} })}>Estimate <small class="quiet">eating out, no recipe</small></button></li>
+          </ul>
+          <Dishes date={date} busy={busy} pick={(d) => add({ recipe_id: d.id })} />
+        </>
+      )}
     </>
   );
 }

@@ -21,7 +21,7 @@ import { Link, go, goUp, weekPath } from './nav.tsx';
 import { MealConfirm } from './confirm.tsx';
 import { openTalk, type TalkData } from './talk.tsx';
 import { MealTimeCard } from './task.tsx';
-import { Back, NoteCard, longDate, onDay, useChange } from './plan.tsx';
+import { Back, Dishes, NoteCard, longDate, onDay, useChange, withArticle } from './plan.tsx';
 import { StepText, itemAmount, madeFrom, shareOf, shortName, type Progress, type Rest, type Update } from './recipe.tsx';
 import { WeighCard, Weighed } from './weigh.tsx';
 import { Fixes } from './fixes.tsx';
@@ -158,6 +158,7 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
   const [taken, setTaken] = useState<{ date: string; other: MealView }>();
   const [adding, setAdding] = useState(false);
   const [sure, setSure] = useState(false);
+  const [other, setOther] = useState(false);
   const { recipe } = meal;
   const drawn = drawingOf(recipe);
   const unknown = unknownFood(meal.lacks);
@@ -195,10 +196,12 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
         <div>
           <h1>{recipe.title}</h1>
           <p class="quiet">{meal.role}, {longDate(meal.date)}{meal.recipe_id && <> · <Link to={`/r/${meal.recipe_id}`}>Recipe</Link></>}</p>
+          {!eaten && !cooked && <button class="link" aria-expanded={other} onClick={() => setOther(!other)}>{other ? 'Keep this dish' : meal.recipe_id ? 'Another dish' : 'Pick a dish'}</button>}
         </div>
         {drawn.length > 0 && <Drawing foods={drawn} large />}
       </div>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
+      {other && <section><p class="quiet">What you changed for this meal goes with the old dish.</p><Dishes date={meal.date} instead={meal.id} now={meal.recipe_id} busy={busy} pick={async (d) => { if (await setUndo(`Now ${d.title}`, { recipe_id: d.id, title: '', changes: [], items: [], estimate: null, also_cook: [], steps: null })) setOther(false); }} /></section>}
       {(message || removing.message) && <p class="bad" role="alert">{message || removing.message}</p>}
       {meal.recipe_id && !eaten && !cooked && (
         <div class="scaling">
@@ -287,8 +290,6 @@ function Row({ meal, item, busy, save }: { meal: MealView; item: Item; busy: boo
     </div>
   );
 }
-
-const withArticle = (role: string) => `${/^[aeiou]/i.test(role) ? 'an' : 'a'} ${role.toLowerCase()}`;
 
 type Food = { id: string; name: string; component: boolean; units: Unit[] };
 
