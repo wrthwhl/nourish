@@ -177,7 +177,8 @@ Part B, live since Dec 23:
 - [x] Not weighed: once the meal is ticked, the app asks for the rest ("Rest of the lentils: 100 g dry") and puts it into the pantry after a tap. Its cooked weight stays unknown
 - [x] A skipped meal hands its pot to the next one that needs it, and the app says which
 - [ ] Take single meals out of the pot, and say where the rest goes when more or less was cooked
-- [ ] Boxes for any food cooked on top, such as salmon, and boxing it after eating
+- [x] Boxes for any food: 200 g of fish in the pan, 130 g planned, then 70 g get a box unless "I eat it all" is tapped. Up to 10% more is simply eaten. Boxing comes after eating, on Today or on the page of the meal, with place, date and, if wanted, the cooked weight
+- [ ] Suggest a meal for a box that no planned meal uses
 
 ## 5. Today view with basic food log
 Part A, live since Dec 23:

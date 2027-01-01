@@ -57,7 +57,14 @@ export type OftenFood = { ingredient_id: string; name: string; amount: number; u
 export type KitchenView = Kitchen & { items: ShoppingItem[]; changes: ChangeView[] };
 
 /** `home` is what is there by food, null when only a level is known. `empty` are those. */
-const restSchema = z.object({ meal_id: z.string(), component_id: z.string(), g: z.number().positive(), use_by: z.iso.date().nullable() });
+/** Either a component cooked in the steps of a meal, or a food that was cooked as it is. `cooked_g` only if it was weighed. */
+const restSchema = z.object({
+  meal_id: z.string(), component_id: z.string().optional(), ingredient_id: z.string().optional(), state: z.enum(['raw', 'dry']).optional(),
+  g: z.number().positive(), cooked_g: z.number().positive().nullable().default(null), place: z.enum(['fridge', 'freezer']).default('fridge'), use_by: z.iso.date().nullable(),
+}).refine((r) => (r.component_id ? !r.ingredient_id && !r.cooked_g : r.ingredient_id && r.state), 'give a component, or an ingredient with its state')
+  .refine((r) => r.place === 'freezer' || r.use_by, 'give a use-by date');
+/** What the box of a food is called, and how long it keeps if its recipe says so. */
+export type BoxOf = { title: string; days: number | null };
 export type Moved = { food: string; meal: { id: string; title: string; date: string } };
 /** What Today shows besides the plan, worked out from the pantry. */
 export type Ahead = { /** By meal. */ lacks: Record<string, Lack[]>; thaw: Thaw[] };
@@ -539,12 +546,40 @@ export class Plan extends Tables {
   }
   /** What was cooked for later meals and not weighed. */
   putAway(input: unknown): void {
-    const { meal_id, component_id, g, use_by } = parse(restSchema, input);
-    const look = this.lookup();
-    const recipe = look.recipe(component_id) as Recipe | undefined;
-    if (!recipe?.component) throw new StoreError(400, `"${component_id}" is not a component`);
+    const { meal_id, component_id, ingredient_id, state, g, cooked_g, place, use_by } = parse(restSchema, input);
     if ((this.read('eaten', meal_id) as Eaten | undefined)?.status !== 'eaten') throw new StoreError(400, 'Tick the meal first');
-    this.change(putAway(this.calculate(look, []), recipe, g, use_by, look));
+    this.tx(() => {
+      const box = ingredient_id ? this.boxOf(ingredient_id, state!) : null;
+      if (box?.isNew) this.store.saveRecipe(box.recipe, null);
+      const id = box?.recipe.id ?? component_id!;
+      if (cooked_g) return void this.weighed({ component_id: id, basis_g: g, cooked_g, boxes: [{ cooked_g, place, use_by }] });
+      const look = this.lookup();
+      const recipe = look.recipe(id) as Recipe | undefined;
+      if (!recipe?.component) throw new StoreError(400, `"${id}" is not a component`);
+      this.change(putAway(this.calculate(look, []), recipe, g, { place, use_by }, look));
+    });
+  }
+  /** The component that a box of this food belongs to. Several fit, or none: a plain one of its own, with nothing but the food. */
+  private boxOf(ingredient_id: string, state: 'raw' | 'dry'): { recipe: Partial<Recipe> & Pick<Recipe, 'id'>; isNew: boolean } {
+    const food = this.store.getIngredient(ingredient_id);
+    if (!food) throw new StoreError(404, `No ingredient "${ingredient_id}"`);
+    const fits = this.all(`SELECT r.id FROM recipes r JOIN components c ON c.id = r.id AND c.deleted_at IS NULL
+      JOIN recipe_items i ON i.recipe_id = r.id AND i.key = c.main_item AND i.deleted_at IS NULL
+      WHERE r.deleted_at IS NULL AND i.ingredient_id = ? AND i.state = ? AND NOT EXISTS (SELECT 1 FROM dishes d WHERE d.id = r.id AND d.deleted_at IS NULL) ORDER BY r.id`, ingredient_id, state).map((r) => r.id as string);
+    const own = fits.find((x) => x.startsWith(`cooked-${ingredient_id}`));
+    const id = fits.length === 1 ? fits[0]! : own;
+    if (id) return { recipe: this.store.getRecipe(id)!, isNew: false };
+    let free = `cooked-${ingredient_id}`;
+    for (let n = 2; this.store.getRecipe(free, true); n++) free = `cooked-${ingredient_id}-${n}`;
+    return { isNew: true, recipe: {
+      id: free, title: `Cooked ${food.name.replace(/^[A-ZÄÖÜ](?=[a-zäöü])/, (c) => c.toLowerCase())}`,
+      component: { basis: state, main_item: 'food', fridge_days: null, freezer: true, dish: false, thaw: '', reheat: '' },
+      items: [{ key: 'food', ingredient_id, component_id: null, amount: 100, unit: 'g', state, group: '', note: '' }],
+    } };
+  }
+  box(ingredient_id: string, state: string): BoxOf {
+    const { recipe } = this.boxOf(ingredient_id, state === 'dry' ? 'dry' : 'raw');
+    return { title: recipe.title!, days: recipe.component!.fridge_days };
   }
   /** Where the pots of a skipped meal go: the next meal that needs the same food cooks it. */
   moved(id: string): Moved[] {

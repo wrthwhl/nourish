@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { Store } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { stepKeys } from '../shared/amounts.ts';
-import { inPot, shareText, withFresh } from '../shared/fresh.ts';
+import { canBox, inPot, isMore, shareText, withFresh } from '../shared/fresh.ts';
 import { addDays, today } from '../shared/plan.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
@@ -97,6 +97,44 @@ test('the rest of a pot is put away without a scale, and everything is counted o
   assert.deepEqual(plan.meal('next').fresh, []);
   assert.deepEqual(plan.kitchen().to_cook, []);
   assert.equal(plan.meal('next').recipe.cooked!.l, undefined, 'the cooked weight is not known');
+});
+
+test('more cooked than this meal eats: the rest of the pot is for a box, a smaller size changes nothing', () => {
+  plan.change([dinner('m', T)]);
+  const m = plan.meal('m');
+  const pot = (g: number) => withFresh(m.recipe, m.fresh!, [], {}, { l: g }).pots[0]!;
+  const own = pot(0).own;
+  assert.deepEqual([pot(own * 3).whole, pot(own * 3).later, pot(own / 2).whole], [own * 3, 0, own]);
+  assert.deepEqual([isMore(109, 100), isMore(200, 130)], [false, true]);
+});
+
+test('any food gets a box: 200 g in the pan, 130 g eaten', () => {
+  const at = new Date(Date.now() - 3600_000).toISOString();
+  store.saveIngredient({ id: 'trout', name: 'Trout fillet', values_state: 'raw', kcal: 150, protein_g: 20 }, null);
+  const fish = { key: 'f', ingredient_id: 'trout', amount: 130, unit: 'g' as const, state: 'raw' as const };
+  const steps = [{ phase: 'cook_now' as const, title: 'Sear', text: 'Sear {added_f}.' }];
+  plan.change([{ kind: 'stock', data: { ingredient_id: 'trout', amount: 500, unit: 'g', place: 'fridge', counted_at: at } },
+    { kind: 'meal', id: 'm', data: { date: T, role: 'Dinner', items: [fish], steps } }]);
+  const { recipe } = plan.meal('m');
+  assert.deepEqual([canBox(recipe.items[0]!, recipe.steps), canBox({ ...recipe.items[0]!, state: 'as_sold' }, recipe.steps), canBox(recipe.items[0]!, [])], [true, false, false]);
+  const rest = { meal_id: 'm', ingredient_id: 'trout', state: 'raw', g: 70, use_by: addDays(T, 2) };
+  assert.throws(() => plan.putAway(rest), /Tick the meal first/);
+  assert.equal(store.getRecipe('cooked-trout'), undefined);
+  plan.change([{ kind: 'eaten', id: 'm', data: { status: 'eaten', at: new Date().toISOString() } }]);
+  assert.deepEqual(plan.box('trout', 'raw'), { title: 'Cooked trout fillet', days: null });
+  assert.throws(() => plan.putAway({ ...rest, use_by: null }), /use-by date/);
+  plan.putAway(rest);
+  const left = (id: string) => plan.kitchen().foods.find((f) => (f.ingredient_id ?? f.component_id) === id);
+  assert.deepEqual([left('trout')?.left?.amount, left('cooked-trout')?.left?.amount, left('cooked-trout')?.cooked_left], [300, 70, null]);
+  // Weighed this time, into the freezer, and the same kind of box as before.
+  plan.change([{ kind: 'meal', id: 'n', data: { date: T, role: 'Snack', items: [{ ...fish, amount: 50 }] } }, { kind: 'eaten', id: 'n', data: { status: 'eaten', at: new Date().toISOString() } }]);
+  plan.putAway({ ...rest, meal_id: 'n', g: 100, cooked_g: 80, place: 'freezer', use_by: null });
+  assert.deepEqual([left('trout')?.left?.amount, left('cooked-trout')?.left?.amount], [150, 170]);
+  const box = left('cooked-trout')!.lots.find((l) => l.place === 'freezer')!;
+  assert.deepEqual([Math.round(box.cooked_left!), box.use_by], [80, null]);
+  assert.equal(store.listRecipes().filter((r) => r.id.startsWith('cooked-trout')).length, 1);
+  // A component made of it is used instead of a new one.
+  assert.equal(plan.box('lentils', 'dry').title, 'Cooked lentils');
 });
 
 test('left out, eaten, and a meal without steps', () => {

@@ -3,10 +3,11 @@ import type { RecipeView } from '../../server/db.ts';
 import type { MealView } from '../../server/plan.ts';
 import { formatAmount, formatPortions, scale } from '../../shared/amounts.ts';
 import { cookText as howMuch, servingsFor, type Along } from '../../shared/prep.ts';
-import { useState } from 'preact/hooks';
 import { addDays, today } from '../../shared/plan.ts';
-import { parseNumber, useData, useLocal } from './data.ts';
+import { parseNumber, useData, useDraft, useLocal } from './data.ts';
 import { shortDate, useChange } from './plan.tsx';
+import type { Pan } from '../../shared/fresh.ts';
+import type { BoxOf } from '../../server/plan.ts';
 import type { Rest } from './recipe.tsx';
 import { StepText, shortName, stepsUsing, type Cookable, type Whole } from './recipe.tsx';
 import { WeighCard } from './weigh.tsx';
@@ -23,8 +24,12 @@ export function inAll(recipe: Cookable, a: Along, servings: number) {
 }
 
 /** What goes into the pot in this step, for this meal and later ones together. Serving is only about this meal. */
-export function wholeAt(recipe: Cookable, along: Along[], index: number, servings: number): Whole {
+export function wholeAt(recipe: Cookable, along: Along[], index: number, servings: number, pan: Record<string, Pan> = {}): Whole {
   const out: Whole = {};
+  for (const [key, { g, eat }] of Object.entries(pan)) {
+    const uses = stepsUsing(recipe, key);
+    if (!eat && uses.includes(index) && (index === uses[0] || ['cook_now', 'batch'].includes(recipe.steps[index]!.phase))) out[key] = { amount: g, about: false, part: false };
+  }
   for (const a of along) {
     if (!a.key) continue;
     const uses = stepsUsing(recipe, a.key);
@@ -78,26 +83,54 @@ export function PotChoice({ along: a, only, set }: { along: Along; only: boolean
   );
 }
 
-/** Cooked for later meals, but never on the scale: put away in dry or raw weight, after one look at the amount. */
+/** More in the pan than planned: the rest gets a box, or it is all eaten now. */
+export function PanChoice({ name, pan, state, busy, set }: { name: string; pan: Pan; state: string; busy: boolean; set: (eat: boolean) => void }) {
+  return (
+    <div class="ask">
+      <p>{g(pan.g - pan.own)} more {name} than planned.</p>
+      <div class="choice pot-for" role="group" aria-label={`What to do with the rest of the ${name}`}>
+        <button type="button" disabled={busy} aria-pressed={!pan.eat} onClick={() => pan.eat && set(false)}>Box for later<small>{g(pan.g - pan.own)} {state}</small></button>
+        <button type="button" disabled={busy} aria-pressed={pan.eat} onClick={() => pan.eat || set(true)}>I eat it all<small>{g(pan.g)} {state}</small></button>
+      </div>
+    </div>
+  );
+}
+
+/** Cooked with a meal, but not put on the scale then: put away in dry or raw weight, after one look at the amount. */
 export function PutRest({ id, rest, set, reload }: { id: string; rest: Rest[]; set: (rest: Rest[]) => void; reload: string[] }) {
   return <>{rest.map((r) => <PutOne key={r.key} id={id} rest={r} done={() => set(rest.filter((x) => x.key !== r.key))} reload={reload} />)}</>;
 }
-function PutOne({ id, rest: r, done, reload }: { id: string; rest: Rest; done: () => void; reload: string[] }) {
+type OneRest = { id: string; rest: Rest; done: () => void; reload: string[] };
+const PutOne = (p: OneRest) => (p.rest.food ? <PutFood {...p} food={p.rest.food} /> : <PutForm {...p} />);
+/** A food without a pot of its own: the app knows what its box is called, and maybe how long it keeps. */
+function PutFood({ food, ...p }: OneRest & { food: NonNullable<Rest['food']> }) {
+  const { data } = useData<BoxOf>(`box/${food.state}/${food.id}`);
+  return data ? <PutForm {...p} rest={{ ...p.rest, title: data.title, days: data.days }} /> : null;
+}
+function PutForm({ id, rest: r, done, reload }: OneRest) {
   const { message, busy, run } = useChange('kitchen', ...reload);
-  const [text, setText] = useState(String(r.g));
-  const [use_by, setUseBy] = useState(r.days === null ? '' : addDays(today(), r.days));
+  const field = `rest/${id}/${r.key}`;
+  const [text, setText] = useDraft(`${field}/g/${r.g}`, String(r.g));
+  const [weight, setWeight] = useDraft(`${field}/cooked`, '');
+  const [place, setPlace] = useDraft<'fridge' | 'freezer'>(`${field}/place`, 'fridge');
+  const [use_by, setUseBy] = useDraft(`${field}/by`, r.days === null ? '' : addDays(today(), r.days));
   const amount = parseNumber(text);
+  const cooked_g = weight.trim() ? parseNumber(weight) : null;
+  const what = r.food ? { ingredient_id: r.food.id, state: r.food.state, cooked_g } : { component_id: r.component_id };
   return (
-    <form class="card" onSubmit={async (e) => {
+    <form class="card weigh" onSubmit={async (e) => {
       e.preventDefault();
-      if (amount && use_by && (await run('rest', { meal_id: id, component_id: r.component_id, g: amount, use_by }))) done();
+      if (amount && cooked_g !== undefined && (await run('rest', { meal_id: id, ...what, g: amount, place, use_by: place === 'fridge' ? use_by : null }))) done();
     }}>
       <h2>Rest of the {r.title.replace(/^./, (c) => c.toLowerCase())}</h2>
       {r.for.length > 0 && <p class="quiet">For {r.for.map(shortDate).join(' and ')}. Nobody weighed it, so its cooked weight is not known.</p>}
       {message && <p class="bad" role="alert">{message}</p>}
       <label class="field">{r.dish ? 'Portions' : `Before cooking, ${r.basis}`}<span><input class="number" inputMode="decimal" value={text} onInput={(e) => setText(e.currentTarget.value)} />{!r.dish && ' g'}</span></label>
-      <label class="field">Use by<input type="date" required value={use_by} onChange={(e) => setUseBy(e.currentTarget.value)} /></label>
-      <div class="row"><button class="primary" disabled={busy || !amount}>Put into the pantry</button><button type="button" class="link" onClick={done}>Nothing left</button></div>
+      {r.food && <label class="field"><span>Cooked<small class="note">If you weigh it, without the box</small></span><span><input class="number" inputMode="decimal" value={weight} onInput={(e) => setWeight(e.currentTarget.value)} /> g</span></label>}
+      {(r.food || r.freezer) && <label class="field">Freeze it<input type="checkbox" checked={place === 'freezer'} onChange={(e) => setPlace(e.currentTarget.checked ? 'freezer' : 'fridge')} /></label>}
+      {place === 'fridge' && <label class="field">Use by<input type="date" required value={use_by} onChange={(e) => setUseBy(e.currentTarget.value)} /></label>}
+      {place === 'fridge' && r.days === null && <p class="quiet">Nourish doesn't know how long this keeps, so please choose a date.</p>}
+      <div class="row"><button class="primary" disabled={busy || !amount || cooked_g === undefined}>Put into the pantry</button><button type="button" class="link" onClick={done}>Nothing left</button></div>
     </form>
   );
 }

@@ -1,6 +1,6 @@
 // Cooked food a meal needs and no box has: its cooking becomes part of the steps of the meal. Only calculated, nothing is stored.
 import { scale, stepKeys } from './amounts.ts';
-import { servingsFor, type Along, type PrepRecipe } from './prep.ts';
+import { isEnough, servingsFor, type Along, type PrepRecipe } from './prep.ts';
 import type { Item, Step } from './schema.ts';
 
 /** `key` is the food in the meal, `g` what has to be cooked of it: dry or raw grams, or portions of a dish. `all`: no box has any of it. */
@@ -9,6 +9,13 @@ type Meal = { items: Item[]; steps: Step[]; names: Record<string, string> };
 /** What is cooked for this meal and later ones in one pot. `whole` goes in, as measured for `own` and `later`: a little more or less than both when the cook said so. `from` is its first step, `at` the last one, after which it goes on the scale. */
 export type Pot = { key: string; recipe: PrepRecipe; own: number; later: number; whole: number; from: number; at: number };
 export type WithFresh<M> = { recipe: M & { /** How much of its pot this meal eats, by the key of the food. 1: all of it. */ share: Record<string, number> }; /** What is cooked along besides the pots. */ along: Along[]; pots: Pot[] };
+
+/** What went into the pan, when it is clearly more than this meal eats: `g` in all, `own` for the plate before. `eat`: all of it is eaten now. */
+export type Pan = { g: number; own: number; eat: boolean };
+/** A little more is simply eaten. */
+export const isMore = (g: number, own: number) => !isEnough(g - own, own);
+/** Food that gets cooked in these steps and is weighed in grams before: what is too much of it can go into a box. Oil, milk or cheese cannot. */
+export const canBox = (i: Item, steps: Step[]) => !!i.ingredient_id && i.unit === 'g' && (i.state === 'raw' || i.state === 'dry') && steps.some((s) => isCooking(s) && stepKeys(s.text).includes(i.key));
 
 /** The key of an ingredient that goes into the pot of a food of the meal. */
 export const inPot = (key: string, item: string) => `${key}__${item}`;
@@ -22,9 +29,9 @@ const stepsOf = (r: PrepRecipe) => {
 /**
  * Cooking comes first, what takes longest before the rest. Warming something that was just cooked is left out.
  * The steps of the meal itself stay in their order. Ingredients of a pot have the amount that goes into it, also for later meals.
- * `sizes`: another size of a pot, by the key of its food.
+ * `sizes`: another size of a pot for later meals too, by the key of its food. `more`: the size of one that is only for this meal, when it holds more than it eats.
  */
-export function withFresh<M extends Meal>(meal: M, fresh: Fresh[], along: Along[], sizes: Record<string, number> = {}): WithFresh<M> {
+export function withFresh<M extends Meal>(meal: M, fresh: Fresh[], along: Along[], sizes: Record<string, number> = {}, more: Record<string, number> = {}): WithFresh<M> {
   const cooked = fresh.filter((f) => f.g > 0 && f.recipe.component && stepsOf(f.recipe).length && meal.items.some((i) => i.key === f.key && i.amount > 0))
     .toSorted((a, b) => time(stepsOf(b.recipe)) - time(stepsOf(a.recipe)));
   const share: Record<string, number> = {};
@@ -37,7 +44,8 @@ export function withFresh<M extends Meal>(meal: M, fresh: Fresh[], along: Along[
   for (const f of cooked) {
     const r = f.recipe;
     const later = along.find((a) => a.component_id === r.id)?.g ?? 0;
-    const whole = (later > 0 && sizes[f.key]) || f.g + later;
+    // Without later meals, more than this one eats goes into a box. Less is just this meal eating less.
+    const whole = later > 0 ? sizes[f.key] || f.g + later : Math.max(f.g, more[f.key] ?? 0);
     const size = servingsFor(r, whole);
     const from = before.length;
     for (const i of r.items) {

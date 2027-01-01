@@ -558,7 +558,7 @@ export function kitchen(input: KitchenInput): Kitchen {
 }
 
 /** Cooked with a meal and put away without a scale: a box in dry or raw weight, and what went into it comes off the pantry. Call it once the meal is ticked, so its own share is off already. */
-export function putAway(k: Kitchen, recipe: Recipe, g: number, use_by: string | null, look: Lookup): PlanChangeInput[] {
+export function putAway(k: Kitchen, recipe: Recipe, g: number, box: Pick<Lot, 'place' | 'use_by'>, look: Lookup): PlanChangeInput[] {
   const size = measure(recipe)!;
   // All packs are counted again: with a box there, the meal is taken to have come from it, and would give back what it used.
   const counts = recipe.items.flatMap((i): PlanChangeInput[] => {
@@ -573,7 +573,7 @@ export function putAway(k: Kitchen, recipe: Recipe, g: number, use_by: string | 
       return [{ kind: 'stock' as const, id: l.id, base_version: l.version, data: { amount: +(l.left! - got).toFixed(4), rough: l.rough } }];
     });
   });
-  return [...counts, { kind: 'stock', data: { component_id: recipe.id, amount: g, unit: size.unit, place: 'fridge', use_by } }];
+  return [...counts, { kind: 'stock', data: { component_id: recipe.id, amount: g, unit: size.unit, ...box } }];
 }
 
 const wentIn = (id: string | null, look: Lookup, batches: Batches): string[] =>
