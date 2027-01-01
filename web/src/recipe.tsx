@@ -5,7 +5,7 @@ import { formatAmount, formatFood, scale, splitText, unscale } from '../../share
 import { drawingOf } from '../../shared/drawing.ts';
 import { isDish } from '../../shared/macros.ts';
 import { shareText, type Fresh, type Pan } from '../../shared/fresh.ts';
-import { isEnough, type Along } from '../../shared/prep.ts';
+import { isEnough, type Along, type PotFor } from '../../shared/prep.ts';
 import type { Component, Item, Phase } from '../../shared/schema.ts';
 import { Cook } from './cook.tsx';
 import { ApiError, load, parseNumber, save, useData, useDraft, useLocal } from './data.ts';
@@ -19,7 +19,7 @@ export const PHASE: Record<Phase, string> = { batch: 'Batch', store: 'Store', re
 const STATE = { dry: 'dry', raw: 'raw', cooked: 'cooked', as_sold: '' };
 
 /** Where you are in this recipe. Kept on this phone only. used: item key -> steps where it was used (-1: ticked by hand). */
-export type Progress = { servings: number; step: number; finishOnly: boolean; used: Record<string, number[]>; /** A planned meal: cooked to the end, and not answered yet whether it was eaten. */ cooked?: boolean; /** Cooked food made in the steps of this meal, as it was when cooking began: once it is weighed the app knows a box, but the steps must stay. */ fresh?: Fresh[]; along?: Along[]; /** Components cooked only for this meal. */ only?: string[]; /** The batch of each pot that was weighed, by the key of its food. */ pots?: Record<string, string>; /** Pots made bigger or smaller, by the key of their food. */ sizes?: Record<string, number>; /** Cooked for later meals and not weighed: asked once the meal is ticked. */ rest?: Rest[]; /** More in the pan than this meal eats, by the key of the food. */ pan?: Record<string, Pan> };
+export type Progress = { servings: number; step: number; finishOnly: boolean; used: Record<string, number[]>; /** A planned meal: cooked to the end, and not answered yet whether it was eaten. */ cooked?: boolean; /** Cooked food made in the steps of this meal, as it was when cooking began: once it is weighed the app knows a box, but the steps must stay. */ fresh?: Fresh[]; along?: Along[]; /** Which later meals a pot is for, by component. */ potFor?: Record<string, PotFor>; /** The batch of each pot that was weighed, by the key of its food. */ pots?: Record<string, string>; /** Pots made bigger or smaller, by the key of their food. */ sizes?: Record<string, number>; /** Cooked for later meals and not weighed: asked once the meal is ticked. */ rest?: Rest[]; /** More in the pan than this meal eats, by the key of the food. */ pan?: Record<string, Pan> };
 /** `g` as the food is measured: dry or raw grams, or portions. */
 export type Rest = { key: string; /** Empty for a food that is cooked as it is: then `food`. */ component_id: string; food?: { id: string; state: 'raw' | 'dry' }; title: string; g: number; basis: string; dish: boolean; days: number | null; freezer?: boolean; for: string[] };
 

@@ -2,7 +2,7 @@
 import type { RecipeView } from '../../server/db.ts';
 import type { MealView } from '../../server/plan.ts';
 import { formatAmount, formatPortions, scale } from '../../shared/amounts.ts';
-import { cookText as howMuch, servingsFor, type Along } from '../../shared/prep.ts';
+import { cookText as howMuch, potFor, servingsFor, type Along, type PotFor } from '../../shared/prep.ts';
 import { addDays, today } from '../../shared/plan.ts';
 import { parseNumber, useData, useDraft, useLocal } from './data.ts';
 import { shortDate, useChange } from './plan.tsx';
@@ -66,19 +66,29 @@ export function PutAway({ along: a }: { along: Along }) {
   return <><p class="quiet put-away">{a.title}, for {forWhom(a)}</p><WeighCard recipe={data} servings={a.g === null ? data.base_servings : servingsFor(data, a.g)} open rest draft={`/${a.meals[0]!.id}`} /></>;
 }
 
-/** A pot this meal needs anyway: big enough for later meals too, or only for this one. The choice stays on the phone, the plan only changes by weighing. */
-export function PotChoice({ along: a, only, set }: { along: Along; only: boolean; set: (only: boolean) => void }) {
-  const n = a.meals.length + 1;
+/** A pot this meal needs anyway: big enough for later meals too, or only for this one. Single meals can be taken out, and those it does not keep for can be frozen. The choice stays on the phone, the plan only changes by weighing. */
+export function PotChoice({ along: a, own, choice = {}, set }: { along: Along; own: number; choice?: PotFor; set: (choice: PotFor) => void }) {
+  const now = potFor(a, choice);
+  // What "for more meals" means: as chosen last, never nothing.
+  const more = potFor(a, { ...choice, only: false }) ?? a;
   const much = (x: number) => `${a.about ? '~' : ''}${a.dish ? formatPortions(x) : `${g(x)} ${a.basis}`}`;
-  if (!a.own || a.g === null) return null;
+  if (a.g === null || more.g === null) return null;
+  const { out = [], freeze = [] } = choice;
+  const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const pick = (c: PotFor) => set({ ...choice, ...c, only: !potFor(a, { ...choice, ...c, only: false }) });
   return (
     <div class="ask">
       <p><b>{a.title}</b></p>
       <div class="choice pot-for" role="group" aria-label={`How much ${a.title}`}>
-        <button type="button" aria-pressed={!only} onClick={() => set(false)}>For {n} meals<small>{much(a.own + a.g)}</small></button>
-        <button type="button" aria-pressed={only} onClick={() => set(true)}>Only this meal<small>{much(a.own)}</small></button>
+        <button type="button" aria-pressed={!!now} onClick={() => now || set(potFor(a, { ...choice, only: false }) ? { ...choice, only: false } : {})}>For {more.meals.length + 1} meals<small>{much(own + more.g)}</small></button>
+        <button type="button" aria-pressed={!now} onClick={() => now && set({ ...choice, only: true })}>Only this meal<small>{much(own)}</small></button>
       </div>
-      {!only && <p class="quiet">Also for {forWhom(a)}.</p>}
+      {now && (a.meals.length > 1 || a.frozen ? (
+        <div class="pot-meals" role="group" aria-label="Also for">
+          {a.meals.map((m) => <label key={m.id}><input type="checkbox" checked={!out.includes(m.id)} onChange={() => pick({ out: toggle(out, m.id) })} /> {m.title}, {shortDate(m.date)}</label>)}
+          {a.frozen?.map((m) => <label key={m.id}><input type="checkbox" checked={freeze.includes(m.id)} onChange={() => pick({ freeze: toggle(freeze, m.id) })} /> <span>{m.title}, {shortDate(m.date)}<small class="note">Only if you freeze its part</small></span></label>)}
+        </div>
+      ) : <p class="quiet">Also for {forWhom(a)}.</p>)}
     </div>
   );
 }

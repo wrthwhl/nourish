@@ -5,6 +5,7 @@ import { Plan } from '../server/plan.ts';
 import { stepKeys } from '../shared/amounts.ts';
 import { canBox, inPot, isMore, shareText, withFresh } from '../shared/fresh.ts';
 import { addDays, today } from '../shared/plan.ts';
+import { potFor, type PotFor } from '../shared/prep.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -71,6 +72,18 @@ test('one pot for this meal and the later ones it keeps for', () => {
   box(150);
   const portions = ['m', 'next'].map((id) => plan.meal(id).recipe.cooked!.l!.cooked_g);
   assert.deepEqual(portions.map(Math.round), [126, 189]);
+});
+
+test('single meals are taken out of the pot, and one that is too far off can be frozen', () => {
+  const days = store.getRecipe('cooked-lentils')!.component!;
+  store.saveRecipe({ id: 'cooked-lentils', component: { ...days, fridge_days: 3, freezer: true } }, store.getRecipe('cooked-lentils')!.version);
+  plan.change([dinner('m', T), dinner('a', addDays(T, 1), 90), dinner('b', addDays(T, 2), 50), dinner('far', addDays(T, 6), 40)]);
+  const a = plan.meal('m').along![0]!;
+  assert.deepEqual([a.g, a.meals.map((m) => [m.id, m.g]), a.frozen!.map((m) => [m.id, m.g])], [140, [['a', 90], ['b', 50]], [['far', 40]]]);
+  const ids = (c?: PotFor) => { const p = potFor(a, c); return p && [p.g, ...p.meals.map((m) => m.id)]; };
+  assert.deepEqual([ids(), ids({ out: ['a'] }), ids({ out: ['b'], freeze: ['far'] }), ids({ out: ['a', 'b'] }), ids({ only: true, freeze: ['far'] })], [[140, 'a', 'b'], [50, 'b'], [130, 'a', 'far'], null, null]);
+  const m = plan.meal('m');
+  assert.deepEqual(withFresh(m.recipe, m.fresh!, [potFor(a, { out: ['a'] })!]).pots.map((p) => p.whole - p.own), [50]);
 });
 
 test('a skipped meal hands its pot to the next one that needs it', () => {
