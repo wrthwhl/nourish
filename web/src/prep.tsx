@@ -193,6 +193,7 @@ export function PrepCook() {
       const lack = !session.used[i.key]?.length && lackOf(sums.find((l) => l.items.includes(i.key))?.key ?? '');
       return lack && <small class="note bad">{lack}</small>;
     }}
+    stops={parts.flatMap((p, i) => (p.weigh ? [i] : []))}
     atStep={(index, last) => {
       const part = parts[index]!;
       const { recipe: r } = part;

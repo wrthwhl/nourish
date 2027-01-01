@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Step } from '../shared/schema.ts';
 import { workProblems } from '../shared/schema.ts';
+import { withFresh } from '../shared/fresh.ts';
+import { asOne, type PrepRecipe } from '../shared/prep.ts';
 import { inTime, pagesOf, wholeTime } from '../shared/steps.ts';
 import { Store } from '../server/db.ts';
 import { emptySql } from '#empty-sql';
@@ -29,9 +31,9 @@ test('what takes longest starts first, and everything is ready together', () => 
 
 test('after a timer starts the app knows whether to wait, and until when', () => {
   const [rice, fish, greens, plate] = pagesOf(DINNER)!;
-  assert.deepEqual([rice!.wait, rice!.then, Math.round(rice!.gap)], ['free', { of: 1, left: 7 * 60 }, 5]);
-  assert.deepEqual([fish!.wait, fish!.then], ['stay', { of: 3, left: 4 * 60 }]);
-  assert.deepEqual([greens!.timer, greens!.then?.left], [0, 0], 'it rings');
+  assert.deepEqual([rice!.wait, rice!.then, Math.round(rice!.gap)], ['free', { of: [1], left: 7 * 60 }, 5]);
+  assert.deepEqual([fish!.wait, fish!.then], ['stay', { of: [3], left: 4 * 60 }]);
+  assert.deepEqual([greens!.timer, greens!.then], [0, { of: [1, 3, 0], left: 0 }], 'all of them ring, the last one counts');
   assert.equal(plate!.then, null);
 });
 
@@ -99,4 +101,27 @@ test('the kind of each step is kept with the recipe, and a long line is refused'
   assert.throws(() => store.saveRecipe({ id: 'egg', steps: [{ ...egg, text: 'Boil it '.repeat(20) }] }, made.version), /too long for one line/);
   const plain = store.saveRecipe({ id: 'egg', steps: [{ ...egg, work: undefined }] }, made.version);
   assert.ok(!('work' in plain.steps[0]!));
+});
+
+const plain = { id: '', concept: '', notes: '', base_servings: 1, version: 1, created_at: '', updated_at: '' };
+const LENTILS: PrepRecipe = { ...plain, id: 'lentils', title: 'Cooked lentils', names: { l: 'Lentils' }, component: { basis: 'dry', main_item: 'l', fridge_days: 4, freezer: true, dish: false, thaw: '', reheat: '' },
+  items: [{ key: 'l', group: '', ingredient_id: 'l', component_id: null, amount: 100, unit: 'g', state: 'dry', note: '' }],
+  steps: [s('boil', 'free', 20, { place: 'pot' }, 'batch', 'Simmer {l}'), s('drain', 'hands', 1, { after: ['boil'] }, 'batch'), s('box', 'hands', 2, {}, 'store')] };
+
+test('food cooked with a meal: its steps and those of the meal run side by side, and plating waits for both', () => {
+  const meal = { names: { c: 'Lentils', p: 'Pepper' }, items: [{ key: 'c', group: '', ingredient_id: null, component_id: 'lentils', amount: 50, unit: 'g' as const, state: 'dry' as const, note: '' }],
+    steps: [s('warm', 'free', 3, { place: 'pot' }, 'reheat', 'Warm {c}'), s('fry', 'stay', 4, { place: 'pan' }), s('mix', 'hands', 1, { after: ['warm'] }), s('plate', 'hands', 1, {}, 'finish')] };
+  const { recipe, pots } = withFresh(meal, [{ key: 'c', g: 50, all: true, recipe: LENTILS }], []);
+  assert.deepEqual(recipe.steps.map((x) => x.work!.key), ['c__boil', 'fry', 'c__drain', 'mix', 'plate']);
+  assert.deepEqual(recipe.steps[3]!.work!.after, ['c__drain'], 'what waited for the warming waits for the pot');
+  assert.deepEqual([pots[0]!.from, pots[0]!.at], [0, 2]);
+});
+
+test('a prep session: two pots at once, each weighed after its own last step', () => {
+  const rice: PrepRecipe = { ...LENTILS, id: 'rice', title: 'Rice', steps: [s('cook', 'free', 12, { place: 'pot 2' }, 'batch', 'Boil {l}'), s('box', 'hands', 2, {}, 'store')] };
+  const one = asOne([{ recipe: LENTILS, g: 200 }, { recipe: rice, g: 100 }]);
+  assert.deepEqual(one.steps.map((x) => x.work!.key), ['p0__boil', 'p1__cook', 'p1__box', 'p0__drain', 'p0__box']);
+  assert.deepEqual(one.parts.map((p) => p.weigh), [false, false, true, false, true]);
+  const stops = one.parts.flatMap((p, i) => (p.weigh ? [i] : []));
+  assert.deepEqual(pagesOf(one.steps, [], stops)!.map((p) => p.steps), [[0], [1], [2], [3, 4]]);
 });

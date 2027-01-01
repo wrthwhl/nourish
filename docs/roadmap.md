@@ -379,14 +379,15 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Food and amount in a step are bold with a yellow line under them
 - [x] A step of a recipe can say what it is (`work`): hands, stay, free or away, its minutes, its pan, what comes before, how it looks when it is done, checks while its timer runs, the evening before, and whether its time is an estimate. Claude writes it once with the recipe. The app refuses steps that do not fit, such as two that wait for each other
 - [x] The order of the steps and the pages are worked out from that, without Claude and without internet. Recipes without it stay as they are
-- [ ] Cook mode uses these pages
+- [x] Cook mode uses these pages: about three short lines, the one with the timer last, and an amount is changed in its line. After the timer starts it says "Wait until 4:00 left", "Wait until it rings" or "About 16 minutes free", and what comes then, and it rings for the next job and for checks too. With something to do right away it goes on at once
+- [x] Food cooked with a meal and a prep session use the same order, side by side. After the last step of a pot its page ends, for the scale
 - [ ] The real recipes get it, after Marco answered what is missing in them and with the new version online
 
 ## Prep works like cooking (story P2, Jan 1)
 - [x] A prep session uses the same pages as a meal: one step at a time, ingredients, all steps, the same ticks and the same weighing, which stands at the last step of each food
 - [x] Each food has one amount, added up over all recipes, and says what is missing at home, already before starting
 - [x] The amount of the main food can be corrected until it is weighed, and is then ticked off
-- [ ] The order of the steps follows the new rules for timers (story C5), once they are decided
+- [x] The order of the steps follows the new rules for timers (story C5), when all recipes say what their steps are
 
 ## Small fixes by the app (stories W3 and C3, Jan 1)
 - [x] A little more or less from a pot, or a small rest of a pack: later meals take it by themselves, by 10% at most, when every day still meets its targets. Said once, with Undo

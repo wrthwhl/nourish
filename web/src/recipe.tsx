@@ -7,6 +7,7 @@ import { isDish } from '../../shared/macros.ts';
 import { shareText, type Fresh, type Pan } from '../../shared/fresh.ts';
 import { isEnough, type Along, type PotFor } from '../../shared/prep.ts';
 import type { Component, Item, Phase } from '../../shared/schema.ts';
+import { sorted } from '../../shared/steps.ts';
 import { Cook } from './cook.tsx';
 import { ApiError, load, parseNumber, save, useData, useDraft, useLocal } from './data.ts';
 import { Drawing } from './drawing.tsx';
@@ -36,7 +37,7 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
   const update: Update = (p) => setProgress((now) => ({ ...now, ...(typeof p === 'function' ? p(now) : p) }));
   // A component is scaled by its main ingredient, also while cooking it. A dish by its portions.
   const main = isDish(recipe) ? undefined : recipe.component?.main_item;
-  if (cooking) return <Cook recipe={recipe} home={`/r/${id}`} servings={servings} progress={progress} update={update}
+  if (cooking) return <Cook recipe={{ ...recipe, steps: sorted(recipe.steps).steps }} home={`/r/${id}`} servings={servings} progress={progress} update={update}
     amount={main ? (i, used) => (i.key !== main ? <b>{itemAmount(recipe, i, servings)}</b> : <label class="scale"><NumberInput label={`Amount of ${recipe.names[i.key]}`} value={+scale(i.amount, recipe.base_servings, servings).toFixed(1)}
       onSave={(g) => { update({ servings: (g * recipe.base_servings) / i.amount }); used(); }} /> {i.unit}</label>) : undefined} />;
 
@@ -296,7 +297,8 @@ function EditableText({ recipe, label, name = label ?? '', value, show, required
 export type Whole = Record<string, { amount: number; about: boolean; part: boolean }>;
 export const wholeAmount = (item: Item, w: Whole[string]) => `${w.about ? '~' : ''}${formatAmount(w.amount, item.unit)}`;
 
-export function StepText({ text, recipe, servings, whole = {} }: { text: string; recipe: Cookable; servings: number; whole?: Whole }) {
+/** `tap`: an amount that can be changed stands in its place in the text. */
+export function StepText({ text, recipe, servings, whole = {}, tap }: { text: string; recipe: Cookable; servings: number; whole?: Whole; tap?: (i: Item) => preact.ComponentChildren }) {
   return (
     <>
       {splitText(text).map((p) => {
@@ -309,6 +311,8 @@ export function StepText({ text, recipe, servings, whole = {} }: { text: string;
         if (share) return <><b>{share}</b> of {p.amountOnly ? 'it' : <>the <b>{name.replace(/^./, (c) => c.toLowerCase())}</b></>}</>;
         const all = whole[p.key];
         if (all) return <><b>{wholeAmount(item, all)}{!p.amountOnly && ` ${name}`}</b>{!p.amountOnly && `${all.part ? ` (${itemAmount(recipe, item, servings)} of it for this meal)` : ''}`}</>;
+        const button = tap?.(item);
+        if (button) return <>{button}{!p.amountOnly && <> <b>{/cooked$/.test(itemAmount(recipe, item, servings)) ? name.replace(/^cooked /i, '') : name}</b></>}</>;
         // "119 g Cooked lentils", not "119 g cooked Cooked lentils"
         const amount = itemAmount(recipe, item, servings);
         return <><b>{!p.amountOnly && /^cooked/i.test(name) ? amount.replace(/ cooked$/, '') : amount}{!p.amountOnly && ` ${name}`}</b></>;

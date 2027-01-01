@@ -146,7 +146,7 @@ function CookMeal({ meal, progress, update: save }: { meal: MealView; progress: 
       {inPan && p && <PanChoice name={shortName(recipe, i).replace(/^./, (c) => c.toLowerCase())} pan={p} state={i.state} busy={busy} set={(eat) => void eatAll(item.key, eat)} />}
     </>;
   };
-  return <View key={text} atStep={atStep} recipe={recipe} home={`/meal/${meal.id}`} servings={meal.servings} progress={progress} update={update} message={message} along={along}
+  return <View key={text} atStep={atStep} stops={pots.filter((p) => p.whole > p.own).map((p) => p.at)} recipe={recipe} home={`/meal/${meal.id}`} servings={meal.servings} progress={progress} update={update} message={message} along={along}
     amount={amount} pan={Object.fromEntries(Object.entries(extra).filter(([k]) => !pots.some((p) => p.key === k)))} below={below} />;
 }
 

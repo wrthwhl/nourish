@@ -2,6 +2,7 @@
 import { formatAmount, formatFood, scale } from './amounts.ts';
 import { isDish, measure, type Lookup } from './macros.ts';
 import { addDays } from './plan.ts';
+import { linked, sorted, withPart } from './steps.ts';
 import type { Batch, Item, Meal, Recipe, Step, Unit } from './schema.ts';
 
 /** A recipe with the names of what goes in. */
@@ -153,17 +154,24 @@ export function asOne(chosen: Chosen[]): { items: Item[]; names: Record<string, 
     return { ...i, key, amount: +scale(i.amount, recipe.base_servings, servingsFor(recipe, g)).toFixed(4) };
   }));
   // A recipe without steps still has to go on the scale.
-  const order = inOrder(chosen.map((c) => (c.recipe.steps.length ? c : { ...c, recipe: { ...c.recipe, steps: [{ phase: 'store', title: 'Weigh', text: `${c.recipe.title}: when it is cooked, put it on the scale.`, timer_s: null, components: [] }] } })));
+  const all = chosen.map((c): Chosen => (c.recipe.steps.length ? c : { ...c, recipe: { ...c.recipe, steps: [{ phase: 'store', title: 'Weigh', text: `${c.recipe.title}: when it is cooked, put it on the scale.`, timer_s: null, components: [], work: { key: 'weigh', kind: 'hands', min: 1, estimate: true, after: [], place: '', hint: '', cues: [], evening: false } }] } }));
+  const before = inOrder(all);
+  // What they wait for is written down before the phases change.
+  const works = new Map(all.map(({ recipe }, place) => [recipe.id, linked(recipe.steps).map((s) => s.work && withPart(`p${place}`, s.work))]));
+  const workOf = ({ recipe, index }: PrepStep) => works.get(recipe.id)![index];
+  const order = sorted(before.map((s): Step => ({ ...s.recipe.steps[s.index]!, phase: 'batch', ...(workOf(s) && { work: workOf(s)! }) }))).from.map((i) => before[i]!);
   const weighAt = new Map<string, number>();
   order.forEach((s, at) => {
     const before = weighAt.get(s.recipe.id);
     if (before === undefined || order[before]!.recipe.steps[order[before]!.index]!.phase !== 'store') weighAt.set(s.recipe.id, at);
   });
-  const steps = order.map(({ recipe, index }): Step => {
+  const steps = order.map((at): Step => {
+    const { recipe, index } = at;
     const s = recipe.steps[index]!;
+    const work = workOf(at);
     const place = chosen.findIndex((c) => c.recipe.id === recipe.id);
-    const title = chosen.length > 1 ? (s.title ? `${recipe.title}: ${s.title}` : recipe.title) : s.title;
-    return { ...s, title, phase: s.phase === 'store' ? 'store' : 'batch', text: s.text.replace(/\{(\w+)(#?)\}/g, (_, key: string, mark: string) => `{${keyIn(place, key)}${mark}}`) };
+    const title = chosen.length > 1 && !(work && s.title) ? (s.title ? `${recipe.title}: ${s.title}` : recipe.title) : s.title;
+    return { ...s, ...(work && { work }), title, phase: s.phase === 'store' ? 'store' : 'batch', text: s.text.replace(/\{(\w+)(#?)\}/g, (_, key: string, mark: string) => `{${keyIn(place, key)}${mark}}`) };
   });
   return { items, names, steps, parts: order.map((s, at) => ({ recipe: chosen.find((c) => c.recipe.id === s.recipe.id)!.recipe, g: s.g, weigh: weighAt.get(s.recipe.id) === at })) };
 }

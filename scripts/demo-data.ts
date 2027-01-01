@@ -52,58 +52,110 @@ const sectionOf = (id: string) => SECTIONS.find((s) => SHOP[s]?.includes(id)) ??
 const item = (key: string, id: string, amount: number, more: Partial<Item> = {}) => ({ key, ingredient_id: id, amount, unit: 'g' as const, ...more });
 const cooked = (key: string, component_id: string, amount: number, more: Partial<Item> = {}) => ({ key, component_id, amount, unit: 'g' as const, ...more });
 const step = (phase: Step['phase'], title: string, text: string, minutes?: number, components: string[] = []) => ({ phase, title, text, components, timer_s: minutes ? minutes * 60 : null });
+type Work = NonNullable<Step['work']>;
+/** A step that says what it is, so the app can put it in order. `min`: of the timer, or of work with the hands. */
+const job = (phase: Step['phase'], title: string, text: string, key: string, kind: Work['kind'], min: number, more: Partial<Work> & { components?: string[] } = {}) => {
+  const { components = [], ...work } = more;
+  return { phase, title, text, components, timer_s: kind === 'hands' ? null : min * 60, work: { key, kind, min: kind === 'hands' ? min : null, estimate: false, after: [], place: '', hint: '', cues: [], evening: false, ...work } };
+};
 const component = (basis: 'dry' | 'raw', main_item: string, fridge_days: number, more = {}) => ({ basis, main_item, fridge_days, freezer: true, thaw: 'Overnight in the fridge', reheat: 'In the pan with a splash of water', ...more });
 
 const RECIPES: (Partial<RecipeInput> & { id: string })[] = [
   {
     id: 'cooked-lentils', title: 'Cooked lentils', concept: 'One pot for several meals.', base_servings: 4, component: component('dry', 'l', 4),
     items: [item('l', 'lentils', 240, { state: 'dry' })],
-    steps: [step('batch', 'Simmer', 'Boil {l} in salted water until soft. Drain.', 22), step('store', 'Weigh and box', 'Weigh the cooked lentils, let them cool and put them in the fridge.')],
+    steps: [
+      job('batch', 'Lentils', 'Simmer {l} in salted water', 'boil', 'free', 22, { place: 'pot', hint: 'Soft, but still whole' }),
+      job('batch', 'Lentils', 'Drain the lentils', 'drain', 'hands', 1, { after: ['boil'] }),
+      job('store', 'Weigh and box', 'Weigh and box the lentils', 'weigh', 'hands', 2, { hint: 'Into the fridge within the hour' }),
+    ],
   },
   {
     id: 'seared-chicken', title: 'Seared chicken', base_servings: 3, component: component('raw', 'c', 4),
     items: [item('c', 'chicken', 400, { state: 'raw' }), item('o', 'olive-oil', 1, { unit: 'tsp' })],
-    steps: [step('batch', 'Sear', 'Heat {o} and sear {c} on both sides until cooked through.', 12), step('store', 'Weigh and box', 'Weigh the chicken, let it cool and put it in the fridge.')],
+    steps: [
+      job('batch', 'Chicken', 'Pat {c} dry', 'dry', 'hands', 1),
+      job('batch', 'Chicken', 'Heat {o} and sear the chicken on both sides', 'sear', 'stay', 12, { after: ['dry'], place: 'pan', hint: 'Done at 74 °C in the middle', cues: [{ left_s: 360, text: 'Turn the chicken' }] }),
+      job('store', 'Weigh and box', 'Weigh and box the chicken', 'weigh', 'hands', 2, { hint: 'Into the fridge within the hour' }),
+    ],
   },
   {
     id: 'roasted-squash', title: 'Roasted squash', base_servings: 3, component: component('raw', 'q', 4, { freezer: false }),
     items: [item('q', 'squash', 750, { state: 'raw' })],
-    steps: [step('batch', 'Roast', 'Cut {q} into cubes and roast at 200 °C until lightly browned.', 35), step('store', 'Weigh and box', 'Weigh the squash, let it cool and put it in the fridge.')],
+    steps: [
+      job('batch', 'Oven', 'Heat the oven to 200 °C', 'oven', 'free', 10, { place: 'oven' }),
+      job('batch', 'Squash', 'Cut {q} into cubes', 'cut', 'hands', 5),
+      job('batch', 'Squash', 'Roast the squash on a tray', 'roast', 'free', 35, { after: ['oven', 'cut'], place: 'oven', hint: 'Soft and lightly browned' }),
+      job('store', 'Weigh and box', 'Weigh and box the squash', 'weigh', 'hands', 2),
+    ],
   },
   {
     id: 'black-bean-chili', title: 'Black bean chili', concept: 'One pot, measured in portions.', base_servings: 3, component: component('raw', 'c', 3, { dish: true, reheat: 'In a pot until steaming hot' }),
     items: [item('c', 'chicken', 400, { state: 'raw' }), item('b', 'black-beans', 240), item('t', 'tomatoes', 400), item('p', 'bell-pepper', 300, { state: 'raw' }), item('s', 'chili-spices', 2, { unit: 'tsp' })],
-    steps: [step('batch', 'Brown', 'Dice {c} and brown it in a dry pot.', 8), step('batch', 'Simmer', 'Add {p}, {b}, {t} and {s}. Simmer with the lid on.', 30), step('store', 'Weigh and box', 'Weigh the whole pot and fill the boxes.')],
+    steps: [
+      job('batch', 'Get ready', 'Dice {c} and {p}', 'cut', 'hands', 6),
+      job('batch', 'Chicken', 'Brown the chicken in a dry pot', 'brown', 'stay', 8, { after: ['cut'], place: 'pot', hint: 'Until it has color' }),
+      job('batch', 'Chili', 'Add the pepper, {b}, {t} and {s}, simmer', 'simmer', 'free', 30, { after: ['brown'], place: 'pot', hint: 'Lid on. Thick, not watery', cues: [{ left_s: 600, text: 'Stir, and add water if it sticks' }] }),
+      job('store', 'Weigh and box', 'Weigh the whole pot and fill the boxes', 'weigh', 'hands', 3),
+    ],
   },
   {
     id: 'overnight-oats', title: 'Overnight oats with blueberries', concept: 'Ready when you wake up.',
     items: [item('o', 'oats', 60), item('m', 'milk', 150), item('q', 'quark', 150), item('b', 'blueberries', 80), item('w', 'walnuts', 15)],
-    steps: [step('store', 'Mix', 'Stir {o}, {m} and {q} together and leave them in the fridge overnight.'), step('finish', 'Serve', 'Top with {b} and {w}.')],
+    steps: [
+      job('store', 'Mix', 'Stir {o}, {m} and {q} together', 'mix', 'hands', 3, { evening: true, hint: 'Leave them in the fridge overnight' }),
+      job('finish', 'Serve', '{b} and {w} on top', 'serve', 'hands', 1),
+    ],
   },
   {
     id: 'eggs-on-toast', title: 'Eggs and avocado on toast',
     items: [item('e', 'egg', 2, { unit: 'pc' }), item('b', 'bread', 80), item('a', 'avocado', 70, { state: 'raw' }), item('s', 'spinach', 40, { state: 'raw' })],
-    steps: [step('cook_now', 'Eggs', 'Boil {e} until the yolk is just soft.', 7), step('finish', 'Plate', 'Toast {b}, mash {a} on top, then add {s} and the eggs.')],
+    steps: [
+      job('cook_now', 'Eggs', 'Boil {e}', 'boil', 'free', 7, { place: 'pot', hint: 'The yolk is just soft' }),
+      job('cook_now', 'Toast', 'Toast {b}', 'toast', 'hands', 2),
+      job('cook_now', 'Avocado', 'Mash {a}', 'mash', 'hands', 1),
+      job('finish', 'Plate', 'Avocado on the toast\n{s} and the eggs on top', 'plate', 'hands', 1),
+    ],
   },
   {
     id: 'lentil-feta-bowl', title: 'Lentil bowl with feta', concept: 'A box from the fridge plus something fresh.', notes: 'The lime goes on at the end, never into the box.',
     items: [cooked('l', 'cooked-lentils', 70, { state: 'dry', group: 'Bowl' }), item('p', 'bell-pepper', 120, { state: 'raw', group: 'Bowl' }), item('s', 'spinach', 50, { state: 'raw', group: 'Finish' }), item('f', 'feta', 40, { group: 'Finish' }), item('li', 'lime', 0.5, { unit: 'pc', group: 'Finish' })],
-    steps: [step('reheat', 'Warm', 'Warm {l} with a splash of water.', 3, ['cooked-lentils']), step('cook_now', 'Pepper', 'Dice {p} and brown it in a dry pan.', 4), step('finish', 'Finish', 'Fold in {s}, crumble {f} over it and squeeze {li} on top.')],
+    steps: [
+      job('reheat', 'Lentils', 'Warm {l} with a splash of water', 'warm', 'free', 3, { place: 'pot', hint: 'Until steaming hot', components: ['cooked-lentils'] }),
+      job('cook_now', 'Pepper', 'Dice {p}', 'dice', 'hands', 2),
+      job('cook_now', 'Pepper', 'Brown the pepper in a dry pan', 'brown', 'stay', 4, { after: ['dice'], place: 'pan', hint: 'Until it has color' }),
+      job('finish', 'Plate', 'Lentils and pepper\nFold in {s}\n{f} and {li} on top', 'plate', 'hands', 2),
+    ],
   },
   {
     id: 'chicken-rice-bowl', title: 'Chicken, rice and broccoli', concept: 'After training.',
     items: [cooked('c', 'seared-chicken', 180, { state: 'raw' }), item('r', 'rice', 80, { state: 'dry' }), item('b', 'broccoli', 200, { state: 'raw' }), item('o', 'olive-oil', 1, { unit: 'tsp' })],
-    steps: [step('cook_now', 'Rice', 'Boil {r} until tender.', 12), step('cook_now', 'Broccoli', 'Steam {b}.', 6), step('reheat', 'Chicken', 'Warm {c} in the pan.', 4, ['seared-chicken']), step('finish', 'Plate', 'Plate everything and finish with {o}.')],
+    steps: [
+      job('cook_now', 'Rice', 'Boil {r}', 'rice', 'free', 12, { place: 'pot', hint: 'Tender, water gone' }),
+      job('cook_now', 'Broccoli', 'Cut {b}', 'cut', 'hands', 2),
+      job('cook_now', 'Broccoli', 'Steam the broccoli', 'steam', 'free', 6, { after: ['cut'], place: 'pot 2', hint: 'A knife goes in easily' }),
+      job('reheat', 'Chicken', 'Warm {c}', 'warm', 'stay', 4, { place: 'pan', hint: 'Until steaming hot', components: ['seared-chicken'] }),
+      job('finish', 'Plate', 'Rice, broccoli and chicken\n{o} on top', 'plate', 'hands', 1),
+    ],
   },
   {
     id: 'salmon-squash', title: 'Salmon with roasted squash and lentils',
     items: [item('s', 'salmon', 125, { state: 'raw' }), cooked('q', 'roasted-squash', 250, { state: 'raw' }), cooked('l', 'cooked-lentils', 50, { state: 'dry' }), item('g', 'spinach', 50, { state: 'raw' })],
-    steps: [step('cook_now', 'Salmon', 'Sear {s} skin side down, then turn it for the last minute.', 6), step('reheat', 'Squash and lentils', 'Warm {q} and {l} with a splash of water.', 4, ['roasted-squash', 'cooked-lentils']), step('finish', 'Plate', 'Fold {g} into the lentils and plate everything.')],
+    steps: [
+      job('cook_now', 'Salmon', 'Pat {s} dry', 'dry', 'hands', 1),
+      job('cook_now', 'Salmon', 'Sear the salmon, skin side down', 'sear', 'stay', 6, { after: ['dry'], place: 'pan', hint: 'Done at 52 °C in the middle', cues: [{ left_s: 60, text: 'Turn the salmon' }] }),
+      job('reheat', 'Squash and lentils', 'Warm {q} and {l} with a splash of water', 'warm', 'free', 4, { place: 'pot', hint: 'Until steaming hot', components: ['roasted-squash', 'cooked-lentils'] }),
+      job('finish', 'Plate', 'Lentils with {g} folded in\nSquash and salmon', 'plate', 'hands', 2),
+    ],
   },
   {
     id: 'chili-with-avocado', title: 'Chili with avocado and quark',
     items: [cooked('ch', 'black-bean-chili', 1, { unit: 'pc' }), item('r', 'rice', 60, { state: 'dry' }), item('a', 'avocado', 50, { state: 'raw' }), item('q', 'quark', 50)],
-    steps: [step('cook_now', 'Rice', 'Boil {r} until tender.', 12), step('reheat', 'Chili', 'Warm {ch} in a pot until steaming hot.', 6, ['black-bean-chili']), step('finish', 'Serve', 'Top with {a} and {q}.')],
+    steps: [
+      job('cook_now', 'Rice', 'Boil {r}', 'rice', 'free', 12, { place: 'pot', hint: 'Tender, water gone' }),
+      job('reheat', 'Chili', 'Warm {ch}', 'warm', 'free', 6, { place: 'pot 2', hint: 'Until steaming hot', components: ['black-bean-chili'] }),
+      job('finish', 'Plate', 'Rice and chili\n{a} and {q} on top', 'plate', 'hands', 1),
+    ],
   },
 ];
 
