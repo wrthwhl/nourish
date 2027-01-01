@@ -190,6 +190,13 @@ CREATE TABLE IF NOT EXISTS plan_changes (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- Small changes the app made by itself. Without a row a change is from Claude.
+CREATE TABLE IF NOT EXISTS app_fixes (
+  id TEXT PRIMARY KEY REFERENCES plan_changes(id),
+  lot_id TEXT NOT NULL, -- the pack or box that was a little more or less. Each only once, so an undone fix is not made again
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 -- ---------- stock and shopping ----------
 
 -- One row per pack or box: what was there when it was counted or bought. What is left is calculated.

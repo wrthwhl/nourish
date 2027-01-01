@@ -3,7 +3,8 @@ import * as z from 'zod';
 import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, tickedSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit } from '../shared/schema.ts';
 import { isDish, measure, type Lookup } from '../shared/macros.ts';
 import type { Fresh } from '../shared/fresh.ts';
-import { addDays, batchFor, checkDay, dayMacros, mealMacros, mealRecipe, monday, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
+import { share, type Use } from '../shared/fix.ts';
+import { addDays, batchFor, checkDay, dayMacros, isAdded, mealMacros, mealRecipe, monday, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount, formatFood } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
 import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
@@ -77,7 +78,7 @@ export type SupplementsView = { today: string; supplements: SupplementView[]; ch
 const TABLE = { meal: 'meals', day: 'plan_days', target: 'day_targets', rules: 'planning_rules', eaten: 'meals_eaten', task: 'tasks', meal_time: 'meal_times', supplement: 'supplements', intake: 'intakes', stock: 'stock', shopping: 'shopping', batch: 'batches' } as const;
 const SCHEMA = { meal: mealSchema, day: daySchema, target: targetSchema, rules: rulesSchema, eaten: eatenSchema, task: taskSchema, meal_time: mealTimeSchema, supplement: supplementSchema, intake: intakeSchema, stock: stockSchema, shopping: shoppingSchema, batch: batchSchema };
 /** Everything a phone keeps a copy of. A deleted row has a new updated_at too. */
-const COPIED = [...Object.values(TABLE), 'ingredients', 'shop_sections', 'undated_foods', 'recipes', 'components', 'dishes', 'recipe_items', 'steps', 'step_components', 'meal_changes', 'meal_items', 'meal_cooks', 'meal_steps', 'task_cooks', 'batch_items', 'boxes', 'best_before', 'date_guesses', 'food_log', 'plan_changes'];
+const COPIED = [...Object.values(TABLE), 'ingredients', 'shop_sections', 'undated_foods', 'recipes', 'components', 'dishes', 'recipe_items', 'steps', 'step_components', 'meal_changes', 'meal_items', 'meal_cooks', 'meal_steps', 'task_cooks', 'batch_items', 'boxes', 'best_before', 'date_guesses', 'food_log', 'plan_changes', 'app_fixes'];
 /** SQLite has no true and false, only 1 and 0. */
 const YES_NO = ['rough', 'best_before', 'date_guess', 'reserve', 'wanted', 'exact', 'important', 'medicine', 'prescribed', 'remind'];
 /** How far back the history of a supplement is shown. */
@@ -379,7 +380,7 @@ export class Plan extends Tables {
   /** Which version of a meal Claude made. */
   private byClaude = this.kept('writes', () => {
     const made = new Set<string>();
-    for (const { applied } of this.all("SELECT applied FROM plan_changes WHERE status = 'accepted' AND created_at >= ?", addDays(today(), -UNDO_DAYS)))
+    for (const { applied } of this.all("SELECT applied FROM plan_changes WHERE status = 'accepted' AND created_at >= ? AND id NOT IN (SELECT id FROM app_fixes)", addDays(today(), -UNDO_DAYS)))
       for (const a of JSON.parse(applied) as Applied[]) if (a.kind === 'meal') made.add(`${a.id}/${a.version}`);
     return made;
   }, () => today());
@@ -560,8 +561,84 @@ export class Plan extends Tables {
   /** Marco weighed cooked food: it becomes a batch with its boxes, and what went in comes off the stock. */
   weighed(input: unknown): string {
     const { id, changes } = this.weighing(input);
-    this.change(changes);
+    this.tx(() => {
+      this.change(changes);
+      const box = this.one('SELECT b.id FROM boxes b JOIN stock s ON s.id = b.id WHERE b.batch_id = ? AND b.deleted_at IS NULL AND s.deleted_at IS NULL AND s.place = ? LIMIT 1', id, 'fridge');
+      if (box) this.fixSmall(box.id);
+    });
     return id;
+  }
+
+  /** Marco entered the date of a pack. Only now it is known which meals it is for. */
+  dated(input: unknown): void {
+    this.tx(() => {
+      this.change(input);
+      for (const c of this.checked(input)) if (c.kind === 'stock' && c.data?.use_by) this.fixSmall(c.id!);
+    });
+  }
+
+  /**
+   * A little more or less of a food than planned: later meals take it by themselves, by 10% at most (shared/fix.ts). Only when every day it
+   * touches meets its targets afterwards and nothing more has to be bought, thawed or cooked. Otherwise nothing happens, and the app asks as usual.
+   */
+  private fixSmall(lot_id: string): void {
+    if (this.one('SELECT id FROM app_fixes WHERE lot_id = ?', lot_id)) return;
+    const now = today();
+    const look = this.lookup();
+    const k = this.calculate(look, []);
+    const food = k.foods.find((f) => f.lots.some((l) => l.id === lot_id));
+    const lot = food?.lots.find((l) => l.id === lot_id);
+    if (!food || !lot || lot.unit !== 'g' || lot.reserve || lot.spare === null || !lot.use_by || lot.best_before) return;
+    const fixed = new Set(this.all("SELECT c.changes FROM app_fixes f JOIN plan_changes c ON c.id = f.id WHERE c.status = 'accepted'").flatMap((r) => (JSON.parse(r.changes) as PlanChange[]).map((c) => c.id!)));
+    const covered = (id: string) => food.lots.reduce((sum, l) => sum + l.needed_by.filter((n) => n.meal_id === id).reduce((n, x) => n + x.g, 0) * (l.batch ? l.batch.basis_g / l.batch.cooked_g : 1), 0);
+    // Today's meals may be on the stove already.
+    const meals = this.mealsBetween(addDays(now, 1), lot.use_by);
+    const eaten = this.eatenBetween(addDays(now, 1), lot.use_by);
+    const uses = meals.flatMap((m) => {
+      if (fixed.has(m.id) || eaten.has(m.id) || m.steps) return [];
+      const items = mealRecipe(m, m.recipe_id ? (look.recipe(m.recipe_id) as Recipe | undefined) : undefined).recipe.items.filter((i) => i.amount > 0 && (food.component_id ? i.component_id === food.component_id : i.ingredient_id === food.ingredient_id));
+      if (items.length !== 1 || items[0]!.unit !== 'g' || items[0]!.state === 'cooked') return [];
+      return [{ meal: m, item: items[0]! }];
+    });
+    // A box that is almost enough counts as enough. The plan should still say what is really in it.
+    const short = food.component_id ? uses.reduce((n, u) => n + u.item.amount - covered(u.meal.id), 0) : 0;
+    const diff = short > 0.5 ? -short : lot.spare;
+    const amountsOf = (list: typeof uses) => share(list.map((u) => ({ meal_id: u.meal.id, amount: u.item.amount })), diff, !food.component_id);
+    const changesOf = (shares: Use[]) => shares.map((s): PlanChangeInput => {
+      const { meal, item } = uses.find((u) => u.meal.id === s.meal_id)!;
+      const own = item.key.replace(/^added_/, '');
+      return { kind: 'meal', id: meal.id, base_version: meal.version, data: isAdded(item.key) ? { items: meal.items.map((i) => (i.key === own ? { ...i, amount: s.amount } : i)) } : { changes: [...meal.changes.filter((c) => c.key !== item.key), { key: item.key, amount: s.amount }] } };
+    });
+    let list = uses;
+    for (let n = 0; n < 3; n++) {
+      const shares = amountsOf(list);
+      if (!shares.length) return;
+      const changes = changesOf(shares);
+      const dates = [...new Set(shares.map((s) => uses.find((u) => u.meal.id === s.meal_id)!.meal.date))];
+      const { bad, more } = this.trial(changes, () => {
+        const then = this.lookup();
+        const days = [...new Set(dates.map(monday))].flatMap((d) => this.week(d, then).days);
+        const after = this.calculate(this.lookup(), []);
+        return {
+          bad: dates.filter((d) => { const { checks } = days.find((x) => x.date === d)!; return !checks.length || checks.some((c) => c.state !== 'ok'); }),
+          more: after.thaw.length > k.thaw.length || after.shopping.lines.some((l) => l.buy && l.buy.amount > (k.shopping.lines.find((x) => x.key === l.key)?.buy?.amount ?? 0) + 0.01) || after.to_cook.some((c) => (c.g ?? 0) > (k.to_cook.find((x) => x.component_id === c.component_id)?.g ?? 0) + 0.01),
+        };
+      });
+      if (more) return;
+      if (!bad.length) {
+        const grams = (g: number) => (lot.batch ? (g * lot.batch.cooked_g) / lot.batch.basis_g : g);
+        const what = shares.map((s) => { const u = uses.find((x) => x.meal.id === s.meal_id)!; return `${dayText(u.meal.date)}: ${formatAmount(grams(Math.abs(s.amount - u.item.amount)), 'g')} ${diff > 0 ? 'more' : 'less'} ${food.name}`; }).join('. ');
+        const { id } = this.propose(changes, `${what}. ${diff < 0 ? 'The pot gave a little less' : food.component_id ? 'The pot gave a little more' : 'So nothing is left over'}`, true);
+        this.put('app_fixes', { id, lot_id });
+        return;
+      }
+      list = list.filter((u) => !bad.includes(u.meal.date));
+    }
+  }
+  /** What the app changed by itself on the last two days and can still be undone. */
+  fixes(): { id: string; text: string }[] {
+    return this.all("SELECT c.* FROM app_fixes f JOIN plan_changes c ON c.id = f.id WHERE c.status = 'accepted' AND c.created_at >= ? ORDER BY c.created_at DESC", addDays(today(), -1))
+      .filter((c) => this.untouched(c)).map((c) => ({ id: c.id, text: c.reason }));
   }
   /** What was cooked for later meals and not weighed. */
   putAway(input: unknown): void {
