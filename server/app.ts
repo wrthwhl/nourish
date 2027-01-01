@@ -57,6 +57,7 @@ export function createApp({ store, plan, reminders, notices, talk, purse, ear }:
     const from = c.req.param('from');
     return c.json(plan.log(from, c.req.query('to') ?? addDays(from, 6)));
   });
+  app.get('/api/today', (c) => c.json(plan.ahead()));
   app.get('/api/meals/:id', (c) => c.json(plan.meal(c.req.param('id'))));
   app.get('/api/tasks/:id', (c) => c.json(plan.task(c.req.param('id'))));
   app.get('/api/supplements', (c) => c.json(plan.supplements()));
@@ -68,6 +69,12 @@ export function createApp({ store, plan, reminders, notices, talk, purse, ear }:
     return c.json({ left: plan.leftNow(ids), less: plan.lessInBox(ids), ...plan.after(ids) });
   });
   app.get('/api/changes/:page{plan|targets|pantry|supplements}/:date?', (c) => c.json(plan.done(c.req.param('page') as Page, c.req.param('date'))));
+  app.get('/api/moved/:id', (c) => c.json(plan.moved(c.req.param('id'))));
+  app.get('/api/box/:state{raw|dry}/:id', (c) => c.json(plan.box(c.req.param('id'), c.req.param('state'))));
+  app.post('/api/rest', async (c) => {
+    plan.putAway(await body(c));
+    return c.json({ ok: true });
+  });
   app.post('/api/weighed', async (c) => c.json({ id: plan.weighed(await body(c)) }));
   app.post('/api/bought', async (c) => {
     plan.bought(parse(boughtSchema.array().min(1), (await body(c)).items));

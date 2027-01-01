@@ -1,5 +1,5 @@
 // Talks to the API and keeps the last answers, so pages open at once and refresh in the background.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { keep, recall } from './keep.ts';
 
 const cache = new Map<string, unknown>();
@@ -151,10 +151,11 @@ export function useData<T>(path: string): { data?: T; error?: string } {
   return { data, error: error?.status !== 0 ? error?.message : data ? undefined : NO_PAGE };
 }
 
-/** Data that often belongs to the page as well. It is only loaded here when the page does not do it. */
+/** Data that often belongs to the page as well. It is only loaded here when the page does not do it. Nothing without a path. */
 export function useShared<T>(path: string): T | undefined {
   useChanges();
   useEffect(() => {
+    if (!path) return;
     const byPage = () => [...active].some(([f, p]) => f !== refresh && p === path);
     const refresh = async () => { if (!byPage()) await load<T>(path).catch(() => {}); };
     const onVisible = () => document.visibilityState === 'visible' && void refresh();
@@ -259,8 +260,8 @@ export function useDraft<T>(key: string, initial: T): [T, (v: T) => void] {
   return [value, setValue];
 }
 
-/** State that survives closing the page, on this phone only. */
-export function useLocal<T>(key: string, initial: T): [T, (v: T) => void] {
+/** State that survives closing the page, on this phone only. Give a function for a change that comes later, such as after saving: it gets what is there by then. */
+export function useLocal<T extends object>(key: string, initial: T): [T, (v: T | ((now: T) => T)) => void] {
   const read = () => {
     try {
       return { ...initial, ...JSON.parse(localStorage.getItem(key) ?? '{}') } as T;
@@ -270,7 +271,11 @@ export function useLocal<T>(key: string, initial: T): [T, (v: T) => void] {
   };
   const [state, setState] = useState<{ key: string; value: T }>(() => ({ key, value: read() }));
   const value = state.key === key ? state.value : read();
-  return [value, (v) => {
+  const now = useRef(value);
+  now.current = value;
+  return [value, (change) => {
+    const v = typeof change === 'function' ? change(now.current) : change;
+    now.current = v;
     try {
       localStorage.setItem(key, JSON.stringify(v));
     } catch {}

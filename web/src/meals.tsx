@@ -33,10 +33,10 @@ export async function clearNotifications(start: string) {
   for (const n of (await r?.getNotifications()) ?? []) if (n.tag.startsWith(start)) n.close();
 }
 
-type Props = { entries: Entry[]; reload: string; confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren; add: ComponentChildren; /** Some rows of the day are not in the list, so there is no "All eaten". */ part?: boolean };
+type Props = { entries: Entry[]; reload: string; /** Not for days still to come: their meals can only be skipped. */ confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren; add: ComponentChildren; /** Today: no "All eaten", and only the next meal leads to its steps. `more` belongs to it. */ next?: { id?: string; more: ComponentChildren } };
 
-export function MealList({ entries, reload, confirm, busy: moving, move, info, add, part = false }: Props) {
-  const { eat, skip, change, message: refused, result } = useConfirm([reload], (id) => ticked(entries.find((m) => m.id === id)!.meal!));
+export function MealList({ entries, reload, confirm, busy: moving, move, info, add, next, more }: Props & { /** Rows that are not part of the order of the day. */ more?: ComponentChildren }) {
+  const { eat, skip, change, message: refused, result } = useConfirm([reload], (id) => ticked(entries.find((m) => m.id === id)!.meal!), !!next);
   const tasks = useChange('kitchen', reload);
   const message = refused || tasks.message;
   const busy = moving;
@@ -115,9 +115,9 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
           const locked = busy || isOnItsWay(e.id) || (unsent ? isSending(e.id) : offline && (!!t || !!state));
           const undo = () => (unsent ? forgetWaiting(e.id) : t ? setTask(t, 'open') : change({ kind: 'eaten', id: e.id, base_version: m!.eaten!.version, data: null }));
           return (
-            <li key={e.id} class={`${state} ${t ? 'task' : ''} ${drag?.from === i ? 'dragged' : drag ? 'giving-way' : ''}`} style={{ transform: shift(i) }}>
-              <Swipe on={(!!t || confirm) && !state && !locked && !drag} words={words} right={yes} left={() => (t ? setTask(t, 'dropped') : skip(e.id))}>
-                {(t || confirm) && (
+            <li key={e.id} class={`${state} ${t ? 'task' : ''} ${drag?.from === i ? 'dragged' : drag ? 'giving-way' : ''} ${next?.id === e.id ? 'next' : ''}`} style={{ transform: shift(i) }}>
+              <Swipe on={!state && !locked && !drag} words={words} right={t || confirm ? yes : undefined} left={() => (t ? setTask(t, 'dropped') : skip(e.id))}>
+                {(t || confirm || state) && (
                   <button class="mark" disabled={locked} aria-label={state ? `${words[state === 'eaten' ? 0 : 1]}: ${e.title}. Tap to undo` : `${words[0]}: ${e.title}`}
                     onClick={state ? undo : yes}><span>{state === 'eaten' ? '✓' : state ? '–' : ''}</span></button>
                 )}
@@ -128,7 +128,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
                     <small class="sum">{t ? <>{state && <b>{words[state === 'eaten' ? 0 : 1]}{(t.note || t.important) && ' · '}</b>}{t.important && `Important${t.note ? ' · ' : ''}`}{t.note}</> : info(m!)}</small>
                   </span>
                 </Link>
-                {!state && (t ? t.recipe_id : m!.can_cook || makes(m!)) && <Link class="cook-now" to={t ? `/r/${t.recipe_id}/cook` : `/meal/${e.id}/cook`} draggable={false} aria-label={`${m && !m.can_cook ? 'Make' : 'Cook'}: ${e.title}`}>{m && !m.can_cook ? 'Make' : 'Cook'}</Link>}
+                {!state && (t ? t.recipe_id : !next && (m!.can_cook || makes(m!))) && <Link class="cook-now" to={t ? `/r/${t.recipe_id}/cook` : `/meal/${e.id}/cook`} draggable={false} aria-label={`${m && !m.can_cook ? 'Make' : 'Cook'}: ${e.title}`}>{m && !m.can_cook ? 'Make' : 'Cook'}</Link>}
                 {entries.length > 1 && (
                   <button class="handle" aria-label={`Move ${e.title}. Drag, or use the arrow keys`} onPointerDown={(ev) => grab(ev, i)} onPointerMove={(ev) => pull(ev, i)} onPointerUp={drop} onPointerCancel={cancel}
                     onKeyDown={(ev) => {
@@ -139,23 +139,25 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
                     }}><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
                 )}
               </Swipe>
+              {next?.id === e.id && next.more}
             </li>
           );
         })}
+        {more}
         <li class="add-row">{add}</li>
       </ul>
-      {((confirm && open.length > 0) || entries.some((e) => e.task?.status === 'open')) && (
+      {(open.length > 0 || entries.some((e) => e.task?.status === 'open')) && (
         <div class="row under">
-          <small class="quiet">{confirm && open.length > 0 ? 'Swipe right: eaten. Left: skipped.' : 'Swipe right: done. Left: not needed.'}</small>
-          {confirm && !part && open.length > 1 && <button class="link" onClick={() => eat(open.map((m) => m.id))}>All eaten</button>}
+          <small class="quiet">{open.length > 0 ? (confirm ? 'Swipe right: eaten. Left: skipped.' : 'Swipe left: skip a meal.') : 'Swipe right: done. Left: not needed.'}</small>
+          {confirm && !next && open.length > 1 && <button class="link" onClick={() => eat(open.map((m) => m.id))}>All eaten</button>}
         </div>
       )}
     </>
   );
 }
 
-/** Slides a row sideways. Up and down still scrolls the page. */
-export function Swipe({ on, words, right, left, children }: { on: boolean; words: readonly [string, string]; right: () => unknown; left: () => unknown; children: ComponentChildren }) {
+/** Slides a row sideways. Up and down still scrolls the page. Without `right` only to the left. */
+export function Swipe({ on, words, right, left, children }: { on: boolean; words: readonly [string, string]; right?: () => unknown; left: () => unknown; children: ComponentChildren }) {
   const from = useRef<{ x: number; y: number; at: number; sideways: boolean } | undefined>(undefined);
   const swiped = useRef(false);
   const [dx, setDx] = useState(0);
@@ -164,7 +166,7 @@ export function Swipe({ on, words, right, left, children }: { on: boolean; words
     const far = done && s?.sideways && (Math.abs(dx) >= FAR || (Math.abs(dx) >= FLICK.px && performance.now() - s.at <= FLICK.ms));
     from.current = undefined;
     setDx(0);
-    if (far) (dx > 0 ? right : left)();
+    if (far) (dx > 0 ? right : left)?.();
   };
   return (
     <div class={`swipe ${dx > 0 ? 'right' : dx < 0 ? 'left' : ''} ${Math.abs(dx) >= FAR ? 'far' : ''}`}>
@@ -177,7 +179,7 @@ export function Swipe({ on, words, right, left, children }: { on: boolean; words
         onPointerMove={(e) => {
           const s = from.current;
           if (!s || !on) return;
-          const x = e.clientX - s.x;
+          const x = right ? e.clientX - s.x : Math.min(0, e.clientX - s.x);
           if (!s.sideways) {
             if (Math.abs(x) < 10 || Math.abs(x) < Math.abs(e.clientY - s.y)) return;
             s.sideways = swiped.current = true;

@@ -17,9 +17,9 @@ const NOTICED = 'nourish.noticed';
 /** Time to stop a wrong text before it is sent. */
 const CORRECT = 2000;
 
-let open = () => {};
-/** Opens the sheet and listens. Call it from a tap. */
-export const openTalk = () => open();
+let open = (_text?: string) => {};
+/** Opens the sheet and listens. Call it from a tap. With a text it is only written into the field, to be sent or changed. */
+export const openTalk = (text?: string) => open(text);
 
 const isThinking = (t?: TalkTurn) => t?.state === 'waiting' || t?.state === 'asking';
 const Bubble = () => (
@@ -50,7 +50,7 @@ export function Notice({ reload = [], talk }: { reload?: string[]; talk?: () => 
       <div class="row">
         {c?.current && <button class="primary" disabled={busy} onClick={accept}>Accept</button>}
         <button class={c?.current ? 'link' : ''} disabled={busy} onClick={() => run(`notices/${n.id}/close`, {})}>{c?.current ? 'Decline' : 'OK'}</button>
-        <button class="link" disabled={busy || offline} onClick={talk ?? openTalk}>Talk about it</button>
+        <button class="link" disabled={busy || offline} onClick={() => (talk ?? openTalk)()}>Talk about it</button>
       </div>
     </>
   );
@@ -155,10 +155,15 @@ export function Talk({ path, menu }: { path: string; menu?: (claude?: ComponentC
       setGoing(true);
     }, (e: Error) => e.message !== STOPPED && setProblem(e.message)).finally(() => ear.current === mine && setDoing(undefined));
   };
-  open = () => {
+  open = (begun) => {
     setProblem('');
     setShown(true);
     setOwn(newNotice);
+    if (begun) {
+      setText(begun);
+      setSpoken(false);
+      return;
+    }
     if (hears && !thinking && !news && !data?.full && !offline) hear();
   };
   const close = () => {
@@ -192,7 +197,7 @@ export function Talk({ path, menu }: { path: string; menu?: (claude?: ComponentC
   }
   const act = (c: TalkChange, what: 'accept' | 'decline' | 'undo') => run(`plan-changes/${c.id}/${what}`, {});
 
-  const button = <button class={`${menu ? 'talk' : 'claude'} ${thinking ? 'thinking' : ''}`} disabled={!data} aria-label={thinking ? 'Claude is thinking' : newNotice ? 'Claude noticed something' : news ? 'Claude has answered' : 'Talk to Claude'} onClick={openTalk}><Bubble />{menu && 'Claude'}{news && <i />}</button>;
+  const button = <button class={`${menu ? 'talk' : 'claude'} ${thinking ? 'thinking' : ''}`} disabled={!data} aria-label={thinking ? 'Claude is thinking' : newNotice ? 'Claude noticed something' : news ? 'Claude has answered' : 'Talk to Claude'} onClick={() => openTalk()}><Bubble />{menu && 'Claude'}{news && <i />}</button>;
   // Until it is known whether Claude is on, its place in the menu stays.
   if (!data || (!data.ready && !shown)) return <>{menu?.(data || error ? undefined : button)}</>;
   const locked = sending || offline;

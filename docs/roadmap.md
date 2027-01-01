@@ -2,7 +2,7 @@
 
 What is done, what is open and what comes next. This is the only place that tracks progress. What the app should do, including the user stories, is in [spec.md](spec.md).
 
-Last updated: Dec 26 2026. Marco decides when each stage starts.
+Last updated: Jan 1 2027. Marco decides when each stage starts.
 
 | Stage | What you get | Status |
 |---|---|---|
@@ -82,6 +82,9 @@ Open
 - [x] Plan-food skill uses the stock in Nourish
 - [x] Day view marks eaten and skipped meals, skipped ones no longer count in the day total, all in one list: swipe or tap the circle to confirm, drag to change the order. Gym and rest day switch with a long press. Live since Dec 23
 - [ ] Marco takes one real list shopping
+- [x] A meal says before cooking what is missing for it, on Today and on its page: "Bell pepper: 120 g missing". The meals before it take their share first. From its page: change the amount, leave it out, or ask Claude what to use instead (the question is only written down, sending it stays with Marco). Food that was never entered is named as not known, not as missing. Up to a tenth too little is not named, as with boxes (Jan 1)
+- [x] A frozen box for tomorrow is shown in today's list: "Take out of the freezer: Chili". It is worked out from the plan, not stored, and named in the evening check while it is open. Ticking it puts the box into the fridge, use by the day of that meal. If a later meal is planned from the same box, it asks for the date. Still frozen on the day: the meal says so and offers cooking it fresh (Jan 1)
+  - [ ] A step for the evening before, such as soaking: needs a mark on the step
 
 ## 3b. Times and gentle reminders
 Plan approved Dec 23. No quiet hours: the phone's own modes decide.
@@ -164,6 +167,18 @@ Part B, live since Dec 23:
 - [x] Values for lime, herbs and spices, and fibre and sodium of the basics, with sources. Still open: lemongrass, lime leaves, weight of a bay leaf, fibre or sodium of a few products
 - [ ] One box per ingredient by default, mixed only if quality does not suffer, amounts kept economical
 
+**Cooking ahead within a meal** (Jan 1, from the story review)
+- [x] Food without a box is never "warmed": its cooking steps come first in the steps of the meal. Also when the box is too small, then only the rest is cooked
+- [x] One pot for this meal and the later ones it keeps for, one amount per step. "For 3 meals" is preselected, "Only this meal" is one tap
+- [x] The size of the pot can be changed in the step. The plate stays as planned, the rest goes into the box
+- [x] The pot is weighed once, right after its last step. Skipped: the plate is given as a share ("a bit more than a third"), never as a guessed weight
+- [x] Not weighed: once the meal is ticked, the app asks for the rest ("Rest of the lentils: 100 g dry") and puts it into the pantry after a tap. Its cooked weight stays unknown
+- [x] A skipped meal hands its pot to the next one that needs it, and the app says which
+- [x] Single meals can be taken out of the pot. Meals it does not keep for can be added when their part is frozen
+- [ ] Say where the rest goes when more or less was cooked than planned
+- [x] Boxes for any food: 200 g of fish in the pan, 130 g planned, then 70 g get a box unless "I eat it all" is tapped. Up to 10% more is simply eaten. Boxing comes after eating, on Today or on the page of the meal, with place, date and, if wanted, the cooked weight
+- [ ] Suggest a meal for a box that no planned meal uses
+
 ## 5. Today view with basic food log
 Part A, live since Dec 23:
 - [x] Today opens the next meal: cook, reheat, take out or add at serving, longest job first. Ticks only mean "ready" and stay on the phone
@@ -195,6 +210,11 @@ Live since Dec 23 (version f826b52e):
 
 Live since Dec 23 (version 591f36ad):
 - [x] The pantry knows best-before and use-by dates apart. Before, food past a best-before date was bought again
+
+**After the review of the user stories** (Marco, Jan 1)
+- [x] Today is one list in the order of the day, without a box on top. The next meal shows its foods under Cook, Warm, Thaw and Add, and "Prepare now". The others say "nothing to cook", "only to warm" or "to cook". What is done folds into one line such as "3 eaten"
+- [ ] How long a meal takes in all (needs the order of the steps). Until then only the time from the plan is shown, and no sums
+- [x] Correcting the amount of an ingredient while cooking also ticks it off, in a step and in the list, also for food without steps such as a smoothie
 
 ## 6. Full food log, looking back, offline use
 Three parts, each published on its own.
@@ -357,6 +377,10 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] "Ate out? Estimate it" stands at the top when logging food, and searching offers it too
 - [x] Before the boxes are filled, prep shows how much of the pot each meal takes
 - [x] A step that also cooks for a later meal says the whole amount, "150 g (50 g of it for this meal)", also for what it is cooked with, such as water
+
+**Forgotten and skipped meals** (Jan 1)
+- [x] Today asks about yesterday's open meals, "Dinner yesterday", with Eaten and Skipped. From the day after on only Plan, Pantry and the shopping list ask
+- [x] Meals of coming days can be skipped, with a swipe or on their page
 
 **Timers that ring on a locked phone** (Dec 28)
 - [x] With reminders off, a running timer says so clearly and offers to turn them on right there

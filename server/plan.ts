@@ -1,13 +1,15 @@
 // Reads and changes the weekly plan. Every change goes through apply(), so Claude's can be undone.
+import * as z from 'zod';
 import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, tickedSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit } from '../shared/schema.ts';
 import { isDish, measure, type Lookup } from '../shared/macros.ts';
+import type { Fresh } from '../shared/fresh.ts';
 import { addDays, batchFor, checkDay, dayMacros, mealMacros, mealRecipe, monday, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount, formatFood } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
 import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
-import { countedSince, kitchen, leftNow, purchase, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type LeftNow, type LessInBox, type OpenMeal, type Portion } from '../shared/stock.ts';
-import { clockNow, type Source } from '../shared/today.ts';
+import { countedSince, kitchen, leftNow, purchase, putAway, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type Lack, type LeftNow, type LessInBox, type OpenMeal, type Portion, type Thaw } from '../shared/stock.ts';
+import { clockNow, howOf, partsOf, type How, type Source } from '../shared/today.ts';
 import { dueOn, lowText, supplyOf, takenOn, type Due, type MealFat, type Supply } from '../shared/supplements.ts';
 import { Store, type RecipeView } from './db.ts';
 import { StoreError, Tables, Watched, clean, parse, type Row, type Sql } from './tables.ts';
@@ -22,7 +24,7 @@ type Applied = { kind: Kind; id: string; before: Row | null; version: number };
 const dayText = (date: string) => new Date(`${date}T12:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
 
 /** `can_cook`: there are steps, also where the week leaves them out. */
-export type MealView = Meal & { can_cook: boolean; /** Whether the meal has its own steps, and whether they still fit its foods. If not, those of the recipe count. */ own_steps: 'used' | 'unfit' | null; /** What was eaten is in `recipe`. */ eaten: Omit<Eaten, 'foods'> | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion>; rest?: Record<string, BoxRest> }; /** Only with a single meal that is still to be eaten. */ sources?: Record<string, Source>; /** Only with a single meal. */ along?: Along[]; from_recipe: Record<string, number> };
+export type MealView = Meal & { can_cook: boolean; /** Whether the meal has its own steps, and whether they still fit its foods. If not, those of the recipe count. */ own_steps: 'used' | 'unfit' | null; /** What was eaten is in `recipe`. */ eaten: Omit<Eaten, 'foods'> | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion>; rest?: Record<string, BoxRest> }; /** Only with a single meal that is still to be eaten. */ sources?: Record<string, Source>; /** Cooked with the meal, because no box has it. Only with a single meal. */ fresh?: Fresh[]; /** What is missing at home, by item key. Only with a single meal. */ lacks?: Record<string, Lack[]>; /** Only with a single meal. */ along?: Along[]; from_recipe: Record<string, number> };
 export type DayView = { date: string; type: Day['type']; note: string; version: number | null; target: Target | null; meals: MealView[]; tasks: Task[]; take: Due[]; macros: MealMacros; checks: Check[] };
 export type ChangeView = {
   id: string; status: 'open' | 'accepted' | 'declined' | 'undone'; reason: string; created_at: string;
@@ -55,6 +57,17 @@ export type OftenFood = { ingredient_id: string; name: string; amount: number; u
 export type KitchenView = Kitchen & { items: ShoppingItem[]; changes: ChangeView[] };
 
 /** `home` is what is there by food, null when only a level is known. `empty` are those. */
+/** Either a component cooked in the steps of a meal, or a food that was cooked as it is. `cooked_g` only if it was weighed. */
+const restSchema = z.object({
+  meal_id: z.string(), component_id: z.string().optional(), ingredient_id: z.string().optional(), state: z.enum(['raw', 'dry']).optional(),
+  g: z.number().positive(), cooked_g: z.number().positive().nullable().default(null), place: z.enum(['fridge', 'freezer']).default('fridge'), use_by: z.iso.date().nullable(),
+}).refine((r) => (r.component_id ? !r.ingredient_id && !r.cooked_g : r.ingredient_id && r.state), 'give a component, or an ingredient with its state')
+  .refine((r) => r.place === 'freezer' || r.use_by, 'give a use-by date');
+/** What the box of a food is called, and how long it keeps if its recipe says so. */
+export type BoxOf = { title: string; days: number | null };
+export type Moved = { food: string; meal: { id: string; title: string; date: string } };
+/** What Today shows besides the plan, worked out from the pantry. */
+export type Ahead = { /** By meal. */ lacks: Record<string, Lack[]>; /** How much work a meal is, by meal. */ how: Record<string, How>; thaw: Thaw[] };
 export type PrepView = { to_cook: ToCook[]; components: PrepRecipe[]; home: Record<string, Amount | null>; empty: string[] };
 
 /** `days` is what happened on the last days, newest first, only from the first day it was taken. */
@@ -144,15 +157,36 @@ export class Plan extends Tables {
     return { ...this.calculate(look, items, until), items, changes: this.activeChanges(look, 'pantry') };
   }
 
+  private named(id: string, look: Look): PrepRecipe {
+    const r = look.recipe(id) as Recipe;
+    return { ...r, names: Object.fromEntries(r.items.map((i) => [i.key, (i.component_id ? look.recipe(i.component_id)?.title : look.ingredient(i.ingredient_id!)?.name) ?? i.key])) };
+  }
+
   /** For cooking ahead: what the plan needs, and everything that can be stored. */
   prep(): PrepView {
     const look = this.lookup();
     const { to_cook, foods } = this.calculate(look, []);
-    const components = this.store.listRecipes().filter((r) => r.is_component).map(({ id }): PrepRecipe => {
-      const r = look.recipe(id) as Recipe;
-      return { ...r, names: Object.fromEntries(r.items.map((i) => [i.key, (i.component_id ? look.recipe(i.component_id)?.title : look.ingredient(i.ingredient_id!)?.name) ?? i.key])) };
-    });
+    const components = this.store.listRecipes().filter((r) => r.is_component).map(({ id }) => this.named(id, look));
     return { to_cook, components, home: Object.fromEntries(foods.map((f) => [f.key, f.left])), empty: foods.filter((f) => f.lots.every((l) => l.level === 'empty')).map((f) => f.key) };
+  }
+
+  /** For Today: what is missing for its open meals, and what comes out of the freezer for tomorrow. */
+  ahead(): Ahead {
+    const now = today();
+    const look = this.lookup();
+    const open = this.mealsBetween(now, now).map((m) => this.mealView(m, look, true)).filter((m) => !m.eaten);
+    const kitchen = this.calculate(look, []);
+    const by = <T>(get: (m: MealView) => T | undefined) => Object.fromEntries(open.flatMap((m): [string, T][] => { const x = get(m); return x === undefined ? [] : [[m.id, x]]; }));
+    return {
+      thaw: kitchen.thaw,
+      lacks: by((m) => kitchen.lacks[m.id] && Object.values(kitchen.lacks[m.id]!).flat()),
+      how: by((m) => {
+        if (!m.recipe.items.some((i) => i.amount > 0)) return;
+        // A box that is too small: the rest is cooked.
+        const sources = this.sourcesOf(m, look, kitchen);
+        return kitchen.fresh[m.id]?.length ? 'cook' : howOf(partsOf(m, sources), sources);
+      }),
+    };
   }
 
   /** With `before`, only what was eaten before that day comes off. */
@@ -248,12 +282,14 @@ export class Plan extends Tables {
     return { tasks: this.tasksBetween(from, '9999-12-31').filter((t) => t.status === 'open' && t.time), cooking: cooking.map((r) => flat<Cooking & { updated_at: string }>(r)) };
   }
 
-  /** For the evening check: meals to confirm, food that runs out unplanned, and what is early tomorrow. */
+  /** For the evening check: meals to confirm, food that runs out unplanned, what has to thaw and what is early tomorrow. */
   evening(date: string, food: boolean) {
     const meals = this.all(`SELECT coalesce(nullif(m.title, ''), r.title, m.role) AS title FROM meals m LEFT JOIN recipes r ON r.id = m.recipe_id LEFT JOIN meals_eaten e ON e.id = m.id AND e.deleted_at IS NULL
       WHERE m.deleted_at IS NULL AND e.id IS NULL AND m.date BETWEEN ? AND ? ORDER BY m.date, m.position`, addDays(date, -REMIND_DAYS), date).map((r) => r.title as string);
     const soon = addDays(date, 2);
-    const use_up = !food ? [] : this.calculate(this.lookup(), []).foods.flatMap((f) => {
+    const kitchen = this.calculate(this.lookup(), []);
+    const thaw = kitchen.thaw.filter((t) => t.meal.date === addDays(date, 1)).map((t) => t.name);
+    const use_up = !food ? [] : kitchen.foods.flatMap((f) => {
       const lot = f.lots.filter((l) => l.use_by && l.use_by <= soon && !l.reserve && l.left !== 0 && (!f.needed.length || l.too_late_for.length) && !(l.best_before && l.use_by < date)).sort((a, b) => a.use_by!.localeCompare(b.use_by!))[0];
       return lot ? [{ name: f.name, use_by: lot.use_by! }] : [];
     });
@@ -267,7 +303,7 @@ export class Plan extends Tables {
       const left = supplies.get(s.id);
       return left?.low && (sunday || left.doses <= 3) ? [lowText(s, left.doses)] : [];
     });
-    return { date, meals, use_up, take, low, tasks: this.tasksBetween(next, next).filter((t) => t.status === 'open' && t.time && t.time < '10:00') };
+    return { date, meals, use_up, thaw: [...new Set(thaw)], take, low, tasks: this.tasksBetween(next, next).filter((t) => t.status === 'open' && t.time && t.time < '10:00') };
   }
 
   // ---------- supplements and medicines ----------
@@ -413,16 +449,22 @@ export class Plan extends Tables {
     const view = this.mealView(meal, look, true);
     if (!view.recipe.items.length) return view;
     const kitchen = this.calculate(look, []);
-    const { boxes, foods, rest, along } = kitchen;
+    const { rest, along, lacks } = kitchen;
+    const fresh = (kitchen.fresh[id] ?? []).map(({ component_id, ...f }): Fresh => ({ ...f, recipe: this.named(component_id, look) }));
     const cooked = this.portionsOf(meal, view.eaten ? view.recipe.items : [], look, kitchen);
-    const sources = Object.fromEntries(view.recipe.items.map((i): [string, Source] => {
+    const sources = this.sourcesOf(view, look, kitchen);
+    return { ...view, ...(!view.eaten && { sources, lacks: lacks[id] ?? {}, fresh }), along: along[id] ?? [], recipe: { ...view.recipe, cooked, rest: rest[id] ?? {} } };
+  }
+
+  /** Where each food of a meal comes from. */
+  private sourcesOf(view: MealView, look: Look, { boxes, foods }: Kitchen): Record<string, Source> {
+    return Object.fromEntries(view.recipe.items.map((i): [string, Source] => {
       const c = i.component_id ? look.recipe(i.component_id) : undefined;
       const s = c?.steps.reduce((n, x) => n + (x.timer_s ?? 0), 0);
       const lots = foods.find((f) => f.ingredient_id && f.ingredient_id === i.ingredient_id)?.lots.filter((l) => l.left !== 0 && l.level !== 'empty') ?? [];
-      const from = i.component_id ? boxes[id]?.[i.key] : lots.find((l) => l.place !== 'freezer') ?? lots[0];
+      const from = i.component_id ? boxes[view.id]?.[i.key] : lots.find((l) => l.place !== 'freezer') ?? lots[0];
       return [i.key, { place: from?.place ?? null, use_by: from?.use_by ?? null, reheat: c?.component?.reheat ?? '', cook_min: s ? Math.ceil(s / 60) : null }];
     }));
-    return { ...view, ...(!view.eaten && { sources }), along: along[id] ?? [], recipe: { ...view.recipe, cooked, rest: rest[id] ?? {} } };
   }
 
   /** What a meal takes out of weighed boxes. For `eaten` foods also when the box was counted again since: the count no longer says from which box. */
@@ -518,6 +560,55 @@ export class Plan extends Tables {
     this.change(changes);
     return id;
   }
+  /** What was cooked for later meals and not weighed. */
+  putAway(input: unknown): void {
+    const { meal_id, component_id, ingredient_id, state, g, cooked_g, place, use_by } = parse(restSchema, input);
+    if ((this.read('eaten', meal_id) as Eaten | undefined)?.status !== 'eaten') throw new StoreError(400, 'Tick the meal first');
+    this.tx(() => {
+      const box = ingredient_id ? this.boxOf(ingredient_id, state!) : null;
+      if (box?.isNew) this.store.saveRecipe(box.recipe, null);
+      const id = box?.recipe.id ?? component_id!;
+      if (cooked_g) return void this.weighed({ component_id: id, basis_g: g, cooked_g, boxes: [{ cooked_g, place, use_by }] });
+      const look = this.lookup();
+      const recipe = look.recipe(id) as Recipe | undefined;
+      if (!recipe?.component) throw new StoreError(400, `"${id}" is not a component`);
+      this.change(putAway(this.calculate(look, []), recipe, g, { place, use_by }, look));
+    });
+  }
+  /** The component that a box of this food belongs to. Several fit, or none: a plain one of its own, with nothing but the food. */
+  private boxOf(ingredient_id: string, state: 'raw' | 'dry'): { recipe: Partial<Recipe> & Pick<Recipe, 'id'>; isNew: boolean } {
+    const food = this.store.getIngredient(ingredient_id);
+    if (!food) throw new StoreError(404, `No ingredient "${ingredient_id}"`);
+    const fits = this.all(`SELECT r.id FROM recipes r JOIN components c ON c.id = r.id AND c.deleted_at IS NULL
+      JOIN recipe_items i ON i.recipe_id = r.id AND i.key = c.main_item AND i.deleted_at IS NULL
+      WHERE r.deleted_at IS NULL AND i.ingredient_id = ? AND i.state = ? AND NOT EXISTS (SELECT 1 FROM dishes d WHERE d.id = r.id AND d.deleted_at IS NULL) ORDER BY r.id`, ingredient_id, state).map((r) => r.id as string);
+    const own = fits.find((x) => x.startsWith(`cooked-${ingredient_id}`));
+    const id = fits.length === 1 ? fits[0]! : own;
+    if (id) return { recipe: this.store.getRecipe(id)!, isNew: false };
+    let free = `cooked-${ingredient_id}`;
+    for (let n = 2; this.store.getRecipe(free, true); n++) free = `cooked-${ingredient_id}-${n}`;
+    return { isNew: true, recipe: {
+      id: free, title: `Cooked ${food.name.replace(/^[A-ZÄÖÜ](?=[a-zäöü])/, (c) => c.toLowerCase())}`,
+      component: { basis: state, main_item: 'food', fridge_days: null, freezer: true, dish: false, thaw: '', reheat: '' },
+      items: [{ key: 'food', ingredient_id, component_id: null, amount: 100, unit: 'g', state, group: '', note: '' }],
+    } };
+  }
+  box(ingredient_id: string, state: string): BoxOf {
+    const { recipe } = this.boxOf(ingredient_id, state === 'dry' ? 'dry' : 'raw');
+    return { title: recipe.title!, days: recipe.component!.fridge_days };
+  }
+  /** Where the pots of a skipped meal go: the next meal that needs the same food cooks it. */
+  moved(id: string): Moved[] {
+    const input = this.input(this.lookup(), []);
+    if (input.eaten.get(id)?.status !== 'skipped') return [];
+    const now = kitchen(input);
+    const before = kitchen({ ...input, eaten: new Map([...input.eaten].filter(([k]) => k !== id)) });
+    const later = (before.along[id] ?? []).filter((a) => a.set || before.fresh[id]?.some((f) => f.component_id === a.component_id));
+    return later.flatMap((a) => {
+      const to = a.meals.find((m) => now.fresh[m.id]?.some((f) => f.component_id === a.component_id));
+      return to ? [{ food: a.title, meal: { id: to.id, title: to.title, date: to.date } }] : [];
+    });
+  }
   proposeWeighed(input: unknown): { change: Proposed; id: string } {
     const { id, changes } = this.weighing(input);
     return { id, change: this.propose(changes, 'Weighed', true) };
@@ -532,7 +623,7 @@ export class Plan extends Tables {
       const old = last && !last.deleted_at ? last : null;
       if (old?.status === status) return;
       const tapped = Math.min(Date.parse(at), Date.now());
-      if (meal.date > today(new Date(tapped))) throw new StoreError(400, 'This meal is still to come');
+      if (status === 'eaten' && meal.date > today(new Date(tapped))) throw new StoreError(400, 'This meal is still to come');
       if (!sure) {
         if (old) throw new StoreError(409, `It is already marked as ${old.status}`);
         if (last && Date.parse(last.updated_at) > tapped) throw new StoreError(409, 'It was marked and undone since');

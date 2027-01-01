@@ -10,7 +10,7 @@ export type PrepRecipe = Recipe & { names: Record<string, string> };
 export type Pick = { id: string; g: number };
 
 /** What a planned meal needs and no box covers. Fields as in `ToCook`. */
-export type Lacking = Omit<ToCook, 'title' | 'basis' | 'dish' | 'meals' | 'with' | 'task'> & { meal: { id: string; title: string; date: string }; /** The task that cooks it. */ task?: string };
+export type Lacking = Omit<ToCook, 'title' | 'basis' | 'dish' | 'meals' | 'with' | 'task'> & { meal: { id: string; title: string; date: string }; /** The task that cooks it. */ task?: string; /** The food of the meal that needs it. */ key: string; /** No box has any of it. */ all: boolean };
 export type ToCook = {
   component_id: string; title: string; basis: 'dry' | 'raw';
   /** A dish: `g` is a number of portions. */
@@ -22,14 +22,14 @@ export type ToCook = {
   /** The part the plan gives in cooked grams. */
   cooked_g: number;
   /** With what each one takes: dry or raw grams or portions, plus what the plan gives in cooked grams. */
-  meals: (Lacking['meal'] & { basis_g: number; cooked_g: number })[];
+  meals: (Lacking['meal'] & { basis_g: number; cooked_g: number; /** Both together, before cooking. null: not known. */ g: number | null })[];
   /** An earlier meal it is cooked with (`set`), or could be: that one cooks the same food anyway. */
   with: { id: string; title: string; date: string; set: boolean } | null;
   /** The task that cooks it. `g` is then at least what the task cooks. */
   task: { id: string; title: string; date: string } | null;
 };
 /** What is cooked together with a meal and put away. `key` is the item of the meal that is the same food. */
-export type Along = Omit<ToCook, 'with' | 'task'> & { key: string | null; set: boolean; /** What the later part adds to the items of this meal, by key: the food itself, and what it is cooked with, such as water. */ adds: Record<string, number> };
+export type Along = Omit<ToCook, 'with' | 'task'> & { key: string | null; set: boolean; /** Cooked for this meal too, in the same pot: how much of it, as `g`. */ own?: number; /** Meals for which it only keeps in the freezer. */ frozen?: ToCook['meals']; /** What the later part adds to the items of this meal, by key: the food itself, and what it is cooked with, such as water. */ adds: Record<string, number> };
 
 /** A meal that gets nearly all of its share from a box is no reason to cook: nobody cooks 5 g of lentils. */
 const ENOUGH = 0.1;
@@ -41,6 +41,10 @@ export function toCook(lacking: Lacking[], look: Lookup, now: string): ToCook[] 
     return one ? [{ ...one, with: null, task: null }] : [];
   }).sort((a, b) => a.meals[0]!.date.localeCompare(b.meals[0]!.date) || a.title.localeCompare(b.title));
 }
+const sumUp = (uses: Lacking[]): ToCook['meals'] => [...Map.groupBy(uses, (l) => l.meal.id).values()].map((ls) => ({
+  ...ls[0]!.meal, basis_g: ls.reduce((n, l) => n + (l.cooked_g ? 0 : l.g ?? 0), 0), cooked_g: ls.reduce((n, l) => n + l.cooked_g, 0),
+  g: ls.some((l) => l.g === null) ? null : ls.reduce((n, l) => n + l.g!, 0),
+}));
 /** What meals need of one component when it is cooked on that day. */
 function keeps(component_id: string, all: Lacking[], look: Lookup, cooked_on: string): Omit<ToCook, 'with' | 'task'> | null {
   const recipe = look.recipe(component_id);
@@ -51,29 +55,41 @@ function keeps(component_id: string, all: Lacking[], look: Lookup, cooked_on: st
   const dish = isDish(recipe);
   const sum = uses.reduce((n, l) => n + (l.g ?? 0), 0);
   const g = uses.some((l) => l.g === null) ? null : dish ? +sum.toFixed(2) : Math.round(sum);
-  const meals = [...Map.groupBy(uses, (l) => l.meal.id).values()].map((ls) => ({
-    ...ls[0]!.meal, basis_g: ls.reduce((n, l) => n + (l.cooked_g ? 0 : l.g ?? 0), 0), cooked_g: ls.reduce((n, l) => n + l.cooked_g, 0),
-  }));
+  const meals = sumUp(uses);
   return { component_id, title: recipe.title, basis: c.basis, dish, g, about: uses.find((l) => l.about)?.about ?? null, cooked_g: uses.reduce((n, l) => n + l.cooked_g, 0), meals };
 }
 /** Cooked grams of each meal once the pot is on the scale. Every pot has its own factor. */
 export const shares = (meals: ToCook['meals'], basis_g: number, cooked_g: number) => meals.map((m) => ({ ...m, g: (m.basis_g * cooked_g) / basis_g + m.cooked_g }));
-/** Food that later meals need cooked and that this meal cooks too. Decided in the plan (`set`), or only possible because it is the same food. `later`: what meals after this one lack. */
-export function cookAlong(meal: Meal, items: Item[], later: Lacking[], look: Lookup): Along[] {
+/** Food that later meals need cooked and that this meal cooks too. Decided in the plan (`set`), or only possible because it is the same food. `later`: what meals after this one lack, `fresh`: what this meal cooks because there is no box. */
+export function cookAlong(meal: Meal, items: Item[], later: Lacking[], look: Lookup, fresh: string[] = []): Along[] {
   return [...Map.groupBy(later, (l) => l.component_id)].flatMap(([component_id, all]): Along[] => {
     const set = meal.also_cook.includes(component_id);
     const recipe = look.recipe(component_id);
     const main = recipe?.items.find((i) => i.key === recipe.component?.main_item);
     // A dish is more than its main ingredient, so only the plan decides that.
     const key = recipe && isDish(recipe) ? null : items.find((i) => i.amount > 0 && i.ingredient_id && i.ingredient_id === main?.ingredient_id && i.state === main.state)?.key ?? null;
-    const one = (set || key) && keeps(component_id, all, look, meal.date);
+    const one = (set || key || fresh.includes(component_id)) && keeps(component_id, all, look, meal.date);
     if (!one) return [];
     const adds = !key || one.g === null ? {} : Object.fromEntries(recipe!.items.flatMap((i) => {
       const same = items.find((x) => (i === main ? x.key === key : x.amount > 0 && x.ingredient_id && x.ingredient_id === i.ingredient_id && x.unit === i.unit && x.state === i.state));
       return same ? [[same.key, (i.amount * one.g!) / measure(recipe!)!.size]] : [];
     }));
-    return [{ ...one, key, set, adds }];
+    const late = recipe!.component!.freezer && recipe!.component!.fridge_days !== null ? all.filter((l) => l.g !== null && !one.meals.some((m) => m.id === l.meal.id)) : [];
+    const frozen = late.length ? sumUp(late) : [];
+    return [{ ...one, key, set, adds, ...(frozen.length && { frozen }) }];
   });
+}
+
+/** Which later meals a pot is for. Without a word about it: all that it keeps for, and none from the freezer. */
+export type PotFor = { /** Only for the meal that cooks it. */ only?: boolean; /** Meals taken out. */ out?: string[]; /** Meals whose part is frozen. */ freeze?: string[] };
+/** The later part of a pot after that choice. null: nothing for later. */
+export function potFor(a: Along, { only, out = [], freeze = [] }: PotFor = {}): Along | null {
+  const meals = only ? [] : [...a.meals.filter((m) => !out.includes(m.id)), ...(a.frozen ?? []).filter((m) => freeze.includes(m.id))];
+  if (!meals.length) return null;
+  if (meals.length === a.meals.length && meals.every((m, i) => m === a.meals[i])) return a;
+  const sum = meals.reduce((n, m) => n + (m.g ?? 0), 0);
+  const g = meals.some((m) => m.g === null) ? null : a.dish ? +sum.toFixed(2) : Math.round(sum);
+  return { ...a, meals, g, cooked_g: meals.reduce((n, m) => n + m.cooked_g, 0), adds: a.g && g !== null ? Object.fromEntries(Object.entries(a.adds).map(([k, v]) => [k, (v * g) / a.g!])) : a.adds };
 }
 
 /** "300 g", or of a dish "2 portions". */

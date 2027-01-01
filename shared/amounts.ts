@@ -92,6 +92,12 @@ export function doubled(text: string, names: Record<string, string>): string[] {
 /** Keys of the foods a step mentions. */
 export const stepKeys = (text: string): string[] => [...new Set(splitText(text).flatMap((p) => (typeof p === 'string' ? [] : [p.key])))];
 
+/** Foods ticked off while cooking: the steps in which each was used, -1 for all of it at once. Without a step all of it is. */
+export const tickOff = (used: Record<string, number[]>, key: string, step = -1): Record<string, number[]> => {
+  const before = used[key] ?? [];
+  return { ...used, [key]: step === -1 || before.includes(-1) ? [-1] : [...new Set([...before, step])] };
+};
+
 /**
  * Nothing to do in this step: it is about foods of the recipe, and this meal leaves out every one of them.
  * `needed`: foods cooked for later in the same step, which keep it even when none of it is for this meal.

@@ -4,7 +4,8 @@ import type { MealView } from '../../server/plan.ts';
 import { formatAmount, formatFood, scale, splitText, unscale } from '../../shared/amounts.ts';
 import { drawingOf } from '../../shared/drawing.ts';
 import { isDish } from '../../shared/macros.ts';
-import { isEnough } from '../../shared/prep.ts';
+import { shareText, type Fresh, type Pan } from '../../shared/fresh.ts';
+import { isEnough, type Along, type PotFor } from '../../shared/prep.ts';
 import type { Component, Item, Phase } from '../../shared/schema.ts';
 import { Cook } from './cook.tsx';
 import { ApiError, load, parseNumber, save, useData, useDraft, useLocal } from './data.ts';
@@ -18,7 +19,12 @@ export const PHASE: Record<Phase, string> = { batch: 'Batch', store: 'Store', re
 const STATE = { dry: 'dry', raw: 'raw', cooked: 'cooked', as_sold: '' };
 
 /** Where you are in this recipe. Kept on this phone only. used: item key -> steps where it was used (-1: ticked by hand). */
-export type Progress = { servings: number; step: number; finishOnly: boolean; used: Record<string, number[]>; /** A planned meal: cooked to the end, and not answered yet whether it was eaten. */ cooked?: boolean };
+export type Progress = { servings: number; step: number; finishOnly: boolean; used: Record<string, number[]>; /** A planned meal: cooked to the end, and not answered yet whether it was eaten. */ cooked?: boolean; /** Cooked food made in the steps of this meal, as it was when cooking began: once it is weighed the app knows a box, but the steps must stay. */ fresh?: Fresh[]; along?: Along[]; /** Which later meals a pot is for, by component. */ potFor?: Record<string, PotFor>; /** The batch of each pot that was weighed, by the key of its food. */ pots?: Record<string, string>; /** Pots made bigger or smaller, by the key of their food. */ sizes?: Record<string, number>; /** Cooked for later meals and not weighed: asked once the meal is ticked. */ rest?: Rest[]; /** More in the pan than this meal eats, by the key of the food. */ pan?: Record<string, Pan> };
+/** `g` as the food is measured: dry or raw grams, or portions. */
+export type Rest = { key: string; /** Empty for a food that is cooked as it is: then `food`. */ component_id: string; food?: { id: string; state: 'raw' | 'dry' }; title: string; g: number; basis: string; dish: boolean; days: number | null; freezer?: boolean; for: string[] };
+
+/** A function gets the progress at that moment, for what comes after saving. */
+export type Update = (p: Partial<Progress> | ((now: Progress) => Partial<Progress>)) => void;
 
 export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
   const { data: recipe, error } = useData<RecipeView>(`recipes/${id}`);
@@ -27,12 +33,12 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
   if (!recipe) return <><BackButton /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
 
   const servings = progress.servings || recipe.base_servings;
-  const update = (p: Partial<Progress>) => setProgress({ ...progress, ...p });
+  const update: Update = (p) => setProgress((now) => ({ ...now, ...(typeof p === 'function' ? p(now) : p) }));
   // A component is scaled by its main ingredient, also while cooking it. A dish by its portions.
   const main = isDish(recipe) ? undefined : recipe.component?.main_item;
   if (cooking) return <Cook recipe={recipe} home={`/r/${id}`} servings={servings} progress={progress} update={update}
-    amount={main ? (i) => (i.key !== main ? <b>{itemAmount(recipe, i, servings)}</b> : <label class="scale"><NumberInput label={`Amount of ${recipe.names[i.key]}`} value={+scale(i.amount, recipe.base_servings, servings).toFixed(1)}
-      onSave={(g) => update({ servings: (g * recipe.base_servings) / i.amount })} /> {i.unit}</label>) : undefined} />;
+    amount={main ? (i, used) => (i.key !== main ? <b>{itemAmount(recipe, i, servings)}</b> : <label class="scale"><NumberInput label={`Amount of ${recipe.names[i.key]}`} value={+scale(i.amount, recipe.base_servings, servings).toFixed(1)}
+      onSave={(g) => { update({ servings: (g * recipe.base_servings) / i.amount }); used(); }} /> {i.unit}</label>) : undefined} />;
 
   return (
     <>
@@ -122,7 +128,9 @@ export const stepsUsing = (recipe: Cookable, key: string) =>
   recipe.steps.flatMap((s, i) => (splitText(s.text).some((p) => typeof p !== 'string' && p.key === key) ? [i] : []));
 
 /** A recipe, or a planned meal, which also knows what comes from a weighed box. */
-export type Cookable = Omit<RecipeView, 'macros_per_serving' | 'used_in'> & Pick<MealView['recipe'], 'cooked'>;
+export type Cookable = Omit<RecipeView, 'macros_per_serving' | 'used_in'> & Pick<MealView['recipe'], 'cooked'> & { /** Food cooked in these steps: how much of the pot this meal eats. */ share?: Record<string, number> };
+/** "half": the plate of something cooked in these steps, as long as nobody weighed it. */
+export const shareOf = (recipe: Cookable, key: string) => (recipe.share?.[key] === undefined || recipe.cooked?.[key] ? null : shareText(recipe.share[key]!));
 const cookedPart = (recipe: Cookable, item: Item) => {
   const part = recipe.cooked?.[item.key];
   if (!part || item.state === 'cooked') return null;
@@ -297,6 +305,8 @@ export function StepText({ text, recipe, servings, whole = {} }: { text: string;
         if (!item) return `{${p.key}}`;
         if (item.amount === 0) return <><s>{recipe.names[p.key]}</s> (left out)</>;
         const name = recipe.names[p.key]!;
+        const share = shareOf(recipe, p.key);
+        if (share) return <><b>{share}</b> of {p.amountOnly ? 'it' : `the ${name.replace(/^./, (c) => c.toLowerCase())}`}</>;
         const all = whole[p.key];
         if (all) return <><b>{wholeAmount(item, all)}</b>{!p.amountOnly && ` ${name}${all.part ? ` (${itemAmount(recipe, item, servings)} of it for this meal)` : ''}`}</>;
         // "119 g Cooked lentils", not "119 g cooked Cooked lentils"

@@ -3,14 +3,15 @@ import { createPortal } from 'preact/compat';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
-import { nothingLeft, stepKeys } from '../../shared/amounts.ts';
+import { nothingLeft, stepKeys, tickOff } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
+import type { Pan } from '../../shared/fresh.ts';
 import type { Along } from '../../shared/prep.ts';
 import type { Item } from '../../shared/schema.ts';
 import { CookAlong, PutAway, inAll, wholeAt } from './along.tsx';
 import { useData } from './data.ts';
 import { goUp, here, transition, upTo } from './nav.tsx';
-import { PHASE, StepText, Storage, itemAmount, madeFrom, stepsUsing, wholeAmount, type Cookable, type Progress } from './recipe.tsx';
+import { PHASE, StepText, Storage, itemAmount, madeFrom, stepsUsing, wholeAmount, type Cookable, type Progress, type Update } from './recipe.tsx';
 import { clock, startTimer } from './timers.tsx';
 import { WeighCard } from './weigh.tsx';
 
@@ -21,13 +22,17 @@ const isBatch = (p: string) => p === 'batch' || p === 'store';
 
 /** `home` is the page to return to: the recipe, or the planned meal. */
 type Cooking = {
-  recipe: Cookable; home: string; servings: number; progress: Progress; update: (p: Partial<Progress>) => void;
-  /** An amount that can be changed, and what there is to say below it. */
-  amount?: (i: Item) => ComponentChildren; below?: (i: Item) => ComponentChildren; message?: string;
+  recipe: Cookable; home: string; servings: number; progress: Progress; update: Update;
+  /** An amount that can be changed, and what there is to say below it. Whoever corrects an amount has the food in hand: `used` ticks it off. */
+  amount?: (i: Item, used: () => void, inPan?: boolean) => ComponentChildren; below?: (i: Item, used: () => void, inPan?: boolean) => ComponentChildren; message?: string;
+  /** Foods of which more is cooked than this meal eats. */
+  pan?: Record<string, Pan>;
   /** Cooked together with this meal and put away. */
   along?: Along[];
+  /** What belongs to this step besides, such as weighing a pot. */
+  atStep?: (index: number, last: boolean) => ComponentChildren;
 };
-export function Cook({ recipe, home, servings, progress, update, amount, below, message, along = [] }: Cooking) {
+export function Cook({ recipe, home, servings, progress, update, amount, below, message, along = [], pan = {}, atStep }: Cooking) {
   const awake = useScreenOn();
   const [view, setView] = useState<View>('step');
   const all = recipe.steps.map((_, i) => i);
@@ -64,12 +69,13 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
   // It goes into the pan with the same food. Anything else is there from the first step on.
   const nowAlong = along.filter((a) => (a.key ? stepsUsing(recipe, a.key)[0] === index : at === 0));
 
-  const whole = wholeAt(recipe, along, index, servings);
+  const whole = wholeAt(recipe, along, index, servings, pan);
 
   const mark = (key: string, on: boolean) => {
     const rest = (progress.used[key] ?? []).filter((s) => s !== index && s !== -1);
     return { ...progress.used, [key]: on ? [...rest, index] : rest };
   };
+  const used = (i: Item) => () => update((now) => ({ used: tickOff(now.used, i.key, index) }));
   const next = () => {
     if (last) {
       update({ step: 0, used: {}, cooked: true });
@@ -103,7 +109,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
           {recipe.steps.map((s, i) => (
             <li key={i} class={`card ${i === index ? 'now' : ''}`}>
               <p class="step-head"><span class={`phase ${s.phase}`}>{PHASE[s.phase]}</span> <b>{i + 1}. {s.title}</b>{s.timer_s && <span class="quiet"> · {clock(s.timer_s)}</span>}</p>
-              <p><StepText text={s.text} recipe={recipe} servings={servings} whole={wholeAt(recipe, along, i, servings)} /></p>
+              <p><StepText text={s.text} recipe={recipe} servings={servings} whole={wholeAt(recipe, along, i, servings, pan)} /></p>
               {skipped.includes(i) && <p class="quiet">Skipped: this meal leaves it out</p>}
               {i === index ? <span class="quiet">You are here</span>
                 : <button class="link" aria-label={`Go to step ${i + 1}`} onClick={() => { if (skipped.includes(i)) setOpened([...opened, i]); update({ step: i, ...(!chosen.includes(i) && { finishOnly: false }) }); setView('step'); scrollTo(0, 0); }}>Go to this step</button>}
@@ -127,23 +133,25 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
             {items.map((i) => {
               const uses = stepsUsing(recipe, i.key);
               const on = (progress.used[i.key] ?? []).some((s) => s === index || s === -1);
+              const cooks = index === uses[0] || step.phase === 'cook_now' || step.phase === 'batch';
               const tick = (
                 <button key={i.key} class="use" aria-pressed={on} onClick={() => update({ used: mark(i.key, !on) })}>
                   {on && '✓ '}{recipe.names[i.key]} {!amount && <b>{itemAmount(recipe, i, servings)}</b>}
                   {uses.length > 1 && <small> {uses.indexOf(index) + 1} of {uses.length}</small>}
                 </button>
               );
-              return amount ? <div class="use-row" key={i.key}>{tick}{amount(i)}{below?.(i)}{whole[i.key] && <small class="note rest">For this meal. {wholeAmount(i, whole[i.key]!)} in all.</small>}</div> : tick;
+              return amount ? <div class="use-row" key={i.key}>{tick}{amount(i, used(i), cooks)}{below?.(i, used(i), cooks)}{whole[i.key]?.part && <small class="note rest">For this meal. {wholeAmount(i, whole[i.key]!)} in all.</small>}</div> : tick;
             })}
           </div>
         )}
         {nowAlong.map((a) => <CookAlong key={a.component_id} along={a} recipe={recipe} servings={servings} />)}
+        {atStep?.(index, last)}
         {last && along.map((a) => <PutAway key={a.component_id} along={a} />)}
         {step.phase === 'store' && recipe.component && <><WeighCard recipe={recipe} servings={servings} open /><Storage component={recipe.component} /></>}
         {coming && (
           <section class="coming" aria-label="Next step">
             <p><b>Next: {coming.title || PHASE[coming.phase]}</b>{coming.timer_s && <span> · {clock(coming.timer_s)}</span>}</p>
-            <p><StepText text={coming.text} recipe={recipe} servings={servings} whole={wholeAt(recipe, along, visible[at + 1]!, servings)} /></p>
+            <p><StepText text={coming.text} recipe={recipe} servings={servings} whole={wholeAt(recipe, along, visible[at + 1]!, servings, pan)} /></p>
           </section>
         )}
         {step.components.map((id) => <LinkedStorage key={id} id={id} />)}
@@ -165,7 +173,9 @@ const VIEWS: [View, string][] = [['step', 'Step'], ['items', 'Ingredients'], ['s
 
 /** All ingredients with this meal's amounts, to tick off. */
 function Checklist({ recipe, servings, progress, update, amount, below, along = [] }: Omit<Cooking, 'home' | 'message'>) {
-  const items = recipe.items.filter((i) => i.amount > 0);
+  // Food cooked in these steps stands here with what goes into its pot.
+  const items = recipe.items.filter((i) => i.amount > 0 && recipe.share?.[i.key] === undefined);
+  const hand = (i: Item) => () => update((now) => ({ used: tickOff(now.used, i.key) }));
   return (
     <>
       {[...new Set(items.map((i) => i.group))].map((g) => (
@@ -183,8 +193,8 @@ function Checklist({ recipe, servings, progress, update, amount, below, along = 
                     <span class="name">{recipe.names[i.key]}{madeFrom(recipe, i) && <small class="note">{madeFrom(recipe, i)}</small>}{i.note && <small class="note">{i.note}</small>}</span>
                     {!amount && <b>{itemAmount(recipe, i, servings)}</b>}
                   </button>
-                  {amount?.(i)}
-                  {below?.(i)}
+                  {amount?.(i, hand(i), true)}
+                  {below?.(i, hand(i), true)}
                   {along.filter((a) => a.key === i.key).map((a) => <small class="note rest" key={a.component_id}>{inAll(recipe, a, servings)}</small>)}
                 </li>
               );

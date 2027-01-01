@@ -1,6 +1,8 @@
 // Today: which meal is next, and what to do for each part of it. Only calculated, nothing is stored.
+import { formatAmount } from './amounts.ts';
 import { usualTime } from './plan.ts';
 import { placeholderKeys, type Item, type Place, type Step } from './schema.ts';
+import type { Lack } from './stock.ts';
 
 /** Where a food of a meal comes from. */
 export type Source = {
@@ -57,6 +59,35 @@ export function partsOf({ recipe_id, recipe }: Food, sources: Record<string, Sou
   const rank = (p: Part) => (p.what === 'finish' ? 1 : 0);
   return parts.sort((a, b) => rank(a) - rank(b) || (b.min ?? -1) - (a.min ?? -1));
 }
+
+/** Cook first, serving last. "Thaw" is for a box that is still frozen. */
+export const WORDS = ['Cook', 'Warm', 'Thaw', 'Add'] as const;
+export function wordOf(part: Part, item: Item, source?: Source): (typeof WORDS)[number] {
+  if (part.what === 'cook') return 'Cook';
+  if (item.component_id && source?.place === 'freezer') return 'Thaw';
+  return part.what === 'reheat' || (part.what === 'take_out' && source?.reheat) ? 'Warm' : 'Add';
+}
+export type How = 'cook' | 'warm' | 'nothing';
+export function howOf(parts: Part[], sources: Record<string, Source>): How {
+  const words = parts.flatMap((p) => p.items.map((i) => wordOf(p, i, sources[i.key])));
+  return words.includes('Cook') ? 'cook' : words.some((w) => w !== 'Add') ? 'warm' : 'nothing';
+}
+/** In a few words. A time only when the plan has one: times of steps are never added up. */
+export const howText = (how: How, start_min: number | null = null) => (how === 'nothing' ? 'nothing to cook' : start_min ? `${start_min} min` : how === 'warm' ? 'only to warm' : 'to cook');
+/** "3 eaten, 1 skipped": what is folded away. */
+export function doneText(states: string[]): string {
+  return (['eaten', 'done', 'skipped', 'dropped'] as const).flatMap((s) => { const n = states.filter((x) => x === s).length; return n ? [`${n} ${s === 'dropped' ? 'not needed' : s}`] : []; }).join(', ');
+}
+
+/** What is missing at home, in words. `own`: the name already stands next to it. Food that is only unknown is not named here. */
+export const missingText = (lacks: Lack[] = [], own = ''): string[] => lacks.flatMap((l) => {
+  if (l.state !== 'missing') return [];
+  const what = l.amount ? `${l.about ? 'about ' : ''}${formatAmount(l.amount.amount, l.amount.unit)} missing` : 'none left';
+  return [l.name === own ? what : `${l.name}: ${what}`];
+});
+/** Names of the food of a meal that was never entered or cannot be counted. */
+export const unknownFood = (lacks: Record<string, Lack[]> = {}): string[] =>
+  [...new Set(Object.values(lacks).flat().filter((l) => l.state === 'unknown').map((l) => l.name))];
 
 const swiss = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 /** The time in Switzerland, such as "18:30". */
