@@ -294,7 +294,7 @@ test('using more than there was is pointed out', () => {
   plan.change([eggs('a', 1, ago(2)), meal('m', ago(1), 3), eaten('m')]);
   assert.deepEqual([left(), food().short], [0, true]);
   // Bought since: it is known again what is there.
-  plan.change([eggs('b', 6, T)]);
+  plan.change([eggs('b', 6, T, { counted_at: new Date().toISOString() })]);
   assert.deepEqual([left(), food().short], [6, false]);
   plan.change([meal('today', T, 7), eaten('today', { at: new Date(Date.now() + 1000).toISOString() })]);
   assert.equal(food().short, true);
