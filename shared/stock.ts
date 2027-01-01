@@ -597,6 +597,17 @@ export function putAway(k: Kitchen, recipe: Recipe, g: number, box: Pick<Lot, 'p
 const wentIn = (id: string | null, look: Lookup, batches: Batches): string[] =>
   ((id && batches.get(id)?.items) || []).map((i) => `${formatFood(i.amount, i.unit, !!i.component_id)} ${(i.component_id ? look.recipe(i.component_id)?.title : look.ingredient(i.ingredient_id!)?.name) ?? i.key}`);
 
+/** Freezes a box, or `part` of it (as stored: dry or raw grams, or portions). The rest stays where it is, and both keep the batch they come from. */
+export function freeze(lot: LotView, part = lot.left!): PlanChangeInput[] {
+  const { id, version: base_version, left, unit, rough, component_id, batch_id, note } = lot;
+  const stays = +(left! - part).toFixed(4);
+  if (isDust(stays, unit)) return [{ kind: 'stock', id, base_version, data: { place: 'freezer', use_by: null } }];
+  return [
+    { kind: 'stock', id, base_version, data: { amount: stays, rough } },
+    { kind: 'stock', data: { component_id, batch_id, amount: +part.toFixed(4), unit, rough, note, place: 'freezer', use_by: null } },
+  ];
+}
+
 export type Bought = { ingredient_id?: string | null; shopping_id?: string | null; amount?: number | null; unit?: 'g' | 'pc'; place?: Place; use_by?: string | null; best_before?: boolean; rough?: boolean };
 
 /** Turns a purchase into changes: new packs in the stock, and off the shopping list. */
