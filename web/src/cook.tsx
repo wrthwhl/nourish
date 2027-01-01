@@ -1,7 +1,7 @@
 // One step at a time, with big buttons.
 import { createPortal } from 'preact/compat';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
 import { nothingLeft, stepKeys, tickOff } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
@@ -12,7 +12,7 @@ import { CookAlong, PutAway, inAll, wholeAt } from './along.tsx';
 import { useData } from './data.ts';
 import { goUp, here, transition, upTo } from './nav.tsx';
 import { PHASE, StepText, Storage, itemAmount, madeFrom, stepsUsing, wholeAmount, type Cookable, type Progress, type Update } from './recipe.tsx';
-import { clock, startTimer } from './timers.tsx';
+import { StepTimer, clock, useStepTimer } from './timers.tsx';
 import { WeighCard } from './weigh.tsx';
 
 /** A planned meal asks on its page whether it was eaten, also when cooking started on Today. */
@@ -55,6 +55,9 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
     here.step = step?.text ?? '';
     return () => void (here.step = '');
   }, [step?.text]);
+  const place = `${location.pathname}#${index}`;
+  const turn = useRef<(() => void) | null>(null);
+  const timer = useStepTimer(place, step?.timer_s && view === 'step' ? () => turn.current?.() : null);
   if (index === undefined || !step) return <p class="message">This recipe has no steps.</p>;
 
   const at = visible.indexOf(index);
@@ -92,6 +95,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
     transition('next-step', () => update({ step: visible[at + 1]!, used }));
     scrollTo(0, 0);
   };
+  turn.current = last ? null : next;
   const previous = () => {
     transition('previous-step', () => update({ step: visible[at - 1]! }));
     scrollTo(0, 0);
@@ -133,9 +137,9 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
         {passed.map((i) => <p class="quiet" key={i}>Skipped, left out of this meal: {recipe.steps[i]!.title || `step ${i + 1}`} <button class="link" onClick={() => open(i)}>Show</button></p>)}
         {step.title && <h1>{step.title}</h1>}
         <p class={`big ${step.text.length > 220 ? 'long' : ''}`}><StepText text={step.text} recipe={recipe} servings={servings} whole={whole} /></p>
+        {step.timer_s && <StepTimer key={place} step={place} label={step.title || `Step ${index + 1}`} seconds={step.timer_s} />}
         {extra.length > 0 && <p class="quiet">Added to this meal: {extra.map((i) => `${itemAmount(recipe, i, servings)} ${recipe.names[i.key]}`).join(', ')}</p>}
-        {step.timer_s && <button class="timer" onClick={() => startTimer(step.title || `Step ${index + 1}`, step.timer_s!)}>Start {clock(step.timer_s)} timer</button>}
-        {items.length > 0 && (
+                {items.length > 0 && (
           <div class="needed">
             {items.map((i) => {
               const uses = stepsUsing(recipe, i.key);
@@ -157,8 +161,9 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
         {step.phase === 'store' && recipe.component && <><WeighCard recipe={recipe} servings={servings} open /><Storage component={recipe.component} /></>}
         {coming && (
           <section class="coming" aria-label="Next step">
-            <p><b>Next: {coming.title || PHASE[coming.phase]}</b>{coming.timer_s && <span> · {clock(coming.timer_s)}</span>}</p>
+            <p><b>{timer && !timer.done ? 'When it rings' : 'Next'}: {coming.title || PHASE[coming.phase]}</b>{coming.timer_s && <span> · {clock(coming.timer_s)}</span>}</p>
             <p><StepText text={coming.text} recipe={recipe} servings={servings} whole={wholeAt(recipe, along, visible[at + 1]!, servings, pan)} /></p>
+            {timer && !timer.done && <p>The page turns by itself then.</p>}
           </section>
         )}
         {step.components.map((id) => <LinkedStorage key={id} id={id} />)}
@@ -168,7 +173,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
       <CookButtons>
         {view === 'step' ? <>
           <button disabled={at === 0} onClick={previous}>Back</button>
-          <button class="primary" onClick={next}>{last ? 'Done ✓' : 'Next'}</button>
+          <button class={step.timer_s && !timer?.done ? '' : 'primary'} onClick={next}>{last ? 'Done ✓' : timer && !timer.done ? 'Go on early' : 'Next'}</button>
         </> : <button class="primary whole" onClick={() => { setView('step'); scrollTo(0, 0); }}>Back to step {at + 1}</button>}
       </CookButtons>
     </div>

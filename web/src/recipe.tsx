@@ -306,12 +306,12 @@ export function StepText({ text, recipe, servings, whole = {} }: { text: string;
         if (item.amount === 0) return <><s>{recipe.names[p.key]}</s> (left out)</>;
         const name = recipe.names[p.key]!;
         const share = shareOf(recipe, p.key);
-        if (share) return <><b>{share}</b> of {p.amountOnly ? 'it' : `the ${name.replace(/^./, (c) => c.toLowerCase())}`}</>;
+        if (share) return <><b>{share}</b> of {p.amountOnly ? 'it' : <>the <b>{name.replace(/^./, (c) => c.toLowerCase())}</b></>}</>;
         const all = whole[p.key];
-        if (all) return <><b>{wholeAmount(item, all)}</b>{!p.amountOnly && ` ${name}${all.part ? ` (${itemAmount(recipe, item, servings)} of it for this meal)` : ''}`}</>;
+        if (all) return <><b>{wholeAmount(item, all)}{!p.amountOnly && ` ${name}`}</b>{!p.amountOnly && `${all.part ? ` (${itemAmount(recipe, item, servings)} of it for this meal)` : ''}`}</>;
         // "119 g Cooked lentils", not "119 g cooked Cooked lentils"
         const amount = itemAmount(recipe, item, servings);
-        return <><b>{!p.amountOnly && /^cooked/i.test(name) ? amount.replace(/ cooked$/, '') : amount}</b>{!p.amountOnly && ` ${name}`}</>;
+        return <><b>{!p.amountOnly && /^cooked/i.test(name) ? amount.replace(/ cooked$/, '') : amount}{!p.amountOnly && ` ${name}`}</b></>;
       })}
     </>
   );
