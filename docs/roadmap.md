@@ -377,6 +377,10 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] A timer stands right below the line it belongs to, with "+1 min", and what comes when it rings below it
 - [x] The page turns by itself when it rings, but only for who is waiting there, and never while typing. On another page a banner says what rang. "Go on early" is always possible
 - [x] Food and amount in a step are bold with a yellow line under them
+- [x] A step of a recipe can say what it is (`work`): hands, stay, free or away, its minutes, its pan, what comes before, how it looks when it is done, checks while its timer runs, the evening before, and whether its time is an estimate. Claude writes it once with the recipe. The app refuses steps that do not fit, such as two that wait for each other
+- [x] The order of the steps and the pages are worked out from that, without Claude and without internet. Recipes without it stay as they are
+- [ ] Cook mode uses these pages
+- [ ] The real recipes get it, after Marco answered what is missing in them and with the new version online
 
 ## Prep works like cooking (story P2, Jan 1)
 - [x] A prep session uses the same pages as a meal: one step at a time, ingredients, all steps, the same ticks and the same weighing, which stands at the last step of each food

@@ -93,6 +93,23 @@ CREATE TABLE IF NOT EXISTS step_components (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- What kind of work a step is, so the app can put steps in order. Either all steps of a recipe have it or none.
+CREATE TABLE IF NOT EXISTS step_work (
+  id TEXT PRIMARY KEY, -- step id
+  recipe_id TEXT NOT NULL REFERENCES recipes(id),
+  key TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('hands', 'stay', 'free', 'away')),
+  min REAL, -- only for hands, the others have the timer of the step
+  estimate INTEGER NOT NULL,
+  after TEXT NOT NULL, -- JSON list of keys
+  place TEXT NOT NULL,
+  hint TEXT NOT NULL,
+  cues TEXT NOT NULL, -- JSON list
+  evening INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS step_work_recipe ON step_work(recipe_id);
+
 -- ---------- weekly plan ----------
 
 -- Targets hold from a date on, until a newer row for the same kind of day. So past days keep theirs.

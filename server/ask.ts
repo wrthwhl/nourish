@@ -4,7 +4,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { doubled, formatFood, stepKeys } from '../shared/amounts.ts';
 import { today } from '../shared/plan.ts';
-import { PHASES, STATES, UNITS, type PlanChangeInput } from '../shared/schema.ts';
+import { PHASES, STATES, UNITS, workProblems, type PlanChangeInput, type Step as RecipeStep } from '../shared/schema.ts';
 import type { App, Context } from './ask-context.ts';
 import type { DayView, KitchenView, MealView } from './plan.ts';
 import { StoreError } from './tables.ts';
@@ -122,9 +122,15 @@ export function toChanges({ store, plan }: App, answer: { meals: MealAnswer[] },
     const now = fresh ? recipe?.steps ?? [] : old!.recipe.steps;
     const steps = m.steps?.map((s) => {
       const text = s.text.replace(/\{(\w+)(#?)\}/g, (all, key: string, only: string) => (!its.has(key) && mine.has(key) ? `{added_${key}${only}}` : all));
-      return { ...s, text, timer_s: s.timer_s && s.timer_s > 0 ? s.timer_s : null, components: now.find((x) => x.text === text)?.components ?? [] };
+      return { ...s, text, timer_s: s.timer_s && s.timer_s > 0 ? s.timer_s : null, components: now.find((x) => x.text === text)?.components ?? [] } as RecipeStep;
     });
-    const other = !!steps?.length && !isDeepStrictEqual(steps, now.map(({ title, text, phase, timer_s, components }) => ({ title, text, phase, timer_s, components })));
+    // A step that only names another food is still the same kind of work. If one is new, the order is gone: then they are shown as they stand.
+    const works = steps?.map((s) => now.find((x) => x.work && (x.text === s.text || (x.title === s.title && x.phase === s.phase && x.timer_s === s.timer_s)))?.work);
+    if (steps && works?.every((w) => w)) {
+      const timed = steps.map((s, i) => ({ ...s, work: works[i]! }));
+      if (!workProblems(timed).length) steps.splice(0, steps.length, ...timed);
+    }
+    const other = !!steps?.length && !isDeepStrictEqual(steps, now.map(({ title, text, phase, timer_s, components, work }) => ({ title, text, phase, timer_s, components, ...(work && { work }) })));
     return {
       kind: 'meal', ...(m.id !== null && { id: m.id, base_version: versions[m.id]! }),
       data: { ...(m.date && { date: m.date }), ...(m.role && { role: m.role }), ...(m.title !== null && { title: m.title }), ...(fresh && { recipe_id }), ...(other && { steps }), ...(m.estimate && { estimate: m.estimate }), changes: [...changes].map(([key, amount]) => ({ key, amount })), items },

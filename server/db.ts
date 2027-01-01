@@ -1,7 +1,8 @@
 // Opens the database and does all reading and writing. The API and the Claude connector both go through here.
+import { formatAmount } from '../shared/amounts.ts';
 import { foodsToDraw, type FoodKind } from '../shared/drawing.ts';
 import { isDish, recipeMacros, servingMacros, type Lookup, type Macros } from '../shared/macros.ts';
-import { INGREDIENT_DEFAULTS, RECIPE_DEFAULTS, ingredientSchema, recipeSchema, type Ingredient, type Item, type Recipe, type RecipeData, type Step } from '../shared/schema.ts';
+import { INGREDIENT_DEFAULTS, LINE, RECIPE_DEFAULTS, ingredientSchema, recipeSchema, type Ingredient, type Item, type Recipe, type RecipeData, type Step } from '../shared/schema.ts';
 import { today } from '../shared/plan.ts';
 import { StoreError, Tables, clean, parse, type Row } from './tables.ts';
 
@@ -101,30 +102,35 @@ export class Store extends Tables {
     const steps = this.all('SELECT * FROM steps WHERE recipe_id = ? AND deleted_at IS NULL ORDER BY position', id);
     const links = this.all(`SELECT sc.step_id, sc.component_id FROM step_components sc JOIN steps s ON s.id = sc.step_id
       WHERE s.recipe_id = ? AND sc.deleted_at IS NULL ORDER BY sc.component_id`, id);
-    return this.fullRecipe(r, c, items, steps, links);
+    return this.fullRecipe(r, c, items, steps, links, this.all('SELECT * FROM step_work WHERE recipe_id = ? AND deleted_at IS NULL', id));
   }
 
-  /** All with five queries, deleted ones too. One by one would take too much computing time on Cloudflare. */
+  /** All with six queries, deleted ones too. One by one would take too much computing time on Cloudflare. */
   everyRecipe = this.kept('recipeWrites', (): Map<string, Recipe> => {
     const by = (key: string, sql: string) => Map.groupBy(this.all(sql), (r) => r[key] as string);
     const components = new Map(this.all(COMPONENTS).map((c) => [c.id as string, c]));
     const items = by('recipe_id', 'SELECT * FROM recipe_items WHERE deleted_at IS NULL ORDER BY position');
     const steps = by('recipe_id', 'SELECT * FROM steps WHERE deleted_at IS NULL ORDER BY position');
     const links = by('recipe_id', 'SELECT s.recipe_id, sc.step_id, sc.component_id FROM step_components sc JOIN steps s ON s.id = sc.step_id WHERE sc.deleted_at IS NULL ORDER BY sc.component_id');
+    const work = by('recipe_id', 'SELECT * FROM step_work WHERE deleted_at IS NULL');
     return new Map(this.all('SELECT * FROM recipes').map((r) => {
       const c = components.get(r.id);
-      return [r.id, this.fullRecipe(r, c && (!c.deleted_at || c.deleted_at >= (r.deleted_at ?? '9')) ? c : undefined, items.get(r.id) ?? [], steps.get(r.id) ?? [], links.get(r.id) ?? [])];
+      return [r.id, this.fullRecipe(r, c && (!c.deleted_at || c.deleted_at >= (r.deleted_at ?? '9')) ? c : undefined, items.get(r.id) ?? [], steps.get(r.id) ?? [], links.get(r.id) ?? [], work.get(r.id) ?? [])];
     }));
   });
 
-  private fullRecipe(r: Row, c: Row | undefined, items: Row[], steps: Row[], links: Row[]): Recipe {
+  private fullRecipe(r: Row, c: Row | undefined, items: Row[], steps: Row[], links: Row[], works: Row[]): Recipe {
+    const work = (id: string): Pick<Step, 'work'> => {
+      const w = works.find((x) => x.id === id);
+      return w ? { work: { key: w.key, kind: w.kind, min: w.min, estimate: !!w.estimate, after: JSON.parse(w.after), place: w.place, hint: w.hint, cues: JSON.parse(w.cues), evening: !!w.evening } } : {};
+    };
     return {
       id: r.id, title: r.title, concept: r.concept, notes: r.notes, base_servings: r.base_servings,
       component: c ? { basis: c.basis, main_item: c.main_item, fridge_days: c.fridge_days, freezer: !!c.freezer, dish: !!c.dish, thaw: c.thaw, reheat: c.reheat } : null,
       items: items.map((i) => clean<Item>(i, 'id', 'recipe_id', 'position', 'created_at', 'updated_at')),
       steps: steps.map((s): Step => ({
         title: s.title, text: s.text, phase: s.phase, timer_s: s.timer_s,
-        components: links.filter((l) => l.step_id === s.id).map((l) => l.component_id),
+        components: links.filter((l) => l.step_id === s.id).map((l) => l.component_id), ...work(s.id),
       })),
       version: r.version, created_at: r.created_at, updated_at: r.updated_at,
     };
@@ -155,9 +161,10 @@ export class Store extends Tables {
       } else this.markDeleted('components', id);
 
       this.replace('recipe_items', 'recipe_id = ?', id, data.items.map((it, position) => ({ id: `${id}/${it.key}`, recipe_id: id, position, ...it })));
-      this.replace('steps', 'recipe_id = ?', id, data.steps.map(({ components, ...s }, position) => ({ id: `${id}/${position}`, recipe_id: id, position, ...s })));
+      this.replace('steps', 'recipe_id = ?', id, data.steps.map(({ components, work, ...s }, position) => ({ id: `${id}/${position}`, recipe_id: id, position, ...s })));
       this.replace('step_components', 'step_id IN (SELECT id FROM steps WHERE recipe_id = ?)', id,
         data.steps.flatMap((s, i) => [...new Set(s.components)].map((c) => ({ id: `${id}/${i}/${c}`, step_id: `${id}/${i}`, component_id: c }))));
+      this.replace('step_work', 'recipe_id = ?', id, data.steps.flatMap(({ work: w }, i) => (w ? [{ id: `${id}/${i}`, recipe_id: id, ...w, estimate: w.estimate ? 1 : 0, evening: w.evening ? 1 : 0, after: JSON.stringify(w.after), cues: JSON.stringify(w.cues) }] : [])));
       return this.viewRecipe(id);
     });
   }
@@ -211,6 +218,17 @@ export class Store extends Tables {
       if (it.component_id) this.needComponent(it.component_id, data);
     }
     for (const s of data.steps) for (const c of s.components) this.needComponent(c, data);
+    // As it is read on the phone, with short names of the food.
+    const name = (key: string) => {
+      const it = data.items.find((i) => i.key === key)!;
+      const full = it.component_id ? (it.component_id === data.id ? data.title : this.getRecipe(it.component_id)!.title) : this.getIngredient(it.ingredient_id!)!.name;
+      return `${formatAmount(it.amount, it.unit)} ${full.split(/[,(]/)[0]!.trim()}`;
+    };
+    data.steps.forEach((s, i) => {
+      if (s.work) for (const line of s.text.replace(/\{(\w+)(#?)\}/g, (_, key: string, only: string) => (only ? '100 g' : name(key))).split('\n')) {
+        if (line.length > LINE) throw new StoreError(400, `Step ${i + 1} is too long for one line (${line.length} of ${LINE} characters): "${line}". Split it, or put how it looks when it is done into "hint".`);
+      }
+    });
     const look: Lookup = { ...this.lookup, recipe: (id) => (id === data.id ? data : this.getRecipe(id)) };
     if (recipeMacros(data, look).gaps.some((g) => g.reason === 'contains itself')) throw new StoreError(400, 'A component cannot contain itself');
   }
