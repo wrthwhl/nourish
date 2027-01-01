@@ -1,7 +1,7 @@
 // Cooked food goes on the scale once: that makes the boxes, and later meals show cooked grams.
 import { useState } from 'preact/hooks';
 import type { RecipeSummary, RecipeView } from '../../server/db.ts';
-import type { PrepRecipe } from '../../shared/prep.ts';
+import type { PrepRecipe, ToCook } from '../../shared/prep.ts';
 import { shares } from '../../shared/prep.ts';
 import type { KitchenView, PrepView } from '../../server/plan.ts';
 import type { IngredientView } from '../../server/db.ts';
@@ -21,14 +21,14 @@ const g = (n: number) => formatAmount(n, 'g');
 type Stored = { place: Place; use_by: string };
 type Extra = { draft?: string; rest?: boolean; onSaved?: (id: string) => void };
 /** On the recipe it opens with a tap, in the last step of cooking it is already open. A prep session keeps what was saved itself (`onSaved`). */
-export function WeighCard({ recipe, servings, open = false, ...extra }: { recipe: PrepRecipe; servings: number; open?: boolean } & Extra) {
+export function WeighCard({ recipe, servings, open = false, ...extra }: { recipe: PrepRecipe; servings: number; open?: boolean } & Extra & Chosen) {
   const [shown, setShown] = useState(open);
   const main = recipe.items.find((i) => i.key === recipe.component!.main_item)!;
   if (!shown && !open) return <p class="add-row"><button onClick={() => setShown(true)}>Weigh what you cooked</button></p>;
   return <Weigh recipe={recipe} basis={isDish(recipe) ? +servings.toFixed(2) : +scale(main.amount, recipe.base_servings, servings).toFixed(0)} {...extra} />;
 }
 
-function Weigh({ recipe, basis, draft = '', rest = false, onSaved }: { recipe: PrepRecipe; basis: number | null } & Extra) {
+function Weigh({ recipe, basis, draft = '', rest = false, meals, onSaved }: { recipe: PrepRecipe; basis: number | null } & Extra & Chosen) {
   const c = recipe.component!;
   const field = `weigh/${recipe.id}${draft}`;
   const { message, busy, run } = useChange('kitchen');
@@ -65,7 +65,7 @@ function Weigh({ recipe, basis, draft = '', rest = false, onSaved }: { recipe: P
       <label class="field">{dish ? 'Portions' : `${name}, ${c.basis}`}{rest && ', this part'}<span><input class="number" inputMode="decimal" value={into} onInput={(e) => setInto(e.currentTarget.value)} />{!dish && ' g'}</span></label>
       <label class="field">{rest ? 'Cooked, this part' : 'Cooked, all together'}<span><input class="number" inputMode="decimal" value={cooked} onInput={(e) => setCooked(e.currentTarget.value)} /> g</span></label>
       {second !== undefined && <label class="field">Of that in the second box<span><input class="number" inputMode="decimal" value={second} onInput={(e) => setSecond(e.currentTarget.value)} /> g</span></label>}
-      {!rest && <ForMeals id={recipe.id} basis={a} cooked={b} boxes={second !== undefined} />}
+      {!rest && <ForMeals id={recipe.id} basis={a} cooked={b} boxes={second !== undefined} meals={meals} />}
       {dish && !rest && <Pot pot={pot} recipe={recipe} portions={a || recipe.base_servings} />}
       {used.map(({ place, use_by }, i) => {
         const which = used.length > 1 ? `${i ? 'Second' : 'First'} box` : '';
@@ -86,16 +86,20 @@ function Weigh({ recipe, basis, draft = '', rest = false, onSaved }: { recipe: P
   );
 }
 
+/** The meals a pot is for, when that was chosen: `keep` by id, and those whose part goes into the freezer. */
+type Chosen = { meals?: { keep: string[]; freeze: ToCook['meals'] } };
 /** What each planned meal takes, before the boxes are filled. */
-function ForMeals({ id, basis, cooked, boxes }: { id: string; basis?: number | null; cooked?: number | null; boxes: boolean }) {
+function ForMeals({ id, basis, cooked, boxes, meals }: { id: string; basis?: number | null; cooked?: number | null; boxes: boolean } & Chosen) {
   const { data } = useData<PrepView>('prep');
   const need = data?.to_cook.find((t) => t.component_id === id);
   if (!need) return null;
+  const { keep, freeze } = meals ?? { keep: need.meals.map((m) => m.id), freeze: [] };
+  const all = [...need.meals.filter((m) => keep.includes(m.id)), ...freeze.filter((f) => !need.meals.some((m) => m.id === f.id))];
   const known = !!basis && !!cooked;
   return (
     <div class="ask">
       <p><b>{known ? 'Your meals take' : 'It is for'}</b></p>
-      {shares(need.meals, basis || 1, cooked || 0).map((m) => <p key={m.id}>{m.title}, {m.date === today() ? 'today' : shortDate(m.date)}{known && <>: <b>{g(m.g)}</b></>}</p>)}
+      {shares(all, basis || 1, cooked || 0).map((m) => <p key={m.id}>{m.title}, {m.date === today() ? 'today' : shortDate(m.date)}{freeze.some((f) => f.id === m.id) && ', to freeze'}{known && <>: <b>{g(m.g)}</b></>}</p>)}
       {!known ? <p class="quiet">Type the cooked weight to see how much each one takes.</p> : boxes && <p class="quiet">So you can choose what goes into which box.</p>}
     </div>
   );

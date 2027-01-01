@@ -211,6 +211,8 @@ small { font-size: 0.9rem; }
 .choice button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 0 16px; font-weight: 700; }
 .pot-for button { flex: 1; min-height: 56px; border-radius: 12px; padding: 6px 10px; }
 .pot-for small { display: block; font-weight: 400; }
+.pot-meals label { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; }
+.pot-meals input { width: 22px; height: 22px; flex: none; }
 .use-row .fixed { padding: 0 12px; }
 .choice [aria-pressed='true'] { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
 .checks { width: 100%; border-collapse: collapse; font-size: 0.9rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
