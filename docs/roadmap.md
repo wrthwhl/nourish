@@ -403,7 +403,8 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] What no trip brings in time is named on the list and on the meal: plan a trip, or ask Claude for another meal
 - [x] A meal says when its food is bought ("to buy on Sat 2 Jan") instead of showing it as missing. Claude no longer speaks up about such food
 - [x] A trip ends when its list is bought. One of a past day is asked about
-- [ ] The Migros list follows the next trip (story S3)
+- [x] The Migros list follows the next trip (story S3): Nourish works out what to add, change and take off in packs, Claude in the chat reads and writes the list after one OK. What was put there by hand stays, and what was sent but is gone is asked about
+- [ ] Once with the real Migros list, after publishing
 
 ## Walking through shopping and putting away (Jan 1)
 - [x] Counting a box of a dish such as chili: in portions, or in cooked grams if it was weighed. It said "pc cooked" and took the number as grams

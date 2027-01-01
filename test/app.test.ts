@@ -105,6 +105,8 @@ test('Claude reads the stock and shopping list, records a purchase and undoes it
   assert.deepEqual(await buy(), []);
   await call('resolve_plan_change', { id: ask.data.id, action: 'accept' });
   assert.deepEqual(await buy(), ['10 pc Egg']);
+  const m = await call('compare_migros_list', { on_list: [{ migros_id: 'made-up', quantity: 2 }] });
+  assert.match(JSON.stringify(m), /none planned/);
   const b = await call('record_purchase', { items: [{ ingredient_id: 'egg', amount: 10, unit: 'pc' }] });
   assert.equal(await eggs(), '13 pc', b.text);
   assert.deepEqual(await buy(), []);
