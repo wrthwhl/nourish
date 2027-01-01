@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { AfterMeal, MealView } from '../../server/plan.ts';
 import { formatAmount, formatFood } from '../../shared/amounts.ts';
-import { today } from '../../shared/plan.ts';
+import { addDays, today } from '../../shared/plan.ts';
 import type { PlanChangeInput } from '../../shared/schema.ts';
 import type { LeftNow, LessInBox, OpenMeal } from '../../shared/stock.ts';
 import { load, post, useChanges } from './data.ts';
@@ -156,6 +156,29 @@ export function ConfirmCard({ meals: all, reload, folded = false }: { meals: Ope
   return folded ? <details class="card"><summary>{heading}</summary>{body}</details> : <section class="card"><h2>{heading}</h2>{body}</section>;
 }
 
+/** On Today: what was forgotten yesterday, in one line for each meal. From the day after on only Plan, Pantry and the shopping list ask. */
+export function Yesterday({ meals: all, reload }: { meals: OpenMeal[]; reload: string[] }) {
+  useChanges();
+  const before = addDays(today(), -1);
+  const meals = all.filter((m) => m.date === before && !isOnItsWay(m.id) && !waiting().some((w) => w.id === m.id && !w.refused));
+  const { eat, skip, message, result } = useConfirm(reload, (id) => all.find((m) => m.id === id)!, true);
+  if (!meals.length && !result && !message) return null;
+  return (
+    <section class="card" aria-label="Yesterday">
+      {message && <p class="bad" role="alert">{message}</p>}
+      {result}
+      {meals.map((m) => (
+        <div class="confirm" key={m.id}>
+          <span class="name"><b>{m.role} yesterday</b>{m.title !== m.role && <small class="note">{m.title}</small>}</span>
+          <button aria-label={`Eaten: ${m.title}`} onClick={() => eat([m.id])}>Eaten</button>
+          <button aria-label={`Skipped: ${m.title}`} onClick={() => skip(m.id)}>Skipped</button>
+        </div>
+      ))}
+      {meals.length > 1 && <button class="link" onClick={() => eat(meals.map((m) => m.id))}>All eaten</button>}
+    </section>
+  );
+}
+
 /** `later`: just cooked, so it is asked with big buttons, and "Not yet" is an answer too. */
 export function MealConfirm({ meal, reload, later }: { meal: MealView; reload: string[]; later?: () => void }) {
   useChanges();
@@ -163,7 +186,8 @@ export function MealConfirm({ meal, reload, later }: { meal: MealView; reload: s
   const e = meal.eaten;
   const w = e ? undefined : waiting().find((x): x is Tick => x.kind === 'tick' && x.id === meal.id && !x.refused);
   const moving = !e && isOnItsWay(meal.id);
-  if (meal.date > today() && !e) return null;
+  /** It cannot be eaten yet, but it can already be clear that it is not. */
+  const ahead = meal.date > today();
   if (later && !e && !w && !moving) return (
     <section class="card" role="status">
       <h2>Cooked. Did you eat it?</h2>
@@ -182,6 +206,7 @@ export function MealConfirm({ meal, reload, later }: { meal: MealView; reload: s
           : w ? <><span class="name"><b>{w.status === 'eaten' ? 'Eaten' : 'Skipped'}</b><small class="note">Not sent yet. To change amounts, wait until it is.</small></span>
             <button class="link" disabled={isSending(w.id)} onClick={() => forgetWaiting(w.id)}>Undo</button></>
           : moving ? <span class="name" role="status"><b>Saving…</b></span>
+          : ahead ? <><span class="name">Not having this?</span><button onClick={() => skip(meal.id)}>Skip it</button></>
           : <><span class="name">Did you have this?</span><button onClick={() => eat([meal.id])}>Eaten</button><button onClick={() => skip(meal.id)}>Skipped</button></>}
       </div>
     </>
