@@ -10,6 +10,7 @@ import { SECTION } from './ingredients.tsx';
 import { Link } from './nav.tsx';
 import { forget, parseNumber, useData, useLocal } from './data.ts';
 import { Suggestions, newId, useChange } from './plan.tsx';
+import { NoMealYet } from './unplanned.tsx';
 import { PLACE, Pick, Tabs, amount, mealText, swissDay } from './stock.tsx';
 
 export function ShoppingPage() {
@@ -24,6 +25,8 @@ export function ShoppingPage() {
   const [buying, setBuying] = useState(false);
   /** What was just put away, in words. */
   const [stored, setStored] = useState<string[]>([]);
+  /** The missing dates were put off. */
+  const [later, setLater] = useState(false);
   if (!data) return <><Tabs shopping /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const { lines, unsure } = data.shopping;
   const { dates } = data;
@@ -69,14 +72,15 @@ export function ShoppingPage() {
       })}
     </ul>
   );
-  if (buying && chosen.length) return <BoughtForm lines={chosen} kitchen={data} path={path} close={(done) => { setBuying(false); setStored(done ?? []); if (done) setTicks({ ticked: [] }); }} />;
+  if (buying && chosen.length) return <BoughtForm lines={chosen} kitchen={data} path={path} close={(done) => { setBuying(false); setLater(false); setStored(done ?? []); if (done) setTicks({ ticked: [] }); }} />;
   return (
     <>
       <Tabs shopping />
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {message && <p class="bad" role="alert">{message}</p>}
-      {stored.length > 0 && <section class="card" role="status"><p>{stored.map((s) => <span class="note" key={s}>✓ {s}</span>)}</p>{!dates.length && <button class="link" onClick={() => setStored([])}>OK</button>}</section>}
-      {stored.length > 0 && dates.length > 0 && <section><h2>{dates.length === 1 ? 'One date is missing' : `${dates.length} dates are missing`}</h2><MissingDates list={dates} reload={[path]} /><p class="add-row"><button onClick={() => setStored([])}>Later</button></p></section>}
+      {stored.length > 0 && <section class="card" role="status"><p>{stored.map((s) => <span class="note" key={s}>✓ {s}</span>)}</p>{(later || !dates.length) && <button class="link" onClick={() => setStored([])}>OK</button>}</section>}
+      {stored.length > 0 && !later && dates.length > 0 && <section><h2>{dates.length === 1 ? 'One date is missing' : `${dates.length} dates are missing`}</h2><MissingDates list={dates} reload={[path]} /><p class="add-row"><button onClick={() => setLater(true)}>Later</button></p></section>}
+      {stored.length > 0 && (later || !dates.length) && <NoMealYet list={data.unplanned.filter((u) => u.fresh && !u.item.component_id)} reload={[path]} />}
       <ConfirmCard meals={data.open} reload={[path]} folded />
       <Suggestions changes={data.changes} reload={path} />
       <label class="field">For meals until<input type="date" min={data.today} value={data.until} onChange={(e) => { forget('kitchen?'); setUntil(e.currentTarget.value); }} /></label>

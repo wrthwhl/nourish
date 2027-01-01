@@ -24,6 +24,7 @@ import { MealTimeCard } from './task.tsx';
 import { Back, NoteCard, longDate, useChange } from './plan.tsx';
 import { StepText, itemAmount, madeFrom, shareOf, shortName, type Progress, type Rest, type Update } from './recipe.tsx';
 import { WeighCard, Weighed } from './weigh.tsx';
+import { LateFood } from './unplanned.tsx';
 
 export function MealPage({ id, cooking }: { id: string; cooking: boolean }) {
   const { data: meal, error } = useData<MealView>(`meals/${id}`);
@@ -213,6 +214,7 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
           {g === groups.at(-1) && add}
         </section>
       ))}
+      <LateFood late={meal.late} />
       {unknown.length > 0 && <p class="quiet">Not in your pantry list, so Nourish can't tell whether you have it: {unknown.join(', ')}.</p>}
       {!groups.length && !adding && <section class="card items">{add}</section>}
       {adding && <AddFood meal={meal} save={(item) => (eaten ? setFoods([...recipe.items, { ...item, key: `added_${item.key}` }]) : set({ items: [...meal.items, item] }))} close={() => setAdding(false)} />}

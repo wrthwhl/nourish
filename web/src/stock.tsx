@@ -56,6 +56,13 @@ export function StockPage() {
       <input class="search" type="search" placeholder="Search your pantry" aria-label="Search your pantry" value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
       <PrepLink />
       <DatesLink count={data.dates.length} />
+      {!q && data.late.length > 0 && (
+        <details class="card late">
+          <summary>{data.late.length === 1 ? 'One meal is' : `${data.late.length} meals are`} planned after a use-by date</summary>
+          <p class="quiet">They need new food, which is on the shopping list, or an earlier day.</p>
+          {data.late.map((l) => <div class="item" key={l.meal_id}><div class="name"><Link to={`/meal/${l.meal_id}`}>{l.title}</Link>, {shortDate(l.date)}<small class="note">{l.foods.map((f) => `${f.name}, use by ${shortDate(f.use_by)}`).join(' · ')}</small></div></div>)}
+        </details>
+      )}
       {foods.some((f) => f.if_eaten) && <p class="quiet">* if you ate the meals not confirmed yet</p>}
       {!foods.length && !boxes.length && <p class="message">{q ? 'Not in your pantry.' : 'Nothing entered yet. Add food here, or tell Claude what you have.'}</p>}
       {boxes.length > 0 && (
@@ -100,8 +107,8 @@ function warning(l: LotView, now: string): { text: string; bad: boolean } {
   if (l.use_by && l.use_by < now) return { text: `was to be used by ${shortDate(l.use_by)}`, bad: true };
   const spare = l.batch ? (l.spare! * l.batch.cooked_g) / l.batch.basis_g : l.spare!;
   const unplanned = !l.needed_by.length ? 'no meal planned' : spare >= 10 ? `${g(spare)} not planned` : '';
-  if (l.use_by && l.use_by <= addDays(now, 1)) return { text: `use by ${l.use_by === now ? 'today' : 'tomorrow'}${unplanned && `, ${unplanned}`}`, bad: true };
-  return { text: unplanned, bad: !l.needed_by.length };
+  if (l.use_by && l.use_by <= addDays(now, 1)) return { text: `use by ${l.use_by === now ? 'today' : 'tomorrow'}${unplanned && `, ${unplanned}`}`, bad: false };
+  return { text: unplanned, bad: false };
 }
 
 function BoxRow({ food: f, lot, today: now }: { food: Food; lot: LotView; today: string }) {
@@ -113,7 +120,7 @@ function BoxRow({ food: f, lot, today: now }: { food: Food; lot: LotView; today:
         <span class="name">{f.name}
           <small class="quiet">{[lot.batch && `cooked ${swissDay(lot.batch.cooked_at)}`, lot.use_by && lot.use_by > addDays(now, 1) && `use by ${shortDate(lot.use_by)}`, lot.place === 'freezer' && 'freezer'].filter(Boolean).join(' · ')}</small>
           {warn.text && <small class={warn.bad ? 'bad' : 'quiet'}>{warn.text}</small>}
-          {(f.short || f.unclear.length > 0) && <small class="bad">please count again</small>}
+          {(f.short || f.unclear.length > 0) && <small>please count again</small>}
         </span>
         <span class="end">
           {isDish(lot) ? <>{inexact(lot) ? '~' : ''}{formatPortions(lot.left!)}{lot.cooked_left !== null && <small class="quiet">{g(lot.cooked_left)}</small>}</>
@@ -138,12 +145,11 @@ function FoodRow({ food: f }: { food: Food }) {
       <Link to={`/food/${f.key}`}>
         <span class="name">{f.name}
           {next && <small class={expired ? 'bad' : 'quiet'}>{expired ? `was to be used by ${shortDate(next.use_by!)}` : dateText(next)}</small>}
-          {packs.some((l) => l.too_late_for.length) && !expired && <small class="bad">planned after that date</small>}
           {spare.length > 0 && <small class="quiet">{spare.length} emergency {spare.length === 1 ? 'pack' : 'packs'}</small>}
-          {(f.short || f.unclear.length > 0) && <small class="bad">please count again</small>}
+          {(f.short || f.unclear.length > 0) && <small>please count again</small>}
         </span>
         <span class="end">
-          {level ? <span class={level === 'have' ? 'quiet' : 'bad'}>{LEVEL[level]}</span> : packs.length > 0 && <>{packs.some(inexact) && f.left!.amount > 0 ? '~' : ''}{amount(f.left!)}</>}
+          {level ? <span class={level === 'have' ? 'quiet' : ''}>{LEVEL[level]}</span> : packs.length > 0 && <>{packs.some(inexact) && f.left!.amount > 0 ? '~' : ''}{amount(f.left!)}</>}
           {f.if_eaten && <small class="quiet">{amount(f.if_eaten)} if eaten*</small>}
           {!level && f.needed.length > 0 && <small class="quiet">plan needs {f.needed.map(amount).join(' + ')}</small>}
         </span>
@@ -224,10 +230,10 @@ function Pack({ lot, component }: { lot: LotView; component: Food['component'] }
       {lot.went_in.length > 0 && <p class="quiet">Not as in the recipe. In it: {lot.went_in.join(', ')}.</p>}
       {lot.component_id && lot.needed_by.map((n) => <p key={n.meal_id}><Link to={`/meal/${n.meal_id}`}>{n.title}</Link>, {shortDate(n.date)}: <b>{batch ? g(n.g) : isDish(lot) ? formatPortions(n.g) : `${g(n.g)} before cooking`}</b></p>)}
       {lot.component_id && lot.left !== 0 && warn.text && <p class={warn.bad ? 'bad' : 'quiet'}>{warn.text.replace(/^./, (x) => x.toUpperCase())}</p>}
-      {lot.too_late_for.length > 0 && <p class="bad">Not used for {lot.too_late_for.map(mealText).join('; ')}: that is after the use-by date.</p>}
+      {lot.too_late_for.length > 0 && <p>Not used for {lot.too_late_for.map(mealText).join('; ')}: that is after the use-by date.</p>}
       {lot.component_id ? <label class="field">Use by<input type="date" value={lot.use_by ?? ''} disabled={busy} onChange={(e) => set({ use_by: e.currentTarget.value || null })} /></label>
         : <PackDate date={lot.use_by ?? ''} best={lot.best_before} disabled={busy} onChange={(d, best_before) => set({ use_by: d || null, best_before })} />}
-      {lot.date_guess && <p class="quiet">This date is your estimate.</p>}
+      {lot.date_guess && lot.use_by && <p class="quiet">This date is your estimate.</p>}
       {lot.component_id ? component?.freezer && (lot.place === 'freezer' ? <p><button disabled={busy} onClick={() => set({ place: 'fridge' })}>Move to the fridge</button></p> : !!lot.left && <Freeze lot={lot} busy={busy} save={(part) => change(...freeze(lot, part))} />)
         : <label class="field">Place<select value={lot.place} disabled={busy} onChange={(e) => set({ place: e.currentTarget.value })}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select></label>}
       {!lot.level && !batch && <label class="field">Emergency pack, not for the plan<input type="checkbox" checked={lot.reserve} disabled={busy} onChange={(e) => set({ reserve: e.currentTarget.checked })} /></label>}

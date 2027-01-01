@@ -366,6 +366,13 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] No date on it: an own estimate (3 days, 1 week, 2 weeks), marked as one and of the same kind as the last pack, or the food never needs a date. That can be taken back on the page of the food
 - [x] Claude sees in the app and the connector which dates are estimates
 
+## Keep food from going off (stories K1, K2, K4, Jan 1)
+- [x] After weighing or shopping, all food no meal uses before its use-by date in one list: plan it, freeze it or decide later
+- [x] Today says it in one line when a day or two is left, once per food and day
+- [x] "Plan it" adds it to a meal that is still in time, with Undo, or asks Claude where it fits
+- [x] Red in the pantry only for food past its use-by date. Meals planned after the date are one line above the list, and say it themselves
+- [ ] The app suggests the best meal by itself (story W5)
+
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)
 - [x] README, demo with a made-up kitchen, license, tests on GitHub

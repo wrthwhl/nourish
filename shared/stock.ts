@@ -60,6 +60,10 @@ export type Line = {
 };
 /** A food that a planned meal needs and the pantry does not cover. `unknown`: never entered or not countable, so neither missing nor there. */
 export type Lack = { name: string; state: 'missing' | 'unknown'; /** null when there is no amount: an empty pack, or unknown. */ amount: Amount | null; about: boolean };
+/** Food with a use-by date that no planned meal needs by then. */
+export type Unplanned = { lot_id: string; version: number; key: string; name: string; /** What no meal needs: cooked grams where they are known, or as the food is measured. */ amount: Amount; cooked: boolean; /** The same as food of a meal. */ item: Pick<Item, 'ingredient_id' | 'component_id' | 'amount' | 'unit' | 'state'>; use_by: string; batch_id: string | null; freezer: boolean; /** Put into the pantry today. */ fresh: boolean };
+/** A meal whose food is past its use-by date by then, and no other pack is enough. */
+export type TooLate = { meal_id: string; title: string; date: string; foods: { name: string; use_by: string }[] };
 /** A frozen box for a meal of the next day. */
 export type Thaw = { lot_id: string; version: number; name: string; /** What is in the box: cooked grams, or as the food is measured. */ amount: Amount; cooked: boolean; use_by: string | null; meal: { id: string; title: string; date: string }; /** Later meals planned from the same box. */ also: { title: string; date: string }[] };
 export type Portion = { basis_g: number; cooked_g: number };
@@ -93,6 +97,9 @@ export type Kitchen = {
   along: Record<string, Along[]>;
   /** Packs whose date is missing: what came today first, then the fridge. */
   dates: Undated[];
+  /** What no meal needs in time, the earliest date first. */
+  unplanned: Unplanned[];
+  late: TooLate[];
   /** Cooked food that planned meals need and no box covers. */
   to_cook: ToCook[];
   shopping: { lines: Line[]; unsure: Unsure[] };
@@ -103,11 +110,13 @@ type Use = Amount & { meal: Meal; about?: boolean };
 type Pot = { task: Task; component_id: string; until: string; left: number };
 /** `lots` by food, in the order they are used. `pots`: cooked by then, only when planning. */
 type Pool = { lots: Map<string, Lot[]>; left: Map<string, number>; pots?: Pot[] };
-type Pass = { needs: Map<string, Use[]>; missing: Map<string, Use[]>; unclear: Map<string, Use & { name: string; reason: string }>; late: Map<string, Set<string>>; wanted: Set<string>; boxes: Map<string, { lot: Lot; g: number; meal: Meal }[]>; lacking: Lacking[]; lacks: Kitchen['lacks'] };
+type Pass = { needs: Map<string, Use[]>; missing: Map<string, Use[]>; unclear: Map<string, Use & { name: string; reason: string }>; late: Map<string, Set<string>>; wanted: Set<string>; boxes: Map<string, { lot: Lot; g: number; meal: Meal }[]>; lacking: Lacking[]; lacks: Kitchen['lacks']; too_late: TooLate[] };
 type Batches = Map<string, Batch>;
 
 /** Where a missing date matters most. */
 const DATED: Place[] = ['fridge', 'cupboard', 'freezer'];
+/** Less than this many grams without a meal is not worth a question. */
+const LITTLE = 10;
 const EPS = 0.01;
 /** Amounts are typed with one decimal at most, so a box that was finished can have a rounding rest. What would be shown as 0 is 0. */
 const isDust = (amount: number, unit: Unit | null) => amount < (unit === 'pc' ? 0.005 : 0.05);
@@ -258,7 +267,7 @@ function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, batches: Batches
   }
 }
 
-const newPass = (): Pass => ({ needs: new Map(), missing: new Map(), unclear: new Map(), late: new Map(), wanted: new Set(), boxes: new Map(), lacking: [], lacks: {} });
+const newPass = (): Pass => ({ needs: new Map(), missing: new Map(), unclear: new Map(), late: new Map(), wanted: new Set(), boxes: new Map(), lacking: [], lacks: {}, too_late: [] });
 
 /** A box is weighed right before eating from it, so a meal around that time comes from it. */
 const FRESH = 2 * 3600_000;
@@ -393,7 +402,15 @@ export function kitchen(input: KitchenInput): Kitchen {
       // After a best-before date food is usually still good. After a use-by date it is not.
       const before = (l: Lot) => !l.use_by || l.best_before || l.use_by >= m.date;
       take(m, look, mine, pass, batches, before);
-      for (const l of dated) if (!before(l) && !l.reserve && left.get(l.id)! > EPS && pass.wanted.has(`${keyOf(l)}/${m.id}`)) pass.late.set(l.id, (pass.late.get(l.id) ?? new Set()).add(`${mealTitle(m, look)}/${m.date}`));
+      const foods: TooLate['foods'] = [];
+      for (const l of dated) {
+        if (before(l) || l.reserve || left.get(l.id)! <= EPS || !pass.wanted.has(`${keyOf(l)}/${m.id}`)) continue;
+        pass.late.set(l.id, (pass.late.get(l.id) ?? new Set()).add(`${mealTitle(m, look)}/${m.date}`));
+        const short = l.component_id ? pass.lacking.some((x) => x.meal.id === m.id && x.component_id === l.component_id) : pass.missing.get(keyOf(l))?.some((u) => u.meal === m);
+        const name = l.component_id ? look.recipe(l.component_id)?.title : look.ingredient(l.ingredient_id!)?.name;
+        if (short && name && !foods.some((f) => f.name === name)) foods.push({ name, use_by: l.use_by! });
+      }
+      if (foods.length && !task) pass.too_late.push({ meal_id: m.id, title: mealTitle(m, look), date: m.date, foods });
       if (!task) continue;
       const days = look.recipe(task.recipe_id!)!.component!.fridge_days;
       mine.pots.push({ task, component_id: task.recipe_id!, until: days === null ? '9999' : addDays(task.date, days), left: task.cook! });
@@ -508,10 +525,24 @@ export function kitchen(input: KitchenInput): Kitchen {
     const ing = ingredient(key);
     if (!ing || ing.undated) return [];
     const last = mine.filter((l) => l.use_by && !l.date_guess).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-    return mine.filter((l) => !l.use_by && !l.level && pool.left.get(l.id)! > 0).map((l) => ({
+    return mine.filter((l) => !l.use_by && !l.date_guess && !l.level && pool.left.get(l.id)! > 0).map((l) => ({
       lot_id: l.id, version: l.version, key, name: ing.name, amount: { amount: pool.left.get(l.id)!, unit: l.unit! }, rough: l.rough || pool.left.get(l.id) !== l.amount, place: l.place, kind: last ? (last.best_before ? 'best' : 'use') : null, fresh: day(l.created_at) === now, ingredient: { id: ing.id, version: ing.version },
     }));
   }).sort((a, b) => +b.fresh - +a.fresh || DATED.indexOf(a.place) - DATED.indexOf(b.place) || a.name.localeCompare(b.name));
+  const unplanned = dated.flatMap((l): Unplanned[] => {
+    const spare = next.left.get(l.id)!;
+    if (l.best_before || l.reserve || l.level || l.place === 'freezer' || l.use_by! < now || !l.unit) return [];
+    const grams = l.unit === 'pc' ? null : inCooked(l, spare);
+    if (l.unit === 'pc' ? spare < 0.1 : (grams ?? spare) < LITTLE) return [];
+    const key = keyOf(l);
+    const ing = ingredient(key);
+    const comp = l.component_id ? look.recipe(l.component_id) : undefined;
+    const state = ing?.values_state ?? (comp && measure(comp)?.state);
+    if (!state) return [];
+    // Rounded down, so that it never asks for more than is there.
+    const item = { ingredient_id: l.ingredient_id, component_id: l.component_id, amount: Math.floor(spare * 10) / 10, unit: l.unit, state };
+    return [{ lot_id: l.id, version: l.version, key, name: name(key), amount: grams === null ? { amount: spare, unit: l.unit } : { amount: grams, unit: 'g' }, cooked: grams !== null, item, use_by: l.use_by!, batch_id: l.batch_id, freezer: !comp || comp.component!.freezer, fresh: day(l.created_at) === now }];
+  }).sort((a, b) => a.use_by.localeCompare(b.use_by) || a.name.localeCompare(b.name));
   const foods = [...byFood].map(([key, mine]): Food => {
     const views = mine.map((l): LotView => ({
       ...l, left: l.amount === null ? null : pool.left.get(l.id)!, counted: l.amount === null || pool.left.get(l.id) === l.amount, too_late_for: [...(next.late.get(l.id) ?? [])],
@@ -572,7 +603,7 @@ export function kitchen(input: KitchenInput): Kitchen {
   const grouped = Map.groupBy(next.unclear.values(), (u) => `${u.name}/${u.reason}`);
   for (const list of grouped.values()) unsure.push({ name: list[0]!.name, need: text(sum(list, '')), reason: list[0]!.reason, why: why(list) });
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-  return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), cooked, boxes, rest, dates, lacks: next.lacks, thaw, fresh, along, to_cook, shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
+  return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), cooked, boxes, rest, dates, unplanned, late: next.too_late, lacks: next.lacks, thaw, fresh, along, to_cook, shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
 }
 
 /** Cooked with a meal and put away without a scale: a box in dry or raw weight, and what went into it comes off the pantry. Call it once the meal is ticked, so its own share is off already. */
@@ -598,13 +629,15 @@ const wentIn = (id: string | null, look: Lookup, batches: Batches): string[] =>
   ((id && batches.get(id)?.items) || []).map((i) => `${formatFood(i.amount, i.unit, !!i.component_id)} ${(i.component_id ? look.recipe(i.component_id)?.title : look.ingredient(i.ingredient_id!)?.name) ?? i.key}`);
 
 /** Freezes a box, or `part` of it (as stored: dry or raw grams, or portions). The rest stays where it is, and both keep the batch they come from. */
-export function freeze(lot: LotView, part = lot.left!): PlanChangeInput[] {
-  const { id, version: base_version, left, unit, rough, component_id, batch_id, note } = lot;
+export function freeze(lot: Pick<LotView, 'id' | 'version' | 'left' | 'unit' | 'rough' | 'ingredient_id' | 'component_id' | 'batch_id' | 'note'>, part = lot.left!): PlanChangeInput[] {
+  const { id, version: base_version, left, unit, rough, ingredient_id, component_id, batch_id, note } = lot;
+  // Food frozen at home has no date, and the app does not ask for one.
+  const undated = { use_by: null, date_guess: !component_id };
   const stays = +(left! - part).toFixed(4);
-  if (isDust(stays, unit)) return [{ kind: 'stock', id, base_version, data: { place: 'freezer', use_by: null } }];
+  if (isDust(stays, unit)) return [{ kind: 'stock', id, base_version, data: { place: 'freezer', ...undated } }];
   return [
     { kind: 'stock', id, base_version, data: { amount: stays, rough } },
-    { kind: 'stock', data: { component_id, batch_id, amount: +part.toFixed(4), unit, rough, note, place: 'freezer', use_by: null } },
+    { kind: 'stock', data: { ingredient_id, component_id, batch_id, amount: +part.toFixed(4), unit, rough, note, place: 'freezer', ...undated } },
   ];
 }
 
