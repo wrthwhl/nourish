@@ -20,6 +20,7 @@ import { offerUndo } from './undo.tsx';
 import { TakeCard } from './supplements.tsx';
 import { Notice, type TalkData } from './talk.tsx';
 import { LateTasks } from './task.tsx';
+import { RestOf } from './along.tsx';
 import { NextMeal, SoFar, ThawRow, useAhead } from './today.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
 
@@ -213,6 +214,7 @@ export function DayPage({ date }: { date: string }) {
       {(!next || urgent) && suggested}
       {now && <NextMeal day={day} reload={path} />}
       {next && !urgent && suggested}
+      {now && day.meals.filter((m) => m.eaten?.status === 'eaten' && m.eaten.version > 0).map((m) => <RestOf key={m.id} id={m.id} reload={[path, 'today']} />)}
       {now && <LateTasks tasks={week.late} reload={path} />}
       <TakeCard key={date} day={day} reload={path} />
       {retime && entries[retime.from] && (

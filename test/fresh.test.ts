@@ -78,6 +78,25 @@ test('a skipped meal hands its pot to the next one that needs it', () => {
   assert.equal(sound().pots[0]!.later, 140);
   plan.change([{ kind: 'eaten', id: 'm', data: { status: 'skipped' } }]);
   assert.deepEqual(sound('next').pots.map((p) => [p.own, p.later]), [[90, 50]]);
+  assert.deepEqual(plan.moved('m').map((x) => [x.food, x.meal.id]), [['Cooked lentils', 'next']]);
+  assert.deepEqual(plan.moved('next'), []);
+});
+
+test('the rest of a pot is put away without a scale, and everything is counted once', () => {
+  const at = new Date(Date.now() - 3600_000).toISOString();
+  plan.change([dinner('m', T), dinner('next', addDays(T, 1), 90),
+    { kind: 'stock', id: 'a', data: { ingredient_id: 'lentils', amount: 70, unit: 'g', place: 'cupboard', counted_at: at, use_by: addDays(T, 30) } },
+    { kind: 'stock', id: 'b', data: { ingredient_id: 'lentils', amount: 500, unit: 'g', place: 'cupboard', counted_at: at } }]);
+  const rest = { meal_id: 'm', component_id: 'cooked-lentils', g: 90, use_by: addDays(T, 4) };
+  assert.throws(() => plan.putAway(rest), /Tick the meal first/);
+  plan.change([{ kind: 'eaten', id: 'm', data: { status: 'eaten', at: new Date().toISOString() } }]);
+  const left = (id: string) => plan.kitchen().foods.find((f) => (f.ingredient_id ?? f.component_id) === id)?.left?.amount;
+  assert.equal(left('lentils'), 510);
+  plan.putAway(rest);
+  assert.deepEqual([left('lentils'), left('cooked-lentils')], [420, 90]);
+  assert.deepEqual(plan.meal('next').fresh, []);
+  assert.deepEqual(plan.kitchen().to_cook, []);
+  assert.equal(plan.meal('next').recipe.cooked!.l, undefined, 'the cooked weight is not known');
 });
 
 test('left out, eaten, and a meal without steps', () => {

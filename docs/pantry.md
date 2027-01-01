@@ -37,6 +37,7 @@ Simplified on Dec 23, as Marco decided: 18 rules became 15. Two were added the s
 | 17. If the last planned meal leaves 10% or less of what it took in a box, the app asks whether the box is empty: when planning, while cooking and after eating. It never decides that itself | Lentils: 100 g in the box, 97 g planned, 3 g left over on paper | yes |
 | 18. A mixed dish is counted in portions, not by the raw weight of its main ingredient | Soup: 2 portions, 1000 g cooked. A meal takes 1 portion, 500 g | in tests |
 | 19. If something else than the recipe went into a pot, that is taken off the pantry and counted in the macros. A leftover comes out of its box. Without such a list the recipe counts | Soup with 350 g turkey and the rest of the roast chicken instead of 300 g chicken | in tests |
+| 20. Cooked with a meal for later ones and not weighed: once the meal is ticked, the app asks for the rest. Putting it away makes a box in dry or raw weight, and its ingredients come off the pantry. The cooked weight stays unknown | 150 g dry lentils in the pot, 60 g for tonight: a box with 90 g dry, 150 g less in the cupboard | in tests |
 
 
 

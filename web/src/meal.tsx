@@ -11,7 +11,7 @@ import { missingText, unknownFood } from '../../shared/today.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
 import { inPot, withFresh } from '../../shared/fresh.ts';
 import { mainItem, servingsFor, type Along } from '../../shared/prep.ts';
-import { AlongCard, PotChoice } from './along.tsx';
+import { AlongCard, PotChoice, PutRest } from './along.tsx';
 import { BoxRest, MealAmount, PotAmount, plainKey, useMealEdit } from './amount.tsx';
 import { Cook, Gather } from './cook.tsx';
 import { load, parseNumber, useData, useDraft, useLocal } from './data.ts';
@@ -22,7 +22,7 @@ import { MealConfirm } from './confirm.tsx';
 import { openTalk, type TalkData } from './talk.tsx';
 import { MealTimeCard } from './task.tsx';
 import { Back, NoteCard, longDate, useChange } from './plan.tsx';
-import { StepText, itemAmount, madeFrom, shareOf, type Progress, type Update } from './recipe.tsx';
+import { StepText, itemAmount, madeFrom, shareOf, type Progress, type Rest, type Update } from './recipe.tsx';
 import { WeighCard, Weighed } from './weigh.tsx';
 
 export function MealPage({ id, cooking }: { id: string; cooking: boolean }) {
@@ -31,7 +31,7 @@ export function MealPage({ id, cooking }: { id: string; cooking: boolean }) {
   if (!meal) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   if (cooking && (meal.can_cook || meal.recipe.items.length)) return <CookMeal meal={meal} progress={progress} update={(p) => setProgress((now) => ({ ...now, ...(typeof p === 'function' ? p(now) : p) }))} />;
   return <Meal meal={meal} error={error} cooked={!!progress.cooked && !meal.eaten && meal.date <= today()} later={() => setProgress({ ...progress, cooked: false })}
-    only={progress.only ?? []} setOnly={(only) => setProgress({ ...progress, only })} />;
+    rest={progress.rest ?? []} setRest={(rest) => setProgress({ ...progress, rest })} only={progress.only ?? []} setOnly={(only) => setProgress({ ...progress, only })} />;
 }
 
 /** Amounts changed while cooking count for this meal. */
@@ -50,7 +50,15 @@ function CookMeal({ meal, progress, update: save }: { meal: MealView; progress: 
   useEffect(() => { if (fresh.length) save({ fresh, along: all.filter(isFresh) }); }, [remember]);
   const update: Update = (p) => save((now) => {
     const next = typeof p === 'function' ? p(now) : p;
-    return next.cooked ? { ...next, fresh: [], along: [], pots: {}, sizes: {}, only: [] } : next;
+    const done = { ...weighed, ...next.pots };
+    const at = next.cooked ? Infinity : next.step ?? -1;
+    const open = pots.filter((p) => p.later > 0 && p.whole > p.own && !done[p.key]);
+    const passed = open.filter((p) => at > p.at).map((p): Rest => {
+      const c = p.recipe.component!;
+      return { key: p.key, component_id: p.recipe.id, title: p.recipe.title, g: +(p.whole - p.own).toFixed(2), basis: c.basis, dish: isDish(p.recipe), days: c.fridge_days, for: [...new Set((all.find((a) => a.component_id === p.recipe.id)?.meals ?? []).map((m) => m.date))] };
+    });
+    const rest = [...(now.rest ?? []).filter((r) => open.some((p) => p.key === r.key) && !passed.some((x) => x.key === r.key)), ...passed];
+    return next.cooked ? { ...next, rest, fresh: [], along: [], pots: {}, sizes: {}, only: [] } : { ...next, rest };
   });
   const View = recipe.steps.length ? Cook : Gather;
   const { steps } = recipe;
@@ -94,7 +102,7 @@ function CookMeal({ meal, progress, update: save }: { meal: MealView; progress: 
 }
 
 /** `cooked`: just cooked, so the question whether it was eaten comes first. `later` puts it back to its place. */
-function Meal({ meal, error, cooked, later, only, setOnly }: { meal: MealView; error?: string; cooked: boolean; later: () => void; only: string[]; setOnly: (only: string[]) => void }) {
+function Meal({ meal, error, cooked, later, rest, setRest, only, setOnly }: { rest: Rest[]; setRest: (rest: Rest[]) => void; meal: MealView; error?: string; cooked: boolean; later: () => void; only: string[]; setOnly: (only: string[]) => void }) {
   const week = weekPath(meal.date);
   const { message, busy, set, setFoods, setAmount, eaten } = useMealEdit(meal);
   const removing = useChange(week);
@@ -142,6 +150,7 @@ function Meal({ meal, error, cooked, later, only, setOnly }: { meal: MealView; e
       )}
       {meal.note && note}
       <MealConfirm meal={meal} reload={[`meals/${meal.id}`, week]} later={cooked ? later : undefined} />
+      {eaten && <PutRest id={meal.id} rest={rest} set={setRest} reload={[`meals/${meal.id}`, week]} />}
       {cooked && start}
       {own.map((a) => <PotChoice key={a.component_id} along={a} only={only.includes(a.component_id)} set={(on) => setOnly(on ? [...only, a.component_id] : only.filter((x) => x !== a.component_id))} />)}
       <AlongCard meal={{ ...meal, along: meal.along?.filter((a) => !own.some((x) => x.component_id === a.component_id)) }} busy={busy} set={(also_cook) => set({ also_cook })} />

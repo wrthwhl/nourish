@@ -1,4 +1,5 @@
 // Reads and changes the weekly plan. Every change goes through apply(), so Claude's can be undone.
+import * as z from 'zod';
 import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, tickedSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit } from '../shared/schema.ts';
 import { isDish, measure, type Lookup } from '../shared/macros.ts';
 import type { Fresh } from '../shared/fresh.ts';
@@ -7,7 +8,7 @@ import { formatAmount, formatFood } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
 import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
-import { countedSince, kitchen, leftNow, purchase, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type Lack, type LeftNow, type LessInBox, type OpenMeal, type Portion, type Thaw } from '../shared/stock.ts';
+import { countedSince, kitchen, leftNow, purchase, putAway, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type Lack, type LeftNow, type LessInBox, type OpenMeal, type Portion, type Thaw } from '../shared/stock.ts';
 import { clockNow, type Source } from '../shared/today.ts';
 import { dueOn, lowText, supplyOf, takenOn, type Due, type MealFat, type Supply } from '../shared/supplements.ts';
 import { Store, type RecipeView } from './db.ts';
@@ -56,6 +57,8 @@ export type OftenFood = { ingredient_id: string; name: string; amount: number; u
 export type KitchenView = Kitchen & { items: ShoppingItem[]; changes: ChangeView[] };
 
 /** `home` is what is there by food, null when only a level is known. `empty` are those. */
+const restSchema = z.object({ meal_id: z.string(), component_id: z.string(), g: z.number().positive(), use_by: z.iso.date().nullable() });
+export type Moved = { food: string; meal: { id: string; title: string; date: string } };
 /** What Today shows besides the plan, worked out from the pantry. */
 export type Ahead = { /** By meal. */ lacks: Record<string, Lack[]>; thaw: Thaw[] };
 export type PrepView = { to_cook: ToCook[]; components: PrepRecipe[]; home: Record<string, Amount | null>; empty: string[] };
@@ -533,6 +536,27 @@ export class Plan extends Tables {
     const { id, changes } = this.weighing(input);
     this.change(changes);
     return id;
+  }
+  /** What was cooked for later meals and not weighed. */
+  putAway(input: unknown): void {
+    const { meal_id, component_id, g, use_by } = parse(restSchema, input);
+    const look = this.lookup();
+    const recipe = look.recipe(component_id) as Recipe | undefined;
+    if (!recipe?.component) throw new StoreError(400, `"${component_id}" is not a component`);
+    if ((this.read('eaten', meal_id) as Eaten | undefined)?.status !== 'eaten') throw new StoreError(400, 'Tick the meal first');
+    this.change(putAway(this.calculate(look, []), recipe, g, use_by, look));
+  }
+  /** Where the pots of a skipped meal go: the next meal that needs the same food cooks it. */
+  moved(id: string): Moved[] {
+    const input = this.input(this.lookup(), []);
+    if (input.eaten.get(id)?.status !== 'skipped') return [];
+    const now = kitchen(input);
+    const before = kitchen({ ...input, eaten: new Map([...input.eaten].filter(([k]) => k !== id)) });
+    const later = (before.along[id] ?? []).filter((a) => a.set || before.fresh[id]?.some((f) => f.component_id === a.component_id));
+    return later.flatMap((a) => {
+      const to = a.meals.find((m) => now.fresh[m.id]?.some((f) => f.component_id === a.component_id));
+      return to ? [{ food: a.title, meal: { id: to.id, title: to.title, date: to.date } }] : [];
+    });
   }
   proposeWeighed(input: unknown): { change: Proposed; id: string } {
     const { id, changes } = this.weighing(input);

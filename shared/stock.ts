@@ -3,7 +3,7 @@ import { formatAmount, formatFood, toGrams } from './amounts.ts';
 import { contents, isDish, measure, type Lookup } from './macros.ts';
 import { addDays, mealRecipe, today } from './plan.ts';
 import { cookAlong, isEnough, toCook, type Along, type Lacking, type ToCook } from './prep.ts';
-import type { Batch, Eaten, Ingredient, Item, Lot, Meal, Place, PlanChangeInput, Section, ShoppingItem, Task, Unit } from './schema.ts';
+import type { Batch, Eaten, Ingredient, Item, Lot, Meal, Place, PlanChangeInput, Section, Recipe, ShoppingItem, Task, Unit } from './schema.ts';
 
 export type Amount = { amount: number; unit: Unit };
 export type OpenMeal = { id: string; date: string; role: string; title: string };
@@ -553,6 +553,25 @@ export function kitchen(input: KitchenInput): Kitchen {
   for (const list of grouped.values()) unsure.push({ name: list[0]!.name, need: text(sum(list, '')), reason: list[0]!.reason, why: why(list) });
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
   return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), cooked, boxes, rest, lacks: next.lacks, thaw, fresh, along, to_cook, shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
+}
+
+/** Cooked with a meal and put away without a scale: a box in dry or raw weight, and what went into it comes off the pantry. Call it once the meal is ticked, so its own share is off already. */
+export function putAway(k: Kitchen, recipe: Recipe, g: number, use_by: string | null, look: Lookup): PlanChangeInput[] {
+  const size = measure(recipe)!;
+  // All packs are counted again: with a box there, the meal is taken to have come from it, and would give back what it used.
+  const counts = recipe.items.flatMap((i): PlanChangeInput[] => {
+    const food = k.foods.find((f) => f.key === keyOf(i));
+    const ing = i.ingredient_id ? look.ingredient(i.ingredient_id) : undefined;
+    let rest = (i.amount * g) / size.size;
+    return (food?.lots ?? []).filter((l) => l.left !== null && l.unit && !l.reserve).flatMap((l) => {
+      const want = convert(rest, i.unit, l.unit!, ing);
+      if (want === null) return [];
+      const got = Math.min(want, l.left!);
+      rest *= want > 0 ? 1 - got / want : 0;
+      return [{ kind: 'stock' as const, id: l.id, base_version: l.version, data: { amount: +(l.left! - got).toFixed(4), rough: l.rough } }];
+    });
+  });
+  return [...counts, { kind: 'stock', data: { component_id: recipe.id, amount: g, unit: size.unit, place: 'fridge', use_by } }];
 }
 
 const wentIn = (id: string | null, look: Lookup, batches: Batches): string[] =>

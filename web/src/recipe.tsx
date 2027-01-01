@@ -19,7 +19,9 @@ export const PHASE: Record<Phase, string> = { batch: 'Batch', store: 'Store', re
 const STATE = { dry: 'dry', raw: 'raw', cooked: 'cooked', as_sold: '' };
 
 /** Where you are in this recipe. Kept on this phone only. used: item key -> steps where it was used (-1: ticked by hand). */
-export type Progress = { servings: number; step: number; finishOnly: boolean; used: Record<string, number[]>; /** A planned meal: cooked to the end, and not answered yet whether it was eaten. */ cooked?: boolean; /** Cooked food made in the steps of this meal, as it was when cooking began: once it is weighed the app knows a box, but the steps must stay. */ fresh?: Fresh[]; along?: Along[]; /** Components cooked only for this meal. */ only?: string[]; /** The batch of each pot that was weighed, by the key of its food. */ pots?: Record<string, string>; /** Pots made bigger or smaller, by the key of their food. */ sizes?: Record<string, number> };
+export type Progress = { servings: number; step: number; finishOnly: boolean; used: Record<string, number[]>; /** A planned meal: cooked to the end, and not answered yet whether it was eaten. */ cooked?: boolean; /** Cooked food made in the steps of this meal, as it was when cooking began: once it is weighed the app knows a box, but the steps must stay. */ fresh?: Fresh[]; along?: Along[]; /** Components cooked only for this meal. */ only?: string[]; /** The batch of each pot that was weighed, by the key of its food. */ pots?: Record<string, string>; /** Pots made bigger or smaller, by the key of their food. */ sizes?: Record<string, number>; /** Cooked for later meals and not weighed: asked once the meal is ticked. */ rest?: Rest[] };
+/** `g` as the food is measured: dry or raw grams, or portions. */
+export type Rest = { key: string; component_id: string; title: string; g: number; basis: string; dish: boolean; days: number | null; for: string[] };
 
 /** A function gets the progress at that moment, for what comes after saving. */
 export type Update = (p: Partial<Progress> | ((now: Progress) => Partial<Progress>)) => void;
