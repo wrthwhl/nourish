@@ -230,6 +230,33 @@ test('the evening check names food that runs out and is not planned', () => {
   assert.deepEqual(plan.evening(T, true).use_up, []);
 });
 
+test('a frozen box for tomorrow is shown today, until it is in the fridge', () => {
+  start();
+  const T = today();
+  const next = addDays(T, 1);
+  plan.weighed({ component_id: 'cooked-lentils', basis_g: 200, cooked_g: 420, boxes: [{ cooked_g: 210 }, { cooked_g: 210, place: 'freezer' }] });
+  const meal = (id: string, date: string) => ({ kind: 'meal' as const, id, data: { date, role: id, items: [{ key: 'l', component_id: 'cooked-lentils', amount: 100, unit: 'g' as const, state: 'dry' as const }] } });
+  plan.change([meal('Dinner', T), meal('Lunch', next)]);
+  const name = 'Cooked lentils';
+  const [box] = plan.ahead().thaw;
+  assert.deepEqual({ ...box, lot_id: '', version: 0 }, { lot_id: '', version: 0, name, amount: { amount: 210, unit: 'g' }, cooked: true, use_by: null, meal: { id: 'Lunch', title: 'Lunch', date: next }, also: [] });
+  assert.deepEqual(plan.evening(T, false).thaw, [name]);
+  assert.equal(eveningCheck({ date: T, meals: [], use_up: [], tasks: [], thaw: [name] })!.body, `Take out of the freezer for tomorrow: ${name}.`);
+  // A later meal from the same box: then the date is a question.
+  const later = addDays(T, 2);
+  plan.weighed({ component_id: 'cooked-lentils', basis_g: 200, cooked_g: 420, boxes: [{ cooked_g: 420, place: 'freezer' }] });
+  plan.change([meal('Dinner2', later), meal('Lunch2', addDays(T, 3))]);
+  assert.deepEqual(plan.ahead().thaw.map((t) => t.also), [[]]);
+  plan.change([{ kind: 'meal', id: 'Dinner2', base_version: 1, data: { date: next } }]);
+  assert.deepEqual(plan.ahead().thaw.map((t) => t.also), [[], [{ title: 'Lunch2', date: addDays(T, 3) }]]);
+  plan.change([{ kind: 'meal', id: 'Dinner2', base_version: 2, data: null }, { kind: 'meal', id: 'Lunch2', base_version: 1, data: null }]);
+  plan.change([{ kind: 'stock', id: box!.lot_id, base_version: box!.version, data: { place: 'fridge', use_by: next } }]);
+  assert.deepEqual(plan.ahead().thaw, []);
+  assert.deepEqual(plan.evening(T, false).thaw, []);
+  assert.equal(plan.meal('Lunch').sources!.added_l!.place, 'fridge');
+  assert.deepEqual(plan.ahead().lacks, {});
+});
+
 test('a task finds its place in the day by its time', () => {
   start();
   const meals = [{ position: 1, time: null, role: 'Coffee' }, { position: 2, time: null, role: 'Lunch' }, { position: 3, time: '18:00', role: 'Dinner' }];

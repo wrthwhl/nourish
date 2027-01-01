@@ -151,10 +151,11 @@ export function useData<T>(path: string): { data?: T; error?: string } {
   return { data, error: error?.status !== 0 ? error?.message : data ? undefined : NO_PAGE };
 }
 
-/** Data that often belongs to the page as well. It is only loaded here when the page does not do it. */
+/** Data that often belongs to the page as well. It is only loaded here when the page does not do it. Nothing without a path. */
 export function useShared<T>(path: string): T | undefined {
   useChanges();
   useEffect(() => {
+    if (!path) return;
     const byPage = () => [...active].some(([f, p]) => f !== refresh && p === path);
     const refresh = async () => { if (!byPage()) await load<T>(path).catch(() => {}); };
     const onVisible = () => document.visibilityState === 'visible' && void refresh();

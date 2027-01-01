@@ -35,7 +35,7 @@ export async function clearNotifications(start: string) {
 
 type Props = { entries: Entry[]; reload: string; /** Not for days still to come: their meals can only be skipped. */ confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren; add: ComponentChildren; /** Some rows of the day are not in the list, so there is no "All eaten". */ part?: boolean };
 
-export function MealList({ entries, reload, confirm, busy: moving, move, info, add, part = false }: Props) {
+export function MealList({ entries, reload, confirm, busy: moving, move, info, add, part = false, more }: Props & { /** Rows that are not part of the order of the day. */ more?: ComponentChildren }) {
   const { eat, skip, change, message: refused, result } = useConfirm([reload], (id) => ticked(entries.find((m) => m.id === id)!.meal!));
   const tasks = useChange('kitchen', reload);
   const message = refused || tasks.message;
@@ -142,6 +142,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
             </li>
           );
         })}
+        {more}
         <li class="add-row">{add}</li>
       </ul>
       {(open.length > 0 || entries.some((e) => e.task?.status === 'open')) && (

@@ -6,6 +6,7 @@ import { formatFood } from '../../shared/amounts.ts';
 import { drawingOf } from '../../shared/drawing.ts';
 import { measure } from '../../shared/macros.ts';
 import { isAdded, sameStep, today } from '../../shared/plan.ts';
+import { missingText, unknownFood } from '../../shared/today.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
 import { AlongCard } from './along.tsx';
 import { BoxRest, MealAmount, plainKey, useMealEdit } from './amount.tsx';
@@ -15,6 +16,7 @@ import { Drawing } from './drawing.tsx';
 import { MacroCard, NUTRIENT } from './macros.tsx';
 import { Link, go, goUp, weekPath } from './nav.tsx';
 import { MealConfirm } from './confirm.tsx';
+import { openTalk, type TalkData } from './talk.tsx';
 import { MealTimeCard } from './task.tsx';
 import { Back, NoteCard, longDate, useChange } from './plan.tsx';
 import { madeFrom, type Progress, type Update } from './recipe.tsx';
@@ -52,6 +54,7 @@ function Meal({ meal, error, cooked, later }: { meal: MealView; error?: string; 
   const [sure, setSure] = useState(false);
   const { recipe } = meal;
   const drawn = drawingOf(recipe);
+  const unknown = unknownFood(meal.lacks);
   const lost = meal.changes.filter((c) => !recipe.items.some((i) => i.key === c.key));
 
   const remove = async () => {
@@ -103,6 +106,7 @@ function Meal({ meal, error, cooked, later }: { meal: MealView; error?: string; 
           {g === groups.at(-1) && add}
         </section>
       ))}
+      {unknown.length > 0 && <p class="quiet">Not in your pantry list, so Nourish can't tell whether you have it: {unknown.join(', ')}.</p>}
       {!groups.length && !adding && <section class="card items">{add}</section>}
       {adding && <AddFood meal={meal} save={(item) => (eaten ? setFoods([...recipe.items, { ...item, key: `added_${item.key}` }]) : set({ items: [...meal.items, item] }))} close={() => setAdding(false)} />}
       {(meal.estimate || (!meal.recipe_id && !meal.items.length)) && <Estimate meal={meal} save={(estimate) => set({ estimate })} />}
@@ -126,6 +130,8 @@ function Row({ meal, item, busy, save }: { meal: MealView; item: Item; busy: boo
   const name = meal.recipe.names[item.key];
   const original = meal.from_recipe[item.key];
   const out = item.amount === 0;
+  const { data: claude } = useData<TalkData>('talk');
+  const missing = out ? [] : missingText(meal.lacks?.[item.key], name);
   return (
     <div class={`item ${out ? 'out' : ''}`}>
       <div class="name">
@@ -133,6 +139,10 @@ function Row({ meal, item, busy, save }: { meal: MealView; item: Item; busy: boo
         {!out && madeFrom(meal.recipe, item) && <small class="note">{madeFrom(meal.recipe, item)}</small>}
         {item.note && <small class="note">{item.note}</small>}
         {original !== undefined && <small class="note">Recipe: {formatFood(original, item.unit, !!item.component_id)}</small>}
+        {missing.length > 0 && (
+          <small class="note"><span class="bad">{missing.join(' · ')}</span>{claude?.ready && <>{' '}
+            <button class="link" onClick={() => openTalk(`I don't have enough for ${name} (${missing.join(', ')}). What could I use instead?`)}>Use something else</button></>}</small>
+        )}
         <BoxRest meal={meal} item={item} busy={busy} save={save} />
       </div>
       <MealAmount meal={meal} item={item} save={save} />

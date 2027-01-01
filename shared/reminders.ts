@@ -80,11 +80,12 @@ export function nextEvening(settings: ReminderSettings, last: string | null, now
   return last === day || at + 60 * MIN < now ? swissTime(addDays(day, 1), settings.evening_at) : at;
 }
 
-export type EveningInput = { date: string; meals: string[]; use_up: { name: string; use_by: string }[]; tasks: Task[]; take?: string[]; low?: string[] };
+export type EveningInput = { date: string; meals: string[]; use_up: { name: string; use_by: string }[]; /** Still frozen, for a meal tomorrow. */ thaw?: string[]; tasks: Task[]; take?: string[]; low?: string[] };
 /** null when there is nothing to say. */
-export function eveningCheck({ date, meals, use_up, tasks, take = [], low = [] }: EveningInput): Reminder | null {
+export function eveningCheck({ date, meals, use_up, thaw = [], tasks, take = [], low = [] }: EveningInput): Reminder | null {
   const lines = [
     meals.length > 0 && `${meals.length === 1 ? `${meals[0]} is` : `${meals.length} meals are`} not confirmed.`,
+    thaw.length > 0 && `Take out of the freezer for tomorrow: ${thaw.join(', ')}.`,
     take.length > 0 && `Not ticked: ${take.join(', ')}.`,
     use_up.length > 0 && `Use up: ${use_up.map((f) => `${f.name} (${f.use_by === date ? 'today' : f.use_by < date ? 'overdue' : f.use_by === addDays(date, 1) ? 'tomorrow' : 'in 2 days'})`).join(', ')}.`,
     tasks.length > 0 && `Tomorrow: ${tasks.map((t) => `${timeText(t)} ${t.title}`).join(', ')}.`,

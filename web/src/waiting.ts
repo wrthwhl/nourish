@@ -155,7 +155,7 @@ async function refresh() {
   };
   const from = monday(today());
   const weeks = [await get<WeekView>(`plan/${from}`), await get<WeekView>(`plan/${addDays(from, 7)}`)];
-  for (const p of ['kitchen', 'ingredients', 'often', 'supplements', 'planning', 'prep']) await get(p);
+  for (const p of ['kitchen', 'ingredients', 'often', 'supplements', 'planning', 'prep', 'today']) await get(p);
   const recipes = await get<{ id: string }[]>('recipes');
   const days = weeks.flatMap((w) => w?.days ?? []).sort((a, b) => +(a.date < today()) - +(b.date < today()));
   for (const d of days) {

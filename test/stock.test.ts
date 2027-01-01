@@ -5,6 +5,7 @@ import { Plan } from '../server/plan.ts';
 import { addDays, today } from '../shared/plan.ts';
 import { freeze } from '../shared/stock.ts';
 import { swissTime } from '../shared/reminders.ts';
+import { missingText } from '../shared/today.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -69,6 +70,30 @@ test('a count wins: earlier days and meals confirmed before it are already in it
   plan.change([lot('a', { ingredient_id: 'egg', amount: 3, unit: 'pc' }, 1)]);
   assert.equal(left(), 3);
   assert.equal(food().lots[0]!.counted, true);
+});
+
+test('a meal names what is missing for it, and never counts what nobody entered', () => {
+  const lacks = (id: string) => plan.meal(id).lacks;
+  plan.change([eggs('a', 3, ago(1)), lot('l', { ingredient_id: 'lentils', amount: 20, counted_at: noon(ago(1)) }),
+    meal('first', T, 2), meal('second', T, 4, { items: [
+      { key: 'e', ingredient_id: 'egg', amount: 4, unit: 'pc' }, { key: 'o', ingredient_id: 'oil', amount: 5, unit: 'g' },
+      { key: 'c', component_id: 'cooked-lentils', amount: 60, unit: 'g', state: 'dry' },
+    ] })]);
+  assert.deepEqual(lacks('first'), {});
+  // The meal before it takes its share first.
+  assert.deepEqual(missingText(plan.ahead().lacks.second), ['Egg: 3 pc missing', `${store.getIngredient('lentils')!.name}: 40 g missing`]);
+  assert.deepEqual(missingText(lacks('second')!.added_e), ['Egg: 3 pc missing']);
+  assert.deepEqual(lacks('second')!.added_o, [{ name: 'Olive oil', state: 'unknown', amount: null, about: false }]);
+  assert.deepEqual(missingText(lacks('second')!.added_o), []);
+  // No box: it names what it is cooked from.
+  const lentils = store.getIngredient('lentils')!.name;
+  assert.deepEqual(missingText(lacks('second')!.added_c), [`${lentils}: 40 g missing`]);
+  plan.change([lot('o', { ingredient_id: 'oil', level: 'empty' })]);
+  assert.deepEqual(missingText(lacks('second')!.added_o, 'Olive oil'), ['none left']);
+  plan.change([lot('o', { level: 'have' }, 1)]);
+  assert.equal(lacks('second')!.added_o, undefined);
+  plan.change([eaten('first'), eaten('second')]);
+  assert.equal(lacks('second'), undefined);
 });
 
 const iso = (date: string, time: string) => new Date(swissTime(date, time)).toISOString();
