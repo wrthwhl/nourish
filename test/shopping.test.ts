@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { open } from '../server/plan.ts';
 import { addDays, today } from '../shared/plan.ts';
-import { briefly, bySection } from '../shared/shopping.ts';
+import { briefly, byMeals, bySection, toBuy } from '../shared/shopping.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -101,4 +101,19 @@ test('a trip ends with what was bought, and one nobody answered is asked about',
   plan.bought([{ ingredient_id: 'egg', amount: 2, unit: 'pc' }, { shopping_id: 's' }], 'a');
   assert.deepEqual(lists(), { no: [] });
   assert.equal(plan.task('a').status, 'done');
+});
+
+test('food is bought in whole pieces where the weight of one is known', () => {
+  const pepper = { g_per_pc: 160 };
+  assert.deepEqual(toBuy(pepper, { amount: 240, unit: 'g' }), { amount: 2, unit: 'pc' });
+  assert.deepEqual(toBuy(pepper, { amount: 40, unit: 'g' }), { amount: 1, unit: 'pc' });
+  assert.deepEqual(toBuy(pepper, { amount: 165, unit: 'g' }), { amount: 1, unit: 'pc' }); // 5 g short is enough
+  assert.deepEqual(toBuy({ g_per_pc: null }, { amount: 1.5, unit: 'pc' }), { amount: 2, unit: 'pc' });
+  assert.deepEqual(toBuy({ g_per_pc: null }, { amount: 240, unit: 'g' }), { amount: 240, unit: 'g' });
+  assert.deepEqual(toBuy(pepper, { amount: 2, unit: 'tsp' }), { amount: 2, unit: 'tsp' });
+});
+
+test('foods missing for the same meals are one line', () => {
+  const l = (name: string, ...why: string[]) => ({ name, why });
+  assert.deepEqual(byMeals([l('Feta', 'Bowl/2026-03-04'), l('Rice', 'Chili/2026-03-05'), l('Lime', 'Bowl/2026-03-04')]).map((g) => g.map((x) => x.name)), [['Feta', 'Lime'], ['Rice']]);
 });

@@ -1,6 +1,6 @@
 // The shopping list as it is shown: in the order of the shop, and each food in one line. Only calculated.
 import { SECTIONS, type Section } from './schema.ts';
-import type { Line } from './stock.ts';
+import type { Amount, Line } from './stock.ts';
 
 /** What is not ticked yet, by section. Food without a section, and things that are no food, come last. */
 export function bySection<L extends Pick<Line, 'section'>>(lines: L[]): [Section, L[]][] {
@@ -19,3 +19,12 @@ export function briefly(l: Pick<Line, 'why' | 'sent' | 'buy' | 'if_eaten'>): str
     ...(l.sent ? ['on your Migros list'] : []),
   ];
 }
+
+/** Half a pepper cannot be bought: whole pieces where the weight of one is known. A tenth of one too much is still enough. */
+export function toBuy(l: Pick<Line, 'g_per_pc'>, a: Amount): Amount {
+  const pieces = a.unit === 'pc' ? a.amount : a.unit === 'g' && l.g_per_pc ? a.amount / l.g_per_pc : null;
+  return pieces === null ? a : { amount: Math.max(1, Math.ceil(pieces - 0.1)), unit: 'pc' };
+}
+
+/** Foods missing for the same meals, in one line. */
+export const byMeals = <L extends Pick<Line, 'why'>>(lines: L[]): L[][] => [...Map.groupBy(lines, (l) => [...l.why].sort().join('\n')).values()];

@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import type { KitchenView } from '../../server/plan.ts';
 import { PLACES, type Place } from '../../shared/schema.ts';
-import { briefly, bySection } from '../../shared/shopping.ts';
+import { briefly, byMeals, bySection, toBuy } from '../../shared/shopping.ts';
 import { addDays, today } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
 import type { Bought, Line, Trip } from '../../shared/stock.ts';
@@ -16,6 +16,9 @@ import { Suggestions, newId, onDay, shortDate, useChange } from './plan.tsx';
 import { Fixes } from './fixes.tsx';
 import { NoMealYet, useLater } from './unplanned.tsx';
 import { PLACE, Pick, Tabs, amount, mealText, swissDay } from './stock.tsx';
+
+/** How much to take off the shelf: packs, whole pieces, or what is needed. */
+const shelf = (l: Line) => (l.packs ? `${l.packs} ${l.packs === 1 ? 'pack' : 'packs'}` : l.buy ? `${l.about ? '~' : ''}${amount(toBuy(l, l.buy))}` : l.if_eaten ? amount(toBuy(l, l.if_eaten)) : '');
 
 /** `list`: the id of a trip, or "all" for everything together. */
 export function ShoppingPage({ list: start }: { list?: string }) {
@@ -65,13 +68,13 @@ export function ShoppingPage({ list: start }: { list?: string }) {
               <button class="tick" role="checkbox" aria-checked={on} aria-label={`In the basket: ${l.name}`} onClick={() => tick(keyOf(l))}>{on && '✓'}</button>
               <button class="line" aria-expanded={shown} onClick={() => setOpen(shown ? '' : l.key)}>
                 <span class="name"><b>{l.name}</b><small>{briefly(l).join(' · ')}</small></span>
-                <b class="much">{l.packs ? `${l.packs} ${l.packs === 1 ? 'pack' : 'packs'}` : l.buy ? `${l.about ? '~' : ''}${amount(l.buy)}` : l.if_eaten ? amount(l.if_eaten) : ''}</b>
+                <b class="much">{shelf(l)}</b>
               </button>
             </div>
             {shown && (
               <div class="why">
                 {l.why.length > 0 && <ul>{l.why.map((w) => <li key={w}>{mealText(w)}</li>)}</ul>}
-                {l.packs && l.buy && <p>You need {l.about && '~'}{amount(l.buy)}{l.pack_g && `, a pack has ${amount({ amount: l.pack_g, unit: 'g' })}`}</p>}
+                {l.buy && (l.packs || amount(toBuy(l, l.buy)) !== amount(l.buy)) && <p>You need {l.about && '~'}{amount(l.buy)}{l.packs ? l.pack_g && `, a pack has ${amount({ amount: l.pack_g, unit: 'g' })}` : l.buy.unit === 'g' && `, one weighs about ${amount({ amount: l.g_per_pc!, unit: 'g' })}`}</p>}
                 {l.if_eaten && l.buy && <p>{amount(l.if_eaten)} if you ate the open meals</p>}
                 {data.foods.some((f) => f.key === l.key && f.lots.some((x) => x.reserve)) && <p>You have an emergency pack</p>}
                 {l.sent && <p>On your Migros list since {swissDay(l.sent.at)}</p>}
@@ -134,7 +137,7 @@ export function ShoppingPage({ list: start }: { list?: string }) {
       <div style={{ marginTop: '12px' }}>
         {adding ? <section class="card"><Pick placeholder="What do you need?" pick={(i) => extra({ ingredient_id: i.id })} other={(name) => extra({ name })} /><button class="link" onClick={() => setAdding(false)}>Cancel</button></section>
           : <p class="add-row"><button onClick={() => setAdding(true)}>+ Item</button></p>}
-        <NewTrip first={!trips.length} day={addDays(data.today, 1)} reload={['kitchen', path]} />
+        {!(trip && no_trip.length > 0) && <NewTrip first={!trips.length} day={addDays(data.today, 1)} reload={['kitchen', path]} />}
       </div>
       {unsure.length > 0 && (
         <details class="card" open={unsure.length <= 6}>
@@ -189,7 +192,7 @@ function NoTrip({ lines, today: now, reload }: { lines: Line[]; today: string; r
   return (
     <section class="ask">
       <p><b>No trip brings this in time</b></p>
-      {lines.map((l) => <div class="item" key={l.key}><div class="name">{l.name}<small class="note">{l.why.map(mealText).join(' · ')}</small></div><b>{l.buy ? `${l.about ? '~' : ''}${amount(l.buy)}` : l.if_eaten ? amount(l.if_eaten) : ''}</b></div>)}
+      {byMeals(lines).map((list) => <div class="item" key={list[0]!.key}><div class="name">{list.map((l) => `${shelf(l)} ${l.name}`.trim()).join(', ')}<small class="note">{list[0]!.why.length > 2 ? `for ${list[0]!.why.length} meals, the first is ${mealText([...list[0]!.why].sort((a, b) => a.slice(-10).localeCompare(b.slice(-10)))[0]!)}` : `for ${list[0]!.why.map(mealText).join(' and ')}`}</small></div></div>)}
       <NewTrip day={first < now ? now : first} reload={reload} />
       {claude?.ready && <p><button class="link" onClick={() => openTalk(`No shopping trip brings ${lines.map((l) => l.name).join(', ')} in time for ${meals.map(mealText).join('; ')}. What could I cook instead, or which meals could I move?`)}>Ask Claude for another meal</button></p>}
     </section>
@@ -225,7 +228,8 @@ function BoughtForm({ lines, kitchen, trip, reload, close }: { lines: Line[]; ki
   const [wrong, setWrong] = useState('');
   const start = (l: Line): Typed => {
     const lots = kitchen.foods.find((f) => f.key === l.key)?.lots ?? [];
-    const want = l.buy ?? l.if_eaten;
+    const needed = l.buy ?? l.if_eaten;
+    const want = needed && (l.packs ? needed : toBuy(l, needed));
     // Pieces stay pieces, otherwise whole packs in grams.
     const full = l.packs && l.pack_g && want?.unit !== 'pc' ? l.packs * l.pack_g : want?.amount;
     return { text: full ? String(+full.toFixed(1)) : '', unit: want?.unit === 'pc' ? 'pc' : 'g', place: lots.find((x) => !x.reserve)?.place ?? 'fridge' };

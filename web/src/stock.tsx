@@ -145,11 +145,14 @@ function FoodRow({ food: f }: { food: Food }) {
   const level = packs.find((l) => l.level)?.level;
   const expired = next && !next.best_before && next.use_by! < today();
   const [counting, setCounting] = useState(false);
+  // With packs of different dates, how much has the early one.
+  const same = packs.filter((l) => next && l.use_by === next.use_by && l.best_before === next.best_before);
+  const part = same.length > 0 && same.length < packs.filter((l) => l.left !== 0).length && same.every((l) => l.left && l.unit === same[0]!.unit) ? `${same.some(inexact) ? '~' : ''}${amount({ amount: same.reduce((n, l) => n + l.left!, 0), unit: same[0]!.unit! })} ` : '';
   return (
     <li>
       <div class="countable"><Link to={`/food/${f.key}`}>
         <span class="name">{f.name}
-          {next && <small class={expired ? 'bad' : 'quiet'}>{expired ? `was to be used by ${shortDate(next.use_by!)}` : dateText(next)}</small>}
+          {next && <small class={expired ? 'bad' : 'quiet'}>{part}{expired ? `was to be used by ${shortDate(next.use_by!)}` : dateText(next)}</small>}
           {spare.length > 0 && <small class="quiet">{spare.length} emergency {spare.length === 1 ? 'pack' : 'packs'}</small>}
           {(f.short || f.unclear.length > 0) && <small>please count again</small>}
         </span></Link>

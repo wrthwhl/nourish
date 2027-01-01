@@ -53,7 +53,7 @@ export type Line = {
   about: boolean;
   /** The amount if the open meals were eaten, when that differs. */
   if_eaten: Amount | null;
-  packs: number | null; pack_g: number | null; migros_id: string | null;
+  packs: number | null; pack_g: number | null; /** What one piece weighs. null when nobody knows. */ g_per_pc: number | null; migros_id: string | null;
   /** Where it is in the shop. null when nobody said so yet. */
   section: Section | null;
   why: string[];
@@ -653,7 +653,7 @@ export function kitchen(input: KitchenInput): Kitchen {
     const grams = buy && ing ? toGrams(buy.amount, buy.unit, ing) : null;
     return {
       key, ingredient_id: ing?.id ?? null, shopping_id: row?.id ?? null, name: name(key), buy, about: false, if_eaten: null,
-      packs: grams !== null && ing?.pack_g ? Math.ceil(grams / ing.pack_g - 0.001) : null, pack_g: ing?.pack_g ?? null, migros_id: ing?.migros_id ?? null, section: ing?.section ?? null,
+      packs: grams !== null && ing?.pack_g ? Math.ceil(grams / ing.pack_g - 0.001) : null, pack_g: ing?.pack_g ?? null, g_per_pc: ing?.g_per_pc ?? null, migros_id: ing?.migros_id ?? null, section: ing?.section ?? null,
       why: [], sent: row?.packs ? { packs: row.packs, at: row.sent_at! } : null, ...rest,
     };
   };
@@ -684,7 +684,7 @@ export function kitchen(input: KitchenInput): Kitchen {
     lackOf(key, missing);
   }
   for (const s of extras.filter((x) => !x.ingredient_id)) {
-    const l: Line = { key: `s/${s.id}`, ingredient_id: null, shopping_id: s.id, name: s.name, buy: s.amount === null ? null : { amount: s.amount, unit: s.unit }, about: false, if_eaten: null, packs: null, pack_g: null, migros_id: null, section: null, why: s.note ? [s.note] : [], sent: s.packs ? { packs: s.packs, at: s.sent_at! } : null };
+    const l: Line = { key: `s/${s.id}`, ingredient_id: null, shopping_id: s.id, name: s.name, buy: s.amount === null ? null : { amount: s.amount, unit: s.unit }, about: false, if_eaten: null, packs: null, pack_g: null, g_per_pc: null, migros_id: null, section: null, why: s.note ? [s.note] : [], sent: s.packs ? { packs: s.packs, at: s.sent_at! } : null };
     lines.push(l);
     whole(l);
   }
