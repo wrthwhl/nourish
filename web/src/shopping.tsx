@@ -10,6 +10,7 @@ import { SECTION } from './ingredients.tsx';
 import { Link } from './nav.tsx';
 import { forget, parseNumber, useData, useLocal } from './data.ts';
 import { Suggestions, newId, useChange } from './plan.tsx';
+import { Fixes } from './fixes.tsx';
 import { NoMealYet } from './unplanned.tsx';
 import { PLACE, Pick, Tabs, amount, mealText, swissDay } from './stock.tsx';
 
@@ -79,6 +80,7 @@ export function ShoppingPage() {
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {message && <p class="bad" role="alert">{message}</p>}
       {stored.length > 0 && <section class="card" role="status"><p>{stored.map((s) => <span class="note" key={s}>✓ {s}</span>)}</p>{(later || !dates.length) && <button class="link" onClick={() => setStored([])}>OK</button>}</section>}
+      <Fixes reload={[path]} />
       {stored.length > 0 && !later && dates.length > 0 && <section><h2>{dates.length === 1 ? 'One date is missing' : `${dates.length} dates are missing`}</h2><MissingDates list={dates} reload={[path]} /><p class="add-row"><button onClick={() => setLater(true)}>Later</button></p></section>}
       {stored.length > 0 && (later || !dates.length) && <NoMealYet list={data.unplanned.filter((u) => u.fresh && !u.item.component_id)} reload={[path]} />}
       <ConfirmCard meals={data.open} reload={[path]} folded />

@@ -14,6 +14,7 @@ import { parseNumber, useData, useDraft } from './data.ts';
 import { Link } from './nav.tsx';
 import { Back, newId, shortDate, useChange } from './plan.tsx';
 import { Pick } from './stock.tsx';
+import { Fixes } from './fixes.tsx';
 import { NoMealYet } from './unplanned.tsx';
 
 const g = (n: number) => formatAmount(n, 'g');
@@ -32,7 +33,7 @@ export function WeighCard({ recipe, servings, open = false, ...extra }: { recipe
 function Weigh({ recipe, basis, draft = '', rest = false, meals, onSaved }: { recipe: PrepRecipe; basis: number | null } & Extra & Chosen) {
   const c = recipe.component!;
   const field = `weigh/${recipe.id}${draft}`;
-  const { message, busy, run } = useChange('kitchen');
+  const { message, busy, run } = useChange('kitchen', 'fixes');
   const [into, setInto] = useDraft(`${field}/in`, basis === null ? '' : String(basis));
   const [cooked, setCooked] = useDraft(`${field}/out`, '');
   const [second, setSecond] = useDraft<string | undefined>(`${field}/second`, undefined);
@@ -171,6 +172,7 @@ export function Weighed({ id, recipe, again }: { id: string; recipe: PrepRecipe;
       {[...meals.values()].map((n) => <p key={n[0]!.meal_id}><Link to={`/meal/${n[0]!.meal_id}`}>{n[0]!.title}</Link>, {n[0]!.date === today() ? 'today' : shortDate(n[0]!.date)}: <b>{g(n.reduce((s, x) => s + x.g, 0))}</b></p>)}
       {checking && <Left ids={[id]} title="Taken out of your pantry" reload={[]} close={() => setChecking(false)} />}
       <p><Link to={`/food/c/${recipe.id}`}>See the box</Link>{again && <> · <button class="link" onClick={again}>Another batch</button></>}</p>
+      <Fixes />
       <NoMealYet list={data?.unplanned.filter((u) => u.batch_id === id) ?? []} />
     </section>
   );

@@ -4,6 +4,7 @@ import type { KitchenView } from '../../server/plan.ts';
 import { addDays, today } from '../../shared/plan.ts';
 import type { Undated } from '../../shared/stock.ts';
 import { ApiError, load, post, save, useData } from './data.ts';
+import { Fixes } from './fixes.tsx';
 import { Link } from './nav.tsx';
 import { Back, shortDate, useChange } from './plan.tsx';
 import { KindOfDate, PLACE, PackDate, amount } from './stock.tsx';
@@ -22,6 +23,7 @@ export function DatesPage() {
     <>
       <Back to="/stock" />
       <h1>Missing dates</h1>
+      <Fixes />
       {!data ? <p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p>
         : data.dates.length ? <MissingDates list={data.dates} /> : <p class="message">No date is missing.</p>}
     </>
@@ -31,7 +33,7 @@ export function DatesPage() {
 export const MissingDates = ({ list, reload = [] }: { list: Undated[]; reload?: string[] }) => <>{list.map((u) => <Missing key={u.lot_id} of={u} reload={reload} />)}</>;
 
 function Missing({ of: u, reload }: { of: Undated; reload: string[] }) {
-  const { message, busy, change } = useChange('kitchen', ...reload);
+  const { message, busy, run } = useChange('kitchen', 'fixes', ...reload);
   const [none, setNone] = useState(false);
   const [picked, setBest] = useState<boolean>();
   // Like the last pack. Without one an estimate is no limit: a rough guess should not take good food off the plan.
@@ -39,7 +41,7 @@ function Missing({ of: u, reload }: { of: Undated; reload: string[] }) {
   const [wrong, setWrong] = useState('');
   const date = async (use_by: string, guess = false) => {
     setWrong('');
-    const ok = await change({ kind: 'stock', id: u.lot_id, base_version: u.version, data: { use_by, best_before: best, date_guess: guess } });
+    const ok = await run('dated', { changes: [{ kind: 'stock', id: u.lot_id, base_version: u.version, data: { use_by, best_before: best, date_guess: guess } }] });
     if (ok) offerUndo(`${u.name}: ${best ? 'best before' : 'use by'} ${guess ? 'about ' : ''}${shortDate(use_by)}`, Promise.resolve(true), async () => {
       try {
         const lot = (await kitchen()).foods.flatMap((f) => f.lots).find((l) => l.id === u.lot_id);

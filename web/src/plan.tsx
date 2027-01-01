@@ -22,6 +22,7 @@ import { Notice, type TalkData } from './talk.tsx';
 import { LateTasks } from './task.tsx';
 import { RestOf } from './along.tsx';
 import { NextMore, SoFar, ThawRow, useAhead } from './today.tsx';
+import { Fixes } from './fixes.tsx';
 import { UseUp } from './unplanned.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
 
@@ -211,6 +212,7 @@ export function DayPage({ date }: { date: string }) {
       {now && <Notice reload={[path]} />}
       <Suggestions changes={changes} reload={path} />
       {now && day.meals.filter((m) => m.eaten?.status === 'eaten' && m.eaten.version > 0).map((m) => <RestOf key={m.id} id={m.id} reload={[path, 'today']} />)}
+      {now && <Fixes reload={[path, 'today']} />}
       {now && ahead && <UseUp list={ahead.unplanned} reload={[path, 'today']} />}
       {now && <LateTasks tasks={week.late} reload={path} />}
       <TakeCard key={date} day={day} reload={path} />
@@ -384,7 +386,7 @@ export function ByClaude({ page, reload, date }: { page: string; reload: string;
   const [open, setOpen] = useState(false);
   return (
     <details class="card" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Changed by Claude</summary>
+      <summary>Changed by Claude or the app</summary>
       {open && <Done path={`changes/${page}`} reload={reload} date={date} />}
     </details>
   );

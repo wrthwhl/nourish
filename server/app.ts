@@ -76,6 +76,11 @@ export function createApp({ store, plan, reminders, notices, talk, purse, ear }:
     return c.json({ ok: true });
   });
   app.post('/api/weighed', async (c) => c.json({ id: plan.weighed(await body(c)) }));
+  app.post('/api/dated', async (c) => {
+    plan.dated((await body(c)).changes);
+    return c.json({ ok: true });
+  });
+  app.get('/api/fixes', (c) => c.json(plan.fixes()));
   app.post('/api/bought', async (c) => {
     plan.bought(parse(boughtSchema.array().min(1), (await body(c)).items));
     return c.json({ ok: true });
