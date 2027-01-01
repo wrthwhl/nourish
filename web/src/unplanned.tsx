@@ -1,6 +1,6 @@
 // Food no planned meal uses before its use-by date: asked when it is put away, and again on Today when it has a day or two left.
 import { useState } from 'preact/hooks';
-import type { KitchenView, MealView, WeekView } from '../../server/plan.ts';
+import type { KitchenView, MealView, ShareView, WeekView } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import type { Fit } from '../../shared/fits.ts';
 import { today } from '../../shared/plan.ts';
@@ -77,13 +77,15 @@ function PlanIt({ of: u, reload, done }: { of: Unplanned; reload: string[]; /** 
   const { data: week } = useData<WeekView>(first);
   const { data: then } = useData<WeekView>(last);
   const [asked, setMore] = useState(false);
-  const { data: fits } = useData<Fit[]>(`fits/${u.lot_id}`);
+  const { data: places } = useData<{ fits: Fit[]; share: ShareView | null }>(`fits/${u.lot_id}`);
+  const fits = places?.fits;
+  const share = places?.share;
   const { data: claude } = useData<TalkData>('talk');
   const { offline } = useNet();
-  const { message, busy, change } = useChange('kitchen', first, last, ...reload);
+  const { message, busy, change, run } = useChange('kitchen', 'fixes', first, last, ...reload);
   if (!week || !then) return <p class="quiet">Loading…</p>;
   const days = [...week.days, ...(last === first ? [] : then.days)].filter((d) => d.date >= now && d.date <= u.use_by);
-  const more = asked || fits?.length === 0;
+  const more = asked || (fits?.length === 0 && !share);
   const meals = days.flatMap((d) => d.meals.filter((m) => !m.eaten && !m.estimate));
   const undo = (text: string, meal_id: string, back: PlanChangeInput) => offerUndo(text, Promise.resolve(true), async () => {
     try {
@@ -106,12 +108,13 @@ function PlanIt({ of: u, reload, done }: { of: Unplanned; reload: string[]; /** 
   return (
     <>
       {message && <p class="bad" role="alert">{message}</p>}
-      {fits && fits.length > 0 && (
+      {places && (fits!.length > 0 || share) && (
         <ul class="rows pick">
-          {fits.map((f, n) => <li key={f.meal_id}><button disabled={busy} onClick={() => take(f)}>{f.title} <small class="quiet">{until(f.date)}{n === 0 && ' · recommended'}</small><small class="note">{f.text}{f.left && `. ${f.left} are left over`}</small></button></li>)}
+          {share && <li><button disabled={busy} onClick={async () => { if (await run(`share/${u.lot_id}`, {})) done(); }}>{share.meals === 1 ? 'Add it to the meal that uses it' : `Share it between ${share.meals} meals`}<small class="note">{share.text}{share.over.length > 0 && <span class="bad">. Then over your targets: {share.over.map(shortDate).join(', ')}</span>}</small></button></li>}
+          {fits!.map((f, n) => <li key={f.meal_id}><button disabled={busy} onClick={() => take(f)}>{f.title} <small class="quiet">{until(f.date)}{n === 0 && ' · recommended'}</small><small class="note">{f.text}{f.left && `. ${f.left} are left over`}</small></button></li>)}
         </ul>
       )}
-      {fits?.length === 0 && <p class="quiet">Nothing similar to replace in a planned meal.</p>}
+      {fits?.length === 0 && !share && <p class="quiet">Nothing similar to replace in a planned meal.</p>}
       {claude?.ready && <p><button class="link" disabled={offline} onClick={() => openTalk(`No meal uses ${nameOf(u)}, use by ${until(u.use_by)}. Where does it fit best?`)}>Ask Claude where it fits</button></p>}
       {!more && <p><button class="link" onClick={() => setMore(true)}>Add it to another meal</button></p>}
       {more && <>

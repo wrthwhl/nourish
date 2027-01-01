@@ -386,6 +386,8 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 
 ## Small fixes by the app (stories W3 and C3, Jan 1)
 - [x] A little more or less from a pot, or a small rest of a pack: later meals take it by themselves, by 10% at most, when every day still meets its targets. Said once, with Undo
+- [x] Also a small rest after shopping or after a plan by Claude. The page of the meal says it, with Undo. Undoing Claude's plan undoes both
+- [x] A large extra stays a spare box, or is shared between the later meals with one tap, which says what each gets and which day is then over its targets
 - [x] An undone fix is not made again. Today's meals, meals with their own steps and days without targets are left alone
 
 ## Public repository
