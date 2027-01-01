@@ -21,6 +21,8 @@ export function ShoppingPage() {
   const [open, setOpen] = useState('');
   const [adding, setAdding] = useState(false);
   const [buying, setBuying] = useState(false);
+  /** What was just put away, in words. */
+  const [stored, setStored] = useState<string[]>([]);
   if (!data) return <><Tabs shopping /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const { lines, unsure } = data.shopping;
   const chosen = lines.filter((l) => ticked.includes(l.key));
@@ -65,12 +67,13 @@ export function ShoppingPage() {
       })}
     </ul>
   );
-  if (buying && chosen.length) return <BoughtForm lines={chosen} kitchen={data} path={path} close={(done) => { setBuying(false); if (done) setTicks({ ticked: [] }); }} />;
+  if (buying && chosen.length) return <BoughtForm lines={chosen} kitchen={data} path={path} close={(done) => { setBuying(false); setStored(done ?? []); if (done) setTicks({ ticked: [] }); }} />;
   return (
     <>
       <Tabs shopping />
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {message && <p class="bad" role="alert">{message}</p>}
+      {stored.length > 0 && <section class="card" role="status"><p>{stored.map((s) => <span class="note" key={s}>✓ {s}</span>)}</p><button class="link" onClick={() => setStored([])}>OK</button></section>}
       <ConfirmCard meals={data.open} reload={[path]} folded />
       <Suggestions changes={data.changes} reload={path} />
       <label class="field">For meals until<input type="date" min={data.today} value={data.until} onChange={(e) => { forget('kitchen?'); setUntil(e.currentTarget.value); }} /></label>
@@ -97,7 +100,7 @@ export function ShoppingPage() {
 type Typed = { text: string; unit: 'g' | 'pc'; place: Place; use_by: string; best: boolean };
 
 /** Puts what was bought into the stock, after a look at the amounts. */
-function BoughtForm({ lines, kitchen, path, close }: { lines: Line[]; kitchen: KitchenView; path: string; close: (done: boolean) => void }) {
+function BoughtForm({ lines, kitchen, path, close }: { lines: Line[]; kitchen: KitchenView; path: string; close: (done?: string[]) => void }) {
   const { message, busy, run } = useChange('kitchen', path);
   const [wrong, setWrong] = useState('');
   const start = (l: Line): Typed => {
@@ -109,6 +112,13 @@ function BoughtForm({ lines, kitchen, path, close }: { lines: Line[]; kitchen: K
   };
   const [typed, setTyped] = useState<Record<string, Typed>>(() => Object.fromEntries(lines.map((l) => [l.key, start(l)])));
   const set = (key: string, t: Partial<Typed>) => setTyped({ ...typed, [key]: { ...typed[key]!, ...t } });
+  /** "In the pantry: 1 kg Milk, 6 pc Egg" */
+  const told = () => {
+    const there = lines.filter((l) => l.ingredient_id);
+    const other = lines.filter((l) => !l.ingredient_id);
+    const what = (l: Line) => { const t = typed[l.key]!; return leveled(l) ? l.name : `${amount({ amount: parseNumber(t.text)!, unit: t.unit })} ${l.name}`; };
+    return [...(there.length ? [`In the pantry: ${there.map(what).join(', ')}`] : []), ...(other.length ? [`Off the list: ${other.map((l) => l.name).join(', ')}`] : [])];
+  };
   const leveled = (l: Line) => kitchen.foods.find((f) => f.key === l.key)?.lots.some((x) => x.level);
   return (
     <form onSubmit={async (e) => {
@@ -121,9 +131,9 @@ function BoughtForm({ lines, kitchen, path, close }: { lines: Line[]; kitchen: K
         if (counts && !n) return setWrong(`How much ${l.name} did you buy?`);
         items.push({ ingredient_id: l.ingredient_id, shopping_id: l.shopping_id, ...(counts && { amount: n, unit: t.unit, place: t.place, use_by: t.use_by || null, best_before: t.best }) });
       }
-      if (await run('bought', { items })) close(true);
+      if (await run('bought', { items })) close(told());
     }}>
-      <button type="button" class="back" onClick={() => close(false)}>‹ Back</button>
+      <button type="button" class="back" onClick={() => close()}>‹ Back</button>
       <h1>What did you buy?</h1>
       {(message || wrong) && <p class="bad" role="alert">{message || wrong}</p>}
       {lines.map((l) => {

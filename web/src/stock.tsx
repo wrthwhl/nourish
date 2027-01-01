@@ -5,7 +5,7 @@ import type { KitchenView } from '../../server/plan.ts';
 import { formatAmount, formatFood, formatPortions } from '../../shared/amounts.ts';
 import { addDays, today } from '../../shared/plan.ts';
 import { LEVELS, PLACES, type Place } from '../../shared/schema.ts';
-import type { Amount, Food, LotView } from '../../shared/stock.ts';
+import { freeze, type Amount, type Food, type LotView } from '../../shared/stock.ts';
 import { ConfirmCard } from './confirm.tsx';
 import { parseNumber, useData, useDraft } from './data.ts';
 import { Link, goUp, swap } from './nav.tsx';
@@ -209,7 +209,7 @@ function Pack({ lot, component }: { lot: LotView; component: Food['component'] }
       {lot.too_late_for.length > 0 && <p class="bad">Not used for {lot.too_late_for.map(mealText).join('; ')}: that is after the use-by date.</p>}
       {lot.component_id ? <label class="field">Use by<input type="date" value={lot.use_by ?? ''} disabled={busy} onChange={(e) => set({ use_by: e.currentTarget.value || null })} /></label>
         : <PackDate date={lot.use_by ?? ''} best={lot.best_before} disabled={busy} onChange={(d, best_before) => set({ use_by: d || null, best_before })} />}
-      {lot.component_id ? component?.freezer && <p><button disabled={busy} onClick={() => set(lot.place === 'freezer' ? { place: 'fridge' } : { place: 'freezer', use_by: null })}>{lot.place === 'freezer' ? 'Move to the fridge' : 'Freeze'}</button></p>
+      {lot.component_id ? component?.freezer && (lot.place === 'freezer' ? <p><button disabled={busy} onClick={() => set({ place: 'fridge' })}>Move to the fridge</button></p> : !!lot.left && <Freeze lot={lot} busy={busy} save={(part) => change(...freeze(lot, part))} />)
         : <label class="field">Place<select value={lot.place} disabled={busy} onChange={(e) => set({ place: e.currentTarget.value })}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select></label>}
       {!lot.level && !batch && <label class="field">Emergency pack, not for the plan<input type="checkbox" checked={lot.reserve} disabled={busy} onChange={(e) => set({ reserve: e.currentTarget.checked })} /></label>}
       {lot.note && <p class="quiet">{lot.note}</p>}
@@ -218,6 +218,37 @@ function Pack({ lot, component }: { lot: LotView; component: Food['component'] }
           : <button class="danger" onClick={() => setSure(true)}>{batch ? 'Entered by mistake' : 'Remove'}</button>}
       </div>
     </section>
+  );
+}
+
+/** All of a box, or a part of it. Suggests what no meal needs. Typed as it is on the scale: cooked grams if it was weighed, a dish in portions. */
+function Freeze({ lot, busy, save }: { lot: LotView; busy: boolean; save: (part: number) => Promise<boolean> }) {
+  const [draft, setDraft] = useDraft<string | undefined>(`freeze/${lot.id}`, undefined);
+  const [wrong, setWrong] = useState('');
+  const dish = isDish(lot);
+  const factor = !dish && lot.batch ? lot.batch.cooked_g / lot.batch.basis_g : 1;
+  const left = lot.left! * factor;
+  const shown = (n: number) => String(+n.toFixed(dish ? 2 : 0));
+  const unit = dish ? 'portions' : lot.batch ? 'g cooked' : 'g before cooking';
+  if (draft === undefined) return (
+    <div class="row">
+      <button disabled={busy} onClick={() => save(lot.left!)}>Freeze all</button>
+      <button disabled={busy} onClick={() => setDraft(shown(lot.spare && lot.needed_by.length ? lot.spare * factor : left / 2))}>Freeze a part</button>
+    </div>
+  );
+  return (
+    <form class="amount-form" onSubmit={async (e) => {
+      e.preventDefault();
+      const n = parseNumber(draft);
+      if (!n || n > left + 0.5) return setWrong(`Give an amount up to ${shown(left)}.`);
+      setWrong('');
+      if (await save(Math.min(lot.left!, n / factor))) setDraft(undefined);
+    }}>
+      <input class="number" inputMode="decimal" autoFocus aria-label={`Freeze, in ${unit}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {unit} of {shown(left)}
+      <button class="primary" disabled={busy}>Freeze</button>
+      <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
+      {wrong && <p class="bad" role="alert">{wrong}</p>}
+    </form>
   );
 }
 

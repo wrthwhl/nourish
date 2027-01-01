@@ -165,6 +165,8 @@ Part B, live since Dec 23:
 - [x] Menu with icons, the bowl in the middle opens today, "Stock" is now called "Pantry" in the app. Live since Dec 23
 - [x] Opening screen: wordmark with the bowl as the u, "Loading…" after two seconds, "Try again" if the app does not arrive. The app opens on today, and the bowl has two leaves everywhere
 - [x] Values for lime, herbs and spices, and fibre and sodium of the basics, with sources. Still open: lemongrass, lime leaves, weight of a bay leaf, fibre or sodium of a few products
+- [x] Two boxes of one batch each have their own place and date (Jan 1). Before, "Freeze it" froze both
+- [x] A part of a box can be frozen, the rest stays in the fridge (Jan 1)
 - [ ] One box per ingredient by default, mixed only if quality does not suffer, amounts kept economical
 
 **Cooking ahead within a meal** (Jan 1, from the story review)
@@ -348,6 +350,15 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 
 **Titles of meals** (Dec 27): two different coffees were both called "Coffee".
 - [x] Rules for Claude on when a meal needs its own title, what goes in and when to change it, in the app and the connector (`TITLES` in `server/ask.ts`). Food logged outside the plan can get one too
+
+## Small points from the story review (Jan 1)
+- [x] "Please count again" is gone once more of that food was bought or counted
+- [x] After "Put into the pantry" the shopping list says what went in
+- [x] An estimate says that nothing comes off the pantry
+- [x] A meal, task or "Ate something" of today keeps Today marked in the menu
+- [x] Suggestions write "Seared chicken, 180 g raw weight", not "180 g raw Seared chicken"
+- [x] Reminders: on a computer the page says "This computer", and blocked notifications say at once where to allow them
+- [x] Folded lists and links in lists are at least 44 px high to tap
 
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)

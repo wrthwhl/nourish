@@ -3,6 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { Store, type Sql } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { addDays, today } from '../shared/plan.ts';
+import { freeze } from '../shared/stock.ts';
 import { swissTime } from '../shared/reminders.ts';
 import { missingText } from '../shared/today.ts';
 import { seed } from './fixtures.ts';
@@ -196,6 +197,21 @@ test('each batch keeps its own factor, and a mistake goes away completely', () =
   assert.equal(food('cooked-lentils').lots.length, 3);
 });
 
+test('a part of a box is frozen, and both keep their batch', () => {
+  plan.weighed({ id: 'b', component_id: 'cooked-lentils', basis_g: 100, cooked_g: 210, cooked_at: noon(ago(1)), boxes: [{ cooked_g: 210, use_by: addDays(T, 2) }] });
+  plan.change([lentils('m', T, 30)]);
+  const lots = () => food('cooked-lentils').lots;
+  plan.change(freeze(lots()[0]!, 40));
+  const [fridge, frozen] = [lots().find((l) => l.place === 'fridge')!, lots().find((l) => l.place === 'freezer')!];
+  assert.deepEqual([fridge.left, fridge.use_by, frozen.left, frozen.use_by], [60, addDays(T, 2), 40, null]);
+  near(frozen.cooked_left, 84);
+  near(food('cooked-lentils').cooked_left, 210);
+  assert.deepEqual([fridge.batch_id, frozen.batch_id], ['b', 'b']);
+  assert.deepEqual(portion('m'), [30, 63], 'the meal still eats from the fridge');
+  plan.change(freeze(fridge, 60));
+  assert.deepEqual(lots().map((l) => [l.place, l.left]).sort(), [['freezer', 40], ['freezer', 60]], 'all of it only moves');
+});
+
 test('food planned in cooked weight counts once its batch is weighed', () => {
   const day = () => plan.week(T).days.find((d) => d.date === T)!.macros;
   plan.change([lentils('m', T, 130, 'cooked')]);
@@ -277,6 +293,11 @@ test('planning cooks what no box has, but a meal that was eaten took only what w
 test('using more than there was is pointed out', () => {
   plan.change([eggs('a', 1, ago(2)), meal('m', ago(1), 3), eaten('m')]);
   assert.deepEqual([left(), food().short], [0, true]);
+  // Bought since: it is known again what is there.
+  plan.change([eggs('b', 6, T)]);
+  assert.deepEqual([left(), food().short], [6, false]);
+  plan.change([meal('today', T, 7), eaten('today', { at: new Date(Date.now() + 1000).toISOString() })]);
+  assert.equal(food().short, true);
 });
 
 test('extras, the Migros list and buying', () => {
