@@ -214,6 +214,8 @@ Live since Dec 23 (version 591f36ad):
 - [x] The pantry knows best-before and use-by dates apart. Before, food past a best-before date was bought again
 
 **After the review of the user stories** (Marco, Jan 1)
+- [x] Today is one list in the order of the day, without a box on top. The next meal shows its foods under Cook, Warm, Thaw and Add, and "Prepare now". The others say "nothing to cook", "only to warm" or "to cook". What is done folds into one line such as "3 eaten"
+- [ ] How long a meal takes in all (needs the order of the steps). Until then only the time from the plan is shown, and no sums
 - [x] Correcting the amount of an ingredient while cooking also ticks it off, in a step and in the list, also for food without steps such as a smoothie
 
 ## 6. Full food log, looking back, offline use

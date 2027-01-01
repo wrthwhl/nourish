@@ -9,7 +9,7 @@ import { lookBack, type Log } from '../shared/log.ts';
 import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
 import { countedSince, kitchen, leftNow, purchase, putAway, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type Lack, type LeftNow, type LessInBox, type OpenMeal, type Portion, type Thaw } from '../shared/stock.ts';
-import { clockNow, type Source } from '../shared/today.ts';
+import { clockNow, howOf, partsOf, type How, type Source } from '../shared/today.ts';
 import { dueOn, lowText, supplyOf, takenOn, type Due, type MealFat, type Supply } from '../shared/supplements.ts';
 import { Store, type RecipeView } from './db.ts';
 import { StoreError, Tables, Watched, clean, parse, type Row, type Sql } from './tables.ts';
@@ -67,7 +67,7 @@ const restSchema = z.object({
 export type BoxOf = { title: string; days: number | null };
 export type Moved = { food: string; meal: { id: string; title: string; date: string } };
 /** What Today shows besides the plan, worked out from the pantry. */
-export type Ahead = { /** By meal. */ lacks: Record<string, Lack[]>; thaw: Thaw[] };
+export type Ahead = { /** By meal. */ lacks: Record<string, Lack[]>; /** How much work a meal is, by meal. */ how: Record<string, How>; thaw: Thaw[] };
 export type PrepView = { to_cook: ToCook[]; components: PrepRecipe[]; home: Record<string, Amount | null>; empty: string[] };
 
 /** `days` is what happened on the last days, newest first, only from the first day it was taken. */
@@ -173,9 +173,20 @@ export class Plan extends Tables {
   /** For Today: what is missing for its open meals, and what comes out of the freezer for tomorrow. */
   ahead(): Ahead {
     const now = today();
-    const mine = new Set(this.mealsBetween(now, now).map((m) => m.id));
-    const { lacks, thaw } = this.calculate(this.lookup(), []);
-    return { thaw, lacks: Object.fromEntries(Object.entries(lacks).filter(([id]) => mine.has(id)).map(([id, by]) => [id, Object.values(by).flat()])) };
+    const look = this.lookup();
+    const open = this.mealsBetween(now, now).map((m) => this.mealView(m, look, true)).filter((m) => !m.eaten);
+    const kitchen = this.calculate(look, []);
+    const by = <T>(get: (m: MealView) => T | undefined) => Object.fromEntries(open.flatMap((m): [string, T][] => { const x = get(m); return x === undefined ? [] : [[m.id, x]]; }));
+    return {
+      thaw: kitchen.thaw,
+      lacks: by((m) => kitchen.lacks[m.id] && Object.values(kitchen.lacks[m.id]!).flat()),
+      how: by((m) => {
+        if (!m.recipe.items.some((i) => i.amount > 0)) return;
+        // A box that is too small: the rest is cooked.
+        const sources = this.sourcesOf(m, look, kitchen);
+        return kitchen.fresh[m.id]?.length ? 'cook' : howOf(partsOf(m, sources), sources);
+      }),
+    };
   }
 
   /** With `before`, only what was eaten before that day comes off. */
@@ -438,17 +449,22 @@ export class Plan extends Tables {
     const view = this.mealView(meal, look, true);
     if (!view.recipe.items.length) return view;
     const kitchen = this.calculate(look, []);
-    const { boxes, foods, rest, along, lacks } = kitchen;
+    const { rest, along, lacks } = kitchen;
     const fresh = (kitchen.fresh[id] ?? []).map(({ component_id, ...f }): Fresh => ({ ...f, recipe: this.named(component_id, look) }));
     const cooked = this.portionsOf(meal, view.eaten ? view.recipe.items : [], look, kitchen);
-    const sources = Object.fromEntries(view.recipe.items.map((i): [string, Source] => {
+    const sources = this.sourcesOf(view, look, kitchen);
+    return { ...view, ...(!view.eaten && { sources, lacks: lacks[id] ?? {}, fresh }), along: along[id] ?? [], recipe: { ...view.recipe, cooked, rest: rest[id] ?? {} } };
+  }
+
+  /** Where each food of a meal comes from. */
+  private sourcesOf(view: MealView, look: Look, { boxes, foods }: Kitchen): Record<string, Source> {
+    return Object.fromEntries(view.recipe.items.map((i): [string, Source] => {
       const c = i.component_id ? look.recipe(i.component_id) : undefined;
       const s = c?.steps.reduce((n, x) => n + (x.timer_s ?? 0), 0);
       const lots = foods.find((f) => f.ingredient_id && f.ingredient_id === i.ingredient_id)?.lots.filter((l) => l.left !== 0 && l.level !== 'empty') ?? [];
-      const from = i.component_id ? boxes[id]?.[i.key] : lots.find((l) => l.place !== 'freezer') ?? lots[0];
+      const from = i.component_id ? boxes[view.id]?.[i.key] : lots.find((l) => l.place !== 'freezer') ?? lots[0];
       return [i.key, { place: from?.place ?? null, use_by: from?.use_by ?? null, reheat: c?.component?.reheat ?? '', cook_min: s ? Math.ceil(s / 60) : null }];
     }));
-    return { ...view, ...(!view.eaten && { sources, lacks: lacks[id] ?? {}, fresh }), along: along[id] ?? [], recipe: { ...view.recipe, cooked, rest: rest[id] ?? {} } };
   }
 
   /** What a meal takes out of weighed boxes. For `eaten` foods also when the box was counted again since: the count no longer says from which box. */

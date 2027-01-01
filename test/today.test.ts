@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { Store } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { addDays, today } from '../shared/plan.ts';
-import { barOf, clockNow, everyDay, inShort, nextMeal, partsOf, placeInDay } from '../shared/today.ts';
+import { barOf, clockNow, doneText, everyDay, howText, inShort, nextMeal, partsOf, placeInDay, wordOf } from '../shared/today.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -32,6 +32,29 @@ test('with a box it is reheated, without one it is cooked', () => {
   assert.deepEqual(short(), ['reheat l 3', 'cook e 1']);
   assert.equal(plan.meal('m').sources!.l!.place, 'fridge');
   assert.ok(plan.meal('m').sources!.l!.use_by);
+});
+
+test('the list says how much work a meal is, and the next one what to do with each food', () => {
+  const words = () => { const m = plan.meal('m'); return partsOf(m, m.sources!).flatMap((p) => p.items.map((i) => wordOf(p, i, m.sources![i.key]))); };
+  const how = () => plan.ahead().how.m;
+  meal({ recipe_id: 'egg-lentils' });
+  assert.deepEqual([how(), words()], ['cook', ['Cook', 'Cook']]);
+  box();
+  // The egg is left out, so only the box is left to warm.
+  plan.change([{ kind: 'meal', id: 'm', base_version: 1, data: { changes: [{ key: 'e', amount: 0 }] } }]);
+  assert.deepEqual([how(), words()], ['warm', ['Warm']]);
+  const lot = plan.kitchen().foods.find((f) => f.component_id === 'cooked-lentils')!.lots[0]!;
+  plan.change([{ kind: 'stock', id: lot.id, base_version: lot.version, data: { place: 'freezer' } }]);
+  assert.deepEqual([how(), words()], ['warm', ['Thaw']]);
+  // More than the box has: the rest is cooked.
+  plan.change([{ kind: 'meal', id: 'm', base_version: 2, data: { changes: [{ key: 'e', amount: 0 }, { key: 'l', amount: 200 }] } }]);
+  assert.equal(how(), 'cook');
+  plan.change([{ kind: 'meal', id: 'm', base_version: 3, data: { recipe_id: null, changes: [], items: [{ key: 'e', ingredient_id: 'egg', amount: 1, unit: 'pc' }] } }]);
+  assert.equal(how(), 'nothing');
+  plan.change([{ kind: 'eaten', id: 'm', data: { status: 'eaten' } }]);
+  assert.equal(how(), undefined);
+  assert.deepEqual([howText('cook', 25), howText('cook'), howText('warm'), howText('nothing', 25)], ['25 min', 'to cook', 'only to warm', 'nothing to cook']);
+  assert.equal(doneText(['eaten', 'dropped', 'eaten', 'skipped', 'done']), '2 eaten, 1 done, 1 skipped, 1 not needed');
 });
 
 test('what is left out has no part, and what is added comes at serving', () => {
