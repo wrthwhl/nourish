@@ -40,8 +40,8 @@ test('why something is on the list, in a few words', () => {
   assert.deepEqual(briefly({ ...line, buy: null, if_eaten: buy }), ['only if you ate the open meals']);
 });
 
-const T = today();
-const day = (n: number) => addDays(T, n);
+// Asked each time: Cloudflare's clock only starts with the first request.
+const day = (n: number) => addDays(today(), n);
 /** Meals that need eggs, none at home. */
 function trips() {
   const { store, plan } = open(emptySql());
