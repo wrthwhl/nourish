@@ -11,7 +11,7 @@ import { barOf, everyDay, inShort, nextMeal, placeInDay } from '../../shared/tod
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { ApiError, NEEDS, isOffline, post, useData, useDraft, useNet } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
-import { ConfirmCard } from './confirm.tsx';
+import { ConfirmCard, Yesterday } from './confirm.tsx';
 import { MealList, entriesOf } from './meals.tsx';
 import { LoggedLater } from './offline.tsx';
 import { withWaiting } from './waiting.ts';
@@ -209,6 +209,7 @@ export function DayPage({ date }: { date: string }) {
       {!(now && day.type) && type}
       {message && <p class="bad" role="alert">{message}</p>}
       {now && day.meals.length > 0 && <SoFar day={day} />}
+      {now && <Yesterday meals={week.open} reload={[path]} />}
       {(!next || urgent) && suggested}
       {now && <NextMeal day={day} reload={path} />}
       {next && !urgent && suggested}

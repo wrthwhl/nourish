@@ -54,6 +54,10 @@ test('a meal only comes off the stock when it is confirmed', () => {
   assert.ok(totalKcal() > 0);
   assert.equal(plan.kitchen().open.length, 1);
   assert.throws(() => plan.change([eaten('next')]), /still to come/);
+  plan.change([{ kind: 'eaten', id: 'next', data: { status: 'skipped' } }]);
+  assert.deepEqual(food().needed, [], 'skipped ahead, it needs nothing any more');
+  plan.change([{ kind: 'eaten', id: 'next', base_version: 1, data: null }]);
+  assert.deepEqual(food().needed, [{ unit: 'pc', amount: 4 }]);
   assert.throws(() => plan.change([eaten('nothing')]), /No meal/);
 });
 
