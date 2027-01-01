@@ -329,6 +329,15 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 **Titles of meals** (Dec 27): two different coffees were both called "Coffee".
 - [x] Rules for Claude on when a meal needs its own title, what goes in and when to change it, in the app and the connector (`TITLES` in `server/ask.ts`). Food logged outside the plan can get one too
 
+## Small points from the story review (Jan 1)
+- [x] "Please count again" is gone once more of that food was bought or counted
+- [x] After "Put into the pantry" the shopping list says what went in
+- [x] An estimate says that nothing comes off the pantry
+- [x] A meal, task or "Ate something" of today keeps Today marked in the menu
+- [x] Suggestions write "Seared chicken, 180 g raw weight", not "180 g raw Seared chicken"
+- [x] Reminders: on a computer the page says "This computer", and blocked notifications say at once where to allow them
+- [x] Folded lists and links in lists are at least 44 px high to tap
+
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)
 - [x] README, demo with a made-up kitchen, license, tests on GitHub

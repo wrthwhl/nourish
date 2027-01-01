@@ -409,7 +409,11 @@ function Done({ path, reload, date }: { path: string; reload: string; date?: str
 
 const lines = (m: MealView | null) => {
   if (!m) return new Map<string, string>();
-  const out = new Map(m.recipe.items.filter((i) => i.amount > 0).map((i) => [i.key, `${amountText(m, i.key)} ${m.recipe.names[i.key]}`]));
+  type Item = MealView['recipe']['items'][number];
+  const name = (i: Item) => m.recipe.names[i.key]!;
+  // Nobody weighs cooked chicken raw: then it says that this is its weight before cooking.
+  const text = (i: Item) => (i.component_id && (i.state === 'raw' || i.state === 'dry') && i.unit === 'g' ? `${name(i)}, ${amountText(m, i.key)} weight` : `${amountText(m, i.key)} ${name(i)}`);
+  const out = new Map(m.recipe.items.filter((i) => i.amount > 0).map((i) => [i.key, text(i)]));
   if (m.estimate) out.set('/estimate', `Estimate: ${shown(m.macros, 'kcal')} kcal, ${shown(m.macros, 'protein_g')} g protein`);
   if (m.note) out.set('/note', `Note: ${m.note}`);
   return out;
