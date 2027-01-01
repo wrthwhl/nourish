@@ -169,6 +169,16 @@ Part B, live since Dec 23:
 - [x] A part of a box can be frozen, the rest stays in the fridge (Jan 1)
 - [ ] One box per ingredient by default, mixed only if quality does not suffer, amounts kept economical
 
+**Cooking ahead within a meal** (Jan 1, from the story review)
+- [x] Food without a box is never "warmed": its cooking steps come first in the steps of the meal. Also when the box is too small, then only the rest is cooked
+- [x] One pot for this meal and the later ones it keeps for, one amount per step. "For 3 meals" is preselected, "Only this meal" is one tap
+- [x] The size of the pot can be changed in the step. The plate stays as planned, the rest goes into the box
+- [x] The pot is weighed once, right after its last step. Skipped: the plate is given as a share ("a bit more than a third"), never as a guessed weight
+- [x] Not weighed: once the meal is ticked, the app asks for the rest ("Rest of the lentils: 100 g dry") and puts it into the pantry after a tap. Its cooked weight stays unknown
+- [x] A skipped meal hands its pot to the next one that needs it, and the app says which
+- [ ] Take single meals out of the pot, and say where the rest goes when more or less was cooked
+- [ ] Boxes for any food cooked on top, such as salmon, and boxing it after eating
+
 ## 5. Today view with basic food log
 Part A, live since Dec 23:
 - [x] Today opens the next meal: cook, reheat, take out or add at serving, longest job first. Ticks only mean "ready" and stay on the phone

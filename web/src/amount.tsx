@@ -1,5 +1,5 @@
 // The amounts of one planned meal: changed the same way on its page and while cooking. They never change the recipe.
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { MealView } from '../../server/plan.ts';
 import { formatAmount } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
@@ -60,6 +60,28 @@ export function MealAmount({ meal, item, save, used }: { meal: MealView; item: I
       <button class="primary">Save</button>
       {!out && <button type="button" class="link" onClick={() => done(0)}>{isAdded(item.key) ? 'Remove' : 'Leave out'}</button>}
       {original !== undefined && <button type="button" class="link" onClick={() => done(null)}>As in recipe</button>}
+      <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
+    </form>
+  );
+}
+
+/** How much goes into a pot that is for later meals too. Grams of its main ingredient, the rest follows. */
+export function PotAmount({ name, text, amount, used, save }: { name: string; text: string; amount: number; used: () => void; save: (g: number) => void }) {
+  const [draft, setDraft] = useState<string>();
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.select(), [draft === undefined]);
+  if (draft === undefined) return <button class="amount" aria-label={`Change amount of ${name}`} onClick={() => setDraft(String(+amount.toFixed(1)))}>{text}</button>;
+  return (
+    <form class="amount-form" onSubmit={(e) => {
+      e.preventDefault();
+      const n = parseNumber(draft);
+      if (!n) return;
+      save(n);
+      used();
+      setDraft(undefined);
+    }}>
+      <input class="number" inputMode="decimal" ref={input} aria-label="Amount in g, for the whole pot" value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> g
+      <button class="primary">Save</button>
       <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
     </form>
   );

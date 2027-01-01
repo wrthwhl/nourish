@@ -1,6 +1,6 @@
 // Marks planned meals as eaten or skipped. Only then do they come off the stock.
 import { useEffect, useState } from 'preact/hooks';
-import type { AfterMeal, MealView } from '../../server/plan.ts';
+import type { AfterMeal, MealView, Moved } from '../../server/plan.ts';
 import { formatAmount, formatFood } from '../../shared/amounts.ts';
 import { addDays, today } from '../../shared/plan.ts';
 import type { PlanChangeInput } from '../../shared/schema.ts';
@@ -19,6 +19,7 @@ export type Ticked = { title: string; date: string; version?: number };
 export function useConfirm(reload: string[], meal: (id: string) => Ticked, link = false) {
   const { message, busy: locked, run, change } = useChange('kitchen', ...reload);
   const [done, setDone] = useState<{ ids: string[]; title: string }>();
+  const [moved, setMoved] = useState<Moved[]>([]);
   const tick = async (all: string[], status: Tick['status']) => {
     // A second tap on the same meal.
     const ids = all.filter((id) => !isOnItsWay(id));
@@ -28,20 +29,29 @@ export function useConfirm(reload: string[], meal: (id: string) => Ticked, link 
     const known = ids.map((id): Tick => ({ kind: 'tick', id, status, at, ...meal(id) }));
     feel('tick');
     setDone(undefined);
+    setMoved([]);
     const saved = atOnce(ids.map((id) => ({ id, status, at })), () => run('plan', { changes: ids.map((id): PlanChangeInput => ({ kind: 'eaten', id, data: { status } })) }, () => later(...known)));
     offerUndo(`${status === 'eaten' ? 'Eaten' : 'Skipped'}: ${name}`, saved, async () => {
       if (!(await saved)) return;
       const problem = await afterTicks(() => takeBack(ids, reload));
-      if (!problem) setDone(undefined);
+      if (!problem) { setDone(undefined); setMoved([]); }
       return problem;
     }, link && status === 'eaten' && ids.length === 1 ? `/meal/${ids[0]}` : undefined);
-    if ((await saved) === true && status === 'eaten') setDone({ ids, title: `${name}: eaten` });
+    if ((await saved) !== true) return;
+    if (status === 'eaten') setDone({ ids, title: `${name}: eaten` });
+    // A pot for later meals does not vanish with the meal that was to cook it.
+    else if (ids.length === 1) setMoved(await load<Moved[]>(`moved/${ids[0]}`).catch(() => []));
   };
   const then = (...changes: PlanChangeInput[]) => {
     setDone(undefined);
     return change(...changes);
   };
-  const result = done && <Left key={done.ids.join()} {...done} link={link} reload={reload} close={() => setDone(undefined)} />;
+  const result = moved.length ? (
+    <div class="ask" role="status">
+      {moved.map((m) => <p key={m.food}>{m.food}: now cooked with <Link to={`/meal/${m.meal.id}`}>{m.meal.title}</Link>, {shortDate(m.meal.date)}.</p>)}
+      <button class="link" onClick={() => setMoved([])}>OK</button>
+    </div>
+  ) : done && <Left key={done.ids.join()} {...done} link={link} reload={reload} close={() => setDone(undefined)} />;
   return { eat: (ids: string[]) => tick(ids, 'eaten'), skip: (id: string) => tick([id], 'skipped'), change: then, locked, message, result };
 }
 

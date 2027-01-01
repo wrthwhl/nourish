@@ -26,8 +26,10 @@ type Cooking = {
   amount?: (i: Item, used: () => void) => ComponentChildren; below?: (i: Item, used: () => void) => ComponentChildren; message?: string;
   /** Cooked together with this meal and put away. */
   along?: Along[];
+  /** What belongs to this step besides, such as weighing a pot. */
+  atStep?: (index: number, last: boolean) => ComponentChildren;
 };
-export function Cook({ recipe, home, servings, progress, update, amount, below, message, along = [] }: Cooking) {
+export function Cook({ recipe, home, servings, progress, update, amount, below, message, along = [], atStep }: Cooking) {
   const awake = useScreenOn();
   const [view, setView] = useState<View>('step');
   const all = recipe.steps.map((_, i) => i);
@@ -139,6 +141,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
           </div>
         )}
         {nowAlong.map((a) => <CookAlong key={a.component_id} along={a} recipe={recipe} servings={servings} />)}
+        {atStep?.(index, last)}
         {last && along.map((a) => <PutAway key={a.component_id} along={a} />)}
         {step.phase === 'store' && recipe.component && <><WeighCard recipe={recipe} servings={servings} open /><Storage component={recipe.component} /></>}
         {coming && (
@@ -166,7 +169,8 @@ const VIEWS: [View, string][] = [['step', 'Step'], ['items', 'Ingredients'], ['s
 
 /** All ingredients with this meal's amounts, to tick off. */
 function Checklist({ recipe, servings, progress, update, amount, below, along = [] }: Omit<Cooking, 'home' | 'message'>) {
-  const items = recipe.items.filter((i) => i.amount > 0);
+  // Food cooked in these steps stands here with what goes into its pot.
+  const items = recipe.items.filter((i) => i.amount > 0 && recipe.share?.[i.key] === undefined);
   const hand = (i: Item) => () => update((now) => ({ used: tickOff(now.used, i.key) }));
   return (
     <>
