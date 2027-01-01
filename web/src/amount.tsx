@@ -32,7 +32,7 @@ export function useMealEdit(meal: MealView) {
 type Save = (key: string, amount: number | null) => Promise<boolean>;
 
 /** Shows the amount. A tap opens it for typing. `used`: an amount was typed and saved, so the food is in the pan. */
-export function MealAmount({ meal, item, save, used }: { meal: MealView; item: Item; save: Save; used?: () => void }) {
+export function MealAmount({ meal, item, pan, save, used }: { meal: MealView; item: Item; /** More than that is in the pan. */ pan?: number; save: Save; used?: () => void }) {
   const [draft, setDraft] = useDraft<string | undefined>(`meal/${meal.id}/${item.key}`, undefined);
   const input = useRef<HTMLInputElement>(null);
   const editing = draft !== undefined;
@@ -49,7 +49,7 @@ export function MealAmount({ meal, item, save, used }: { meal: MealView; item: I
     setDraft(undefined);
     return true;
   };
-  if (draft === undefined) return <button class="amount" aria-label={`Change amount of ${meal.recipe.names[item.key]}`} onClick={() => setDraft(String(+(out ? original ?? 0 : item.amount * factor).toFixed(factor === 1 ? 2 : 0)))}>{out ? 'left out' : part ? itemAmount(meal.recipe, item, meal.servings) : amountText(meal, item.key)}</button>;
+  if (draft === undefined) return <button class="amount" aria-label={`Change amount of ${meal.recipe.names[item.key]}`} onClick={() => setDraft(String(+(pan ?? (out ? original ?? 0 : item.amount * factor)).toFixed(factor === 1 ? 2 : 0)))}>{pan !== undefined ? formatAmount(pan, item.unit) : out ? 'left out' : part ? itemAmount(meal.recipe, item, meal.servings) : amountText(meal, item.key)}</button>;
   return (
     <form class="amount-form" onSubmit={(e) => {
       e.preventDefault();

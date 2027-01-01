@@ -70,6 +70,7 @@ export function createApp({ store, plan, reminders, notices, talk, purse, ear }:
   });
   app.get('/api/changes/:page{plan|targets|pantry|supplements}/:date?', (c) => c.json(plan.done(c.req.param('page') as Page, c.req.param('date'))));
   app.get('/api/moved/:id', (c) => c.json(plan.moved(c.req.param('id'))));
+  app.get('/api/box/:state{raw|dry}/:id', (c) => c.json(plan.box(c.req.param('id'), c.req.param('state'))));
   app.post('/api/rest', async (c) => {
     plan.putAway(await body(c));
     return c.json({ ok: true });
