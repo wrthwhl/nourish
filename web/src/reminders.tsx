@@ -5,7 +5,7 @@ import { load, useData } from './data.ts';
 import { Link } from './nav.tsx';
 import { CopiesCard } from './offline.tsx';
 import { Back, useChange } from './plan.tsx';
-import { canPush as can, turnOnPush } from './push.ts';
+import { blocked, canPush as can, isPhone, turnOnPush } from './push.ts';
 import { AlarmTest, forgetTest } from './timers.tsx';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Europe/Zurich' });
@@ -56,6 +56,7 @@ export function RemindersPage() {
 
   if (!data) return <><Back to="/more" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p><CopiesCard /></>;
   const on = !!here && data.phones.includes(here);
+  const no = can && Notification.permission === 'denied';
   const { test } = data;
   return (
     <>
@@ -63,7 +64,7 @@ export function RemindersPage() {
       <h1>Reminders</h1>
       {(message || problem) && <p class="bad" role="alert">{message || problem}</p>}
       <section class="card">
-        <h2>This phone</h2>
+        <h2>{isPhone() ? 'This phone' : 'This computer'}</h2>
         {!can ? <p>This browser cannot show reminders.</p> : on ? (
           <>
             <p>Reminders are on.</p>
@@ -71,8 +72,8 @@ export function RemindersPage() {
           </>
         ) : (
           <>
-            <p>Reminders are off.</p>
-            <button class="primary" disabled={busy || turning || here === undefined} onClick={turnOn}>Turn on</button>
+            <p>{no && !problem ? blocked() : 'Reminders are off.'}</p>
+            <button class={no ? '' : 'primary'} disabled={busy || turning || here === undefined} onClick={turnOn}>Turn on</button>
           </>
         )}
       </section>

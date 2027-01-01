@@ -18,6 +18,7 @@ import { Pick } from './stock.tsx';
 const g = (n: number) => formatAmount(n, 'g');
 
 /** `rest`: only the part of a meal's food that is put away, not a batch of its own. */
+type Stored = { place: Place; use_by: string };
 type Extra = { draft?: string; rest?: boolean; onSaved?: (id: string) => void };
 /** On the recipe it opens with a tap, in the last step of cooking it is already open. A prep session keeps what was saved itself (`onSaved`). */
 export function WeighCard({ recipe, servings, open = false, ...extra }: { recipe: PrepRecipe; servings: number; open?: boolean } & Extra) {
@@ -34,15 +35,18 @@ function Weigh({ recipe, basis, draft = '', rest = false, onSaved }: { recipe: P
   const [into, setInto] = useDraft(`${field}/in`, basis === null ? '' : String(basis));
   const [cooked, setCooked] = useDraft(`${field}/out`, '');
   const [second, setSecond] = useDraft<string | undefined>(`${field}/second`, undefined);
-  const [place, setPlace] = useState<Place>('fridge');
-  const [useBy, setUseBy] = useDraft(`${field}/by`, c.fridge_days === null ? '' : addDays(today(), c.fridge_days));
+  const keeps = c.fridge_days === null ? '' : addDays(today(), c.fridge_days);
+  /** Each box has its own place and date. */
+  const [stored, setStored] = useDraft<Stored[]>(`${field}/stored`, [{ place: 'fridge', use_by: keeps }, { place: 'fridge', use_by: keeps }]);
   const dish = isDish(recipe);
   const pot = usePot(recipe, field);
   const [wrong, setWrong] = useState('');
   const [saved, setSaved] = useState<string>();
   const name = recipe.names[c.main_item];
-  if (saved) return <Weighed id={saved} recipe={recipe} again={() => { pot.reset(); setCooked(''); setSecond(undefined); setSaved(undefined); }} />;
+  if (saved) return <Weighed id={saved} recipe={recipe} again={() => { pot.reset(); setCooked(''); setSecond(undefined); setStored(stored.map(() => ({ place: 'fridge', use_by: keeps }))); setSaved(undefined); }} />;
   const [a, b, two] = [into, cooked, second ?? ''].map(parseNumber);
+  const used = second === undefined ? stored.slice(0, 1) : stored;
+  const store = (i: number, s: Partial<Stored>) => setStored(stored.map((x, at) => (at === i ? { ...x, ...s } : x)));
   return (
     <form class="card weigh" onSubmit={async (e) => {
       e.preventDefault();
@@ -50,11 +54,10 @@ function Weigh({ recipe, basis, draft = '', rest = false, onSaved }: { recipe: P
       const items = dish && !rest ? pot.items(a) : null;
       if (items === undefined) return setWrong('Give an amount for everything that went in.');
       if (second !== undefined && (!two || two >= b)) return setWrong('The second box must weigh less than everything together.');
-      if (place === 'fridge' && !useBy) return setWrong('Give a use-by date.');
+      if (used.some((s) => s.place === 'fridge' && !s.use_by)) return setWrong('Give a use-by date.');
       setWrong('');
       const id = newId();
-      const use_by = place === 'fridge' ? useBy : null;
-      const boxes = (two ? [b - two, two] : [b]).map((cooked_g) => ({ cooked_g, place, use_by }));
+      const boxes = (two ? [b - two, two] : [b]).map((cooked_g, i) => ({ cooked_g, place: stored[i]!.place, use_by: stored[i]!.place === 'fridge' ? stored[i]!.use_by : null }));
       if (await run('weighed', { id, component_id: recipe.id, basis_g: a, cooked_g: b, boxes, items })) (onSaved ?? setSaved)(id);
     }}>
       <h2>{rest ? 'Weigh what you put away' : 'Weigh what you cooked'}</h2>
@@ -64,9 +67,18 @@ function Weigh({ recipe, basis, draft = '', rest = false, onSaved }: { recipe: P
       {second !== undefined && <label class="field">Of that in the second box<span><input class="number" inputMode="decimal" value={second} onInput={(e) => setSecond(e.currentTarget.value)} /> g</span></label>}
       {!rest && <ForMeals id={recipe.id} basis={a} cooked={b} boxes={second !== undefined} />}
       {dish && !rest && <Pot pot={pot} recipe={recipe} portions={a || recipe.base_servings} />}
-      {c.freezer && <label class="field">Freeze it<input type="checkbox" checked={place === 'freezer'} onChange={(e) => setPlace(e.currentTarget.checked ? 'freezer' : 'fridge')} /></label>}
-      {place === 'fridge' && <label class="field">Use by<input type="date" value={useBy} onChange={(e) => setUseBy(e.currentTarget.value)} /></label>}
-      {place === 'fridge' && c.fridge_days === null && <p class="quiet">This recipe has no fridge days yet, so please choose a date.</p>}
+      {used.map(({ place, use_by }, i) => {
+        const which = used.length > 1 ? `${i ? 'Second' : 'First'} box` : '';
+        const weight = !which || !b || !two || two >= b ? '' : `, ${g(i ? two : b - two)}`;
+        return (
+          <div key={i} role="group" aria-label={which || 'The box'}>
+            {which && <p><b>{which}</b>{weight}</p>}
+            {c.freezer && <label class="field">Freeze it<input type="checkbox" checked={place === 'freezer'} onChange={(e) => store(i, { place: e.currentTarget.checked ? 'freezer' : 'fridge' })} /></label>}
+            {place === 'fridge' && <label class="field">Use by<input type="date" value={use_by} onChange={(e) => store(i, { use_by: e.currentTarget.value })} /></label>}
+          </div>
+        );
+      })}
+      {used.some((s) => s.place === 'fridge') && c.fridge_days === null && <p class="quiet">This recipe has no fridge days yet, so please choose a date.</p>}
       {(wrong || message) && <p class="bad" role="alert">{wrong || message}</p>}
       <button class="primary" disabled={busy}>Save</button>{' '}
       <button type="button" class="link" onClick={() => setSecond(second === undefined ? '' : undefined)}>{second === undefined ? 'Split into 2 boxes' : 'Only one box'}</button>
