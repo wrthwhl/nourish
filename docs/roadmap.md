@@ -438,6 +438,8 @@ What the cook flow taught, applied to all other pages: lists instead of cards, o
 - [x] While cooking and on the page of a task there is one yellow button, and Claude's button covers nothing
 - [x] A pack or box no meal uses offers what else to do with it on its own page too
 - [x] The pantry shows peppers and the like in pieces and lets you count them that way
+- [x] Today: a day nobody ticked is one line, old tasks say what their buttons do and stand below the list in the evening, and only food that runs out today or tomorrow is asked about
+- [x] A suggestion the plan has moved on from disappears, and a skipped meal no longer offers to cook it
 
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)

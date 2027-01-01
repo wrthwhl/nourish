@@ -124,11 +124,11 @@ export function LateTasks({ tasks, reload }: { tasks: Task[]; reload: string }) 
       {tasks.map((t) => (
         <div key={t.id}>
           <div>{t.title} <small class="quiet">{shortDate(t.date)}</small></div>
-          <div class="confirm">
+          <div class="confirm wrap">
             {t.about === 'shop' ? <button aria-label={`Bought: ${t.title}`} onClick={() => go('/shopping/all')}>Bought it</button>
               : <button disabled={busy} aria-label={`Done: ${t.title}`} onClick={() => set(t, { status: 'done' })}>Done</button>}
-            <button disabled={busy} aria-label={`Do today: ${t.title}`} onClick={() => set(t, { date: today(), time: null })}>Today</button>
-            <button disabled={busy} aria-label={`Drop: ${t.title}`} onClick={() => set(t, { status: 'dropped' })}>Drop</button>
+            <button disabled={busy} aria-label={`Move to today: ${t.title}`} onClick={() => set(t, { date: today(), time: null })}>Move to today</button>
+            <button disabled={busy} aria-label={`Not needed: ${t.title}`} onClick={() => set(t, { status: 'dropped' })}>Not needed</button>
           </div>
         </div>
       ))}

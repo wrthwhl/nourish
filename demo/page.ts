@@ -29,11 +29,11 @@ async function start() {
   // Every start is a new kitchen: ticks and timers of the one before do not belong to it. Some frames may not store anything.
   try { localStorage.clear(); sessionStorage.clear(); } catch { /* then there is nothing to clear */ }
 
-  const home = kitchen({ schema, thinks: 900, fill: ({ plan }) => plan.change(eatenBefore(ate)) });
+  const home = kitchen({ schema, thinks: 900, fill: ({ plan }) => { if (ate.length) plan.change(eatenBefore(ate)); } });
   if (state.later) {
     off = swissTime(d(state.later.days), state.later.time) - Real.now();
     const meals = state.later.ate.flatMap(([n, slots]) => slots.map((slot) => `${d(n)}-${slot}`));
-    home.plan.change(meals.map((id, n) => ({ kind: 'eaten', id, data: { status: 'eaten', at: new Date(Date.now() - (meals.length - n) * 3_600_000).toISOString() } })));
+    if (meals.length) home.plan.change(meals.map((id, n) => ({ kind: 'eaten', id, data: { status: 'eaten', at: new Date(Date.now() - (meals.length - n) * 3_600_000).toISOString() } })));
   }
   state.fill?.(home.plan, d);
 

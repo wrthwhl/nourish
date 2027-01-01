@@ -131,6 +131,7 @@ export const STATES: Record<string, State> = {
     },
   },
   dates: { ...SHOP, about: 'Entering the dates of what was bought', then: async () => { await basket(); await putAway(); } },
+  yesterday: { about: 'The morning after a day nobody ticked', path: '/', ate: [], later: { days: 1, time: '08:00', ate: [] } },
   forgot: { about: 'The day after a shopping trip nobody ticked', path: '/shopping', later: { days: 2, time: '10:00', ate: [[0, ['dinner']], [1, [...SLOTS, 'dinner']]] } },
   pantry: {
     ...SHOP, about: 'The pantry', path: '/stock',

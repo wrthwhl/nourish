@@ -7,7 +7,7 @@ import type { Dish } from '../../shared/dishes.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { TARGETS, addDays, today, type MealMacros, dayMacros, offTarget } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
-import { barOf, doneText, everyDay, howText, inShort, missingText, nextMeal, placeInDay, toBuyText } from '../../shared/today.ts';
+import { barOf, clockNow, doneText, everyDay, howText, inShort, missingText, nextMeal, placeInDay, toBuyText } from '../../shared/today.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { ApiError, NEEDS, isOffline, post, reloadShown, send, useData, useDraft, useNet } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
@@ -100,7 +100,7 @@ export function PlanPage({ date }: { date?: string }) {
   if (!week) return <><Title>Plan</Title><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const dates = `${dayMonth(week.from)} – ${dayMonth(addDays(week.from, 6))}`;
   const thisWeek = week.days.some((d) => d.date === now);
-  const waiting = planning?.changes.length ?? 0;
+  const waiting = fitting(planning?.changes).length;
   const daily = everyDay(week.days.map((d) => d.meals.filter(isDish).map((m) => m.recipe.title)));
   return (
     <>
@@ -175,7 +175,7 @@ export function DayPage({ date }: { date: string }) {
   const askRef = useRef<HTMLFormElement>(null);
   useEffect(() => askRef.current?.scrollIntoView({ block: 'center' }), [retime?.from, retime?.to]);
   const ahead = useAhead(date === today(), saved);
-  const suggested = (week?.changes ?? []).filter((c) => c.dates.includes(date));
+  const suggested = fitting(week?.changes).filter((c) => c.dates.includes(date));
   const toUse = useToUse(ahead?.unplanned ?? [], suggested);
   const day = week?.days.find((d) => d.date === date);
   if (!week || !day) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
@@ -193,6 +193,9 @@ export function DayPage({ date }: { date: string }) {
       {now && <UseUp of={toUse} reload={[path, 'today']} />}
     </>
   );
+  // In the evening what tomorrow needs comes first, so tasks of past days go below the list.
+  const evening = now && clockNow() >= '18:00';
+  const old = now && <LateTasks tasks={week.late} reload={path} />;
   const byClaude = new Set(week.by_claude);
   const entries = entriesOf(day);
   const next = now ? nextMeal(day.meals) : undefined;
@@ -239,7 +242,7 @@ export function DayPage({ date }: { date: string }) {
       {questions.length > 1 ? <Fold title={`${questions.length} questions`} text={questions.join(' · ')}>{asked}</Fold> : asked}
       {now && day.meals.filter((m) => m.eaten?.status === 'eaten' && m.eaten.version > 0).map((m) => <RestOf key={m.id} id={m.id} reload={[path, 'today']} />)}
       {now && <Fixes reload={[path, 'today']} />}
-      {now && <LateTasks tasks={week.late} reload={path} />}
+      {!evening && old}
       <TakeCard key={date} day={day} reload={path} />
       {retime && entries[retime.from] && (
         <form class="ask" ref={askRef} onSubmit={async (e) => {
@@ -256,6 +259,7 @@ export function DayPage({ date }: { date: string }) {
         move={(from, to) => { const at = placeInDay(entries.map((e) => e.id), list.map((e) => e.id), from, to); return move(at.from, at.to); }}
         info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'}{m.eaten.version === 0 && ', not sent yet'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{!m.eaten && m.id !== next?.id && ahead?.how[m.id] && ` · ${howText(ahead.how[m.id]!, m.time?.start_min, ahead.takes?.[m.id])}`}{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}{!m.eaten && missingText(ahead?.lacks[m.id]).map((t) => <span class="note bad" key={t}>{t}</span>)}{!m.eaten && toBuyText(ahead?.lacks[m.id], '', onDay).map((t) => <span class="note" key={t}>{t}</span>)}{!m.eaten && ahead?.late.find((l) => l.meal_id === m.id)?.foods.map((f) => <span class="note" key={f.name}>{f.name} is past its date by then</span>)}</>}
         add={<>{date <= today() && <Link to={`/day/${date}/ate`}>+ Ate something</Link>}<Link to={`/day/${date}/new`}>+ Meal</Link><Link to={`/day/${date}/task`}>+ Task</Link></>} />
+      {evening && old}
       <LoggedLater date={date} />
       {day.meals.length > 0 && <DayTotal day={saved.days.find((d) => d.date === date)!} />}
       {date >= today() && !suggested.length && day.meals.some((m) => !m.eaten) && offTarget(day.checks).length > 0 && <IntoTarget day={day} ask={!!talk?.ready} />}
@@ -381,7 +385,9 @@ export function NoteCard({ field, title, value, save }: { field: string; title: 
 
 // ---------- suggestions ----------
 
-const titleOf = (c: ChangeView) => (c.current ? inShort(c.meals, c.other) : 'A suggestion no longer fits');
+/** A suggestion the plan has moved on from is no question for anybody. It comes back if the change that did it is undone. */
+export const fitting = (changes: ChangeView[] = []) => changes.filter((c) => c.current);
+const titleOf = (c: ChangeView) => inShort(c.meals, c.other);
 
 /** A suggestion in one line, opened with a tap. */
 export const Fold = ({ title, text, children }: { title: string; text?: string; children: ComponentChildren }) => (
@@ -409,13 +415,13 @@ export function Suggestions({ changes, reload }: { changes: ChangeView[]; reload
   return (
     <>
       {message && <p class="bad" role="alert">{message}</p>}
-      {changes.map((c) => (
+      {fitting(changes).map((c) => (
         <Fold key={c.id} title={titleOf(c)} text={c.reason}>
           {c.other.map((o) => <p key={o}>{o}</p>)}
           <Suggested change={c} />
           <div class="row">
-            {c.current && <button class="primary" disabled={busy} onClick={() => act(c, 'accept')}>Accept</button>}
-            <button class="link" disabled={busy} onClick={() => act(c, 'decline')}>{c.current ? 'Decline' : 'Remove'}</button>
+            <button class="primary" disabled={busy} onClick={() => act(c, 'accept')}>Accept</button>
+            <button class="link" disabled={busy} onClick={() => act(c, 'decline')}>Decline</button>
           </div>
         </Fold>
       ))}

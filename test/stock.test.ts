@@ -405,8 +405,11 @@ test('food no meal uses before its use-by date is named, and can be planned or f
     lot('best', { ingredient_id: 'lentils', amount: 300, unit: 'g', use_by: T, best_before: true }), lot('frozen', { ingredient_id: 'lentils', amount: 300, unit: 'g', use_by: T, place: 'freezer' }),
   ]);
   assert.deepEqual(names(), [['soon', 4], ['far', 300]]);
-  // Today only names what has a day or two left.
+  // Today only names what runs out today or tomorrow.
+  assert.deepEqual(plan.ahead().unplanned, []);
+  const back = plan.change([{ kind: 'stock', id: 'soon', base_version: 1, data: { use_by: addDays(T, 1) } }]);
   assert.deepEqual(plan.ahead().unplanned.map((u) => u.lot_id), ['soon']);
+  plan.change(back);
 
   // Planned with the amount it gives: then nothing is left over.
   const [u] = plan.kitchen().unplanned;

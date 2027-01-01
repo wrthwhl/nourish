@@ -186,7 +186,7 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
   // What was added comes first: it is often there instead of something the recipe has and this meal leaves out.
   const groups = [...new Set([...recipe.items.filter((i) => isAdded(i.key)), ...recipe.items].map((i) => i.group))];
   const note = <NoteCard field={`meal/${meal.id}`} title="Note for this meal" value={meal.note} save={(note) => set({ note })} />;
-  const start = !eaten && (recipe.items.length > 0 || (meal.recipe_id && recipe.steps.length > 0)) && <button class={cooked ? 'link' : 'primary start-cooking'} onClick={() => go(`/meal/${meal.id}/cook`)}>{cooked ? 'Show the steps again' : meal.can_cook ? 'Start cooking' : 'Make it'}</button>;
+  const start = !meal.eaten && (recipe.items.length > 0 || (meal.recipe_id && recipe.steps.length > 0)) && <button class={cooked ? 'link' : 'primary start-cooking'} onClick={() => go(`/meal/${meal.id}/cook`)}>{cooked ? 'Show the steps again' : meal.can_cook ? 'Start cooking' : 'Make it'}</button>;
   const add = !adding && <div class="add-row"><button onClick={() => setAdding(true)}>+ Ingredient</button></div>;
 
   return (
@@ -196,7 +196,7 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
         <div>
           <h1>{recipe.title}</h1>
           <p class="quiet">{meal.role}, {longDate(meal.date)}{meal.recipe_id && <> · <Link to={`/r/${meal.recipe_id}`}>Recipe</Link></>}</p>
-          {!eaten && !cooked && <button class="link" aria-expanded={other} onClick={() => setOther(!other)}>{other ? 'Keep this dish' : meal.recipe_id ? 'Another dish' : 'Pick a dish'}</button>}
+          {!meal.eaten && !cooked && <button class="link" aria-expanded={other} onClick={() => setOther(!other)}>{other ? 'Keep this dish' : meal.recipe_id ? 'Another dish' : 'Pick a dish'}</button>}
         </div>
         {drawn.length > 0 && <Drawing foods={drawn} large />}
       </div>

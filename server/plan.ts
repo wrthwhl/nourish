@@ -211,8 +211,8 @@ export class Plan extends Tables {
         const min = wholeTime(r.steps, r.steps.flatMap((s, i) => (nothingLeft(s.text, r.items) ? [i] : [])));
         return min ? Math.ceil(min) : undefined;
       }),
-      // Only what has a day or two left.
-      unplanned: kitchen.unplanned.filter((u) => u.use_by <= addDays(now, 2)),
+      // Only what runs out today or tomorrow. The rest has time and stands in the pantry.
+      unplanned: kitchen.unplanned.filter((u) => u.use_by <= addDays(now, 1)),
       late: kitchen.late,
       lacks: by((m) => kitchen.lacks[m.id] && Object.values(kitchen.lacks[m.id]!).flat()),
       how: by((m) => {
