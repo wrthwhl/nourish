@@ -361,7 +361,7 @@ test('packs without a date are listed until each has one, is estimated or needs 
     lot('oats', { ingredient_id: 'lentils', amount: 500, unit: 'g' }), lot('oil', { ingredient_id: 'oil', level: 'have' }),
   ]);
   // The fridge first. Nothing used up, no level. The kind is the one of the last pack.
-  assert.deepEqual(plan.kitchen().dates.map((d) => [d.lot_id, d.best, d.fresh]), [['oats', false, true], ['new', true, true]]);
+  assert.deepEqual(plan.kitchen().dates.map((d) => [d.lot_id, d.kind, d.fresh]), [['oats', null, true], ['new', 'best', true]]);
 
   plan.change([{ kind: 'stock', id: 'new', base_version: 1, data: { use_by: addDays(T, 7), best_before: true, date_guess: true } }]);
   assert.deepEqual(ids(), ['oats']);
@@ -382,4 +382,17 @@ test('packs without a date are listed until each has one, is estimated or needs 
   assert.deepEqual(food('lentils').undated, { id: 'lentils', version: version + 1 });
   store.saveIngredient({ id: 'lentils', undated: false }, version + 1);
   assert.equal(ids().length, 3);
+});
+
+test('an estimated use-by date is a limit, like on the pack before', () => {
+  plan.change([eggs('old', 2, T, { use_by: addDays(T, 2) }), eggs('new', 6, T), meal('late', addDays(T, 6), 4)]);
+  assert.equal(plan.kitchen().dates[0]!.kind, 'use');
+  plan.change([{ kind: 'stock', id: 'new', base_version: 1, data: { use_by: addDays(T, 3), best_before: false, date_guess: true } }]);
+  assert.deepEqual([food().lots.find((l) => l.id === 'new')!.date_guess, line('Egg')!.buy!.amount], [true, 4]);
+  // As a best-before date it would still count.
+  plan.change([{ kind: 'stock', id: 'new', base_version: 2, data: { best_before: true } }]);
+  assert.equal(line('Egg'), undefined);
+  // An estimate does not say which kind stands on the next pack.
+  plan.change([eggs('next', 6, T)]);
+  assert.equal(plan.kitchen().dates[0]!.kind, 'use');
 });

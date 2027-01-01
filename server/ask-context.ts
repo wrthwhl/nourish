@@ -47,7 +47,7 @@ function pantry(f: Food, numbers = false): string | null {
     const size = l.cooked_left !== null && f.component?.dish ? `${formatFood(l.left!, 'pc', true)} (${formatAmount(l.cooked_left, 'g')} cooked)`
       : l.cooked_left !== null ? `${formatAmount(l.cooked_left, 'g')} cooked (made from ${formatAmount(l.left!, 'g')} ${f.component?.basis})` : l.left === null ? (l.level === 'low' ? 'running low' : 'have it') : formatFood(l.left, l.unit!, !!f.component_id);
     const late = l.use_by && l.use_by < today();
-    return (numbers && lots.length > 1 ? `pack ${n + 1}: ` : '') + [size, l.place, l.use_by && `${l.date_guess ? 'keeps until about, by own estimate' : l.best_before ? 'best before' : 'use by'} ${l.use_by}${late ? (l.best_before ? ' (over, but may still be good)' : ' (OVER)') : ''}`, l.reserve && 'EMERGENCY PACK',
+    return (numbers && lots.length > 1 ? `pack ${n + 1}: ` : '') + [size, l.place, l.use_by && `${l.best_before ? 'best before' : 'use by'}${l.date_guess ? ' about (own estimate)' : ''} ${l.use_by}${late ? (l.best_before ? ' (over, but may still be good)' : ' (OVER)') : ''}`, l.reserve && 'EMERGENCY PACK',
       f.component && l.needed_by.length && `for ${l.needed_by.map((n) => n.date).join(', ')}`].filter(Boolean).join(', ');
   });
   if (!packs.length) return null;

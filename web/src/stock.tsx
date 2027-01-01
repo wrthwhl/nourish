@@ -76,14 +76,18 @@ export function StockPage() {
   );
 }
 
-const dateText = (l: LotView) => l.date_guess ? `keeps until about ${shortDate(l.use_by!)}, your estimate` : `${l.best_before ? 'best before' : 'use by'} ${shortDate(l.use_by!)}${l.best_before && l.use_by! < today() ? ', check it before use' : ''}`;
+const dateText = (l: LotView) => l.date_guess ? `${l.best_before ? 'best before' : 'use by'} about ${shortDate(l.use_by!)}, your estimate` : `${l.best_before ? 'best before' : 'use by'} ${shortDate(l.use_by!)}${l.best_before && l.use_by! < today() ? ', check it before use' : ''}`;
+
+export const KindOfDate = ({ best, disabled, onChange }: { best: boolean; disabled?: boolean; onChange: (best: boolean) => void }) => (
+  <select aria-label="Kind of date" value={best ? 'best' : 'use'} disabled={disabled} onChange={(e) => onChange(e.currentTarget.value === 'best')}><option value="use">Use by</option><option value="best">Best before</option></select>
+);
 
 /** The date on a pack, and which kind it is. */
 export function PackDate({ date, best, disabled, brief, onChange }: { date: string; best: boolean; disabled?: boolean; /** Without the explanation. */ brief?: boolean; onChange: (date: string, best: boolean) => void }) {
   return (
     <>
       <div class="field">
-        <select aria-label="Kind of date" value={best ? 'best' : 'use'} disabled={disabled} onChange={(e) => onChange(date, e.currentTarget.value === 'best')}><option value="use">Use by</option><option value="best">Best before</option></select>
+        <KindOfDate best={best} disabled={disabled} onChange={(b) => onChange(date, b)} />
         <input type="date" aria-label={best ? 'Best before' : 'Use by'} value={date} disabled={disabled} onChange={(e) => onChange(e.currentTarget.value, best)} />
       </div>
       {best && !brief && <p class="quiet">Still counts after this date. Look, smell and taste first.</p>}

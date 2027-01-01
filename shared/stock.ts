@@ -43,7 +43,7 @@ export type Food = {
   unclear: string[];
 };
 /** A pack without a date. */
-export type Undated = { lot_id: string; version: number; key: string; name: string; amount: Amount; rough: boolean; place: Place; /** The last pack of this food with a date had a best-before date. */ best: boolean; /** Put into the pantry today. */ fresh: boolean; /** To say that this food needs no date. */ ingredient: { id: string; version: number } };
+export type Undated = { lot_id: string; version: number; key: string; name: string; amount: Amount; rough: boolean; place: Place; /** Kind of date of the last pack of this food, null without one. */ kind: 'use' | 'best' | null; /** Put into the pantry today. */ fresh: boolean; /** To say that this food needs no date. */ ingredient: { id: string; version: number } };
 export type Line = {
   key: string; ingredient_id: string | null; shopping_id: string | null; name: string;
   /** null when there is no amount, as for oil. */
@@ -509,7 +509,7 @@ export function kitchen(input: KitchenInput): Kitchen {
     if (!ing || ing.undated) return [];
     const last = mine.filter((l) => l.use_by && !l.date_guess).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
     return mine.filter((l) => !l.use_by && !l.level && pool.left.get(l.id)! > 0).map((l) => ({
-      lot_id: l.id, version: l.version, key, name: ing.name, amount: { amount: pool.left.get(l.id)!, unit: l.unit! }, rough: l.rough || pool.left.get(l.id) !== l.amount, place: l.place, best: !!last?.best_before, fresh: day(l.created_at) === now, ingredient: { id: ing.id, version: ing.version },
+      lot_id: l.id, version: l.version, key, name: ing.name, amount: { amount: pool.left.get(l.id)!, unit: l.unit! }, rough: l.rough || pool.left.get(l.id) !== l.amount, place: l.place, kind: last ? (last.best_before ? 'best' : 'use') : null, fresh: day(l.created_at) === now, ingredient: { id: ing.id, version: ing.version },
     }));
   }).sort((a, b) => +b.fresh - +a.fresh || DATED.indexOf(a.place) - DATED.indexOf(b.place) || a.name.localeCompare(b.name));
   const foods = [...byFood].map(([key, mine]): Food => {

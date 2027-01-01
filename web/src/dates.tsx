@@ -6,7 +6,7 @@ import type { Undated } from '../../shared/stock.ts';
 import { ApiError, load, post, save, useData } from './data.ts';
 import { Link } from './nav.tsx';
 import { Back, shortDate, useChange } from './plan.tsx';
-import { PLACE, PackDate, amount } from './stock.tsx';
+import { KindOfDate, PLACE, PackDate, amount } from './stock.tsx';
 import { offerUndo } from './undo.tsx';
 
 const GUESSES: [string, number][] = [['3 days', 3], ['1 week', 7], ['2 weeks', 14]];
@@ -32,13 +32,15 @@ export const MissingDates = ({ list, reload = [] }: { list: Undated[]; reload?: 
 
 function Missing({ of: u, reload }: { of: Undated; reload: string[] }) {
   const { message, busy, change } = useChange('kitchen', ...reload);
-  const [best, setBest] = useState(u.best);
   const [none, setNone] = useState(false);
+  const [picked, setBest] = useState<boolean>();
+  // Like the last pack. Without one an estimate is no limit: a rough guess should not take good food off the plan.
+  const best = picked ?? (none ? u.kind !== 'use' : u.kind === 'best');
   const [wrong, setWrong] = useState('');
   const date = async (use_by: string, guess = false) => {
     setWrong('');
-    const ok = await change({ kind: 'stock', id: u.lot_id, base_version: u.version, data: { use_by, best_before: guess || best, date_guess: guess } });
-    if (ok) offerUndo(`${u.name}: ${guess ? 'about' : best ? 'best before' : 'use by'} ${shortDate(use_by)}`, Promise.resolve(true), async () => {
+    const ok = await change({ kind: 'stock', id: u.lot_id, base_version: u.version, data: { use_by, best_before: best, date_guess: guess } });
+    if (ok) offerUndo(`${u.name}: ${best ? 'best before' : 'use by'} ${guess ? 'about ' : ''}${shortDate(use_by)}`, Promise.resolve(true), async () => {
       try {
         const lot = (await kitchen()).foods.flatMap((f) => f.lots).find((l) => l.id === u.lot_id);
         if (lot) await post('plan', { changes: [{ kind: 'stock', id: lot.id, base_version: lot.version, data: { use_by: null, best_before: false } }] }, ['kitchen', ...reload]);
@@ -60,8 +62,9 @@ function Missing({ of: u, reload }: { of: Undated; reload: string[] }) {
       {(message || wrong) && <p class="bad" role="alert">{message || wrong}</p>}
       {none ? (
         <>
-          <p class="quiet">How long does it keep? Your estimate:</p>
+          <label class="field">How long does it keep?<KindOfDate best={best} disabled={busy} onChange={setBest} /></label>
           <div class="choice" role="group" aria-label={`Keeps about, ${u.name}`}>{GUESSES.map(([text, days]) => <button key={days} disabled={busy} onClick={() => date(addDays(today(), days), true)}>{text}</button>)}</div>
+          <p class="quiet">{best ? 'Your estimate. It still counts after that.' : 'Your estimate. No meal uses it after that.'}</p>
           <button class="link" disabled={busy} onClick={never}>{u.name} never needs a date</button>
         </>
       ) : <PackDate date="" best={best} disabled={busy} brief onChange={(d, b) => { if (b !== best) setBest(b); else if (d >= '2024') void date(d); }} />}
