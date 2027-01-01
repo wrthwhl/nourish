@@ -8,6 +8,26 @@ import { load } from './data.ts';
 type Move = 'forward' | 'back' | 'next-step' | 'previous-step';
 let show: (path: string) => void = () => {};
 let depth: number = history.state?.depth ?? 0;
+/** How far each page was scrolled when it was left, by depth. The browser would do it too early, while the other page is still shown. */
+const places = new Map<number, number>();
+history.scrollRestoration = 'manual';
+// After loading the app again the browser may do it.
+addEventListener('pagehide', () => { history.scrollRestoration = 'auto'; });
+addEventListener('pageshow', () => { history.scrollRestoration = 'manual'; });
+/** Stops waiting for a page to get long enough. */
+let settle = () => {};
+function scrollBack(y: number) {
+  settle();
+  scrollTo(0, y);
+  if (scrollY >= y - 1) return;
+  // Not everything is loaded yet. As soon as the user does something, the place is theirs.
+  const grows = new ResizeObserver(() => { scrollTo(0, y); if (scrollY >= y - 1) settle(); });
+  const own = ['touchstart', 'wheel', 'keydown', 'pointerdown'];
+  const late = setTimeout(() => settle(), 5000);
+  settle = () => { grows.disconnect(); clearTimeout(late); for (const e of own) removeEventListener(e, settle); settle = () => {}; };
+  for (const e of own) addEventListener(e, settle, { passive: true });
+  grows.observe(document.body);
+}
 
 /** Runs a change of the page inside a transition. style.css says how each kind of move looks. */
 export function transition(move: Move, change: () => void) {
@@ -31,17 +51,24 @@ export function dataFor(path: string): string {
 }
 
 /** Gives the next page a moment to load first, so the title has somewhere to glide to. */
-async function open(path: string, move: Move) {
+async function open(path: string, move: Move, { place, still = false }: { /** Where the page was left. */ place?: number; /** The phone already showed the move, such as after its own back swipe. */ still?: boolean } = {}) {
   await Promise.race([load(dataFor(path)).catch(() => {}), new Promise((ok) => setTimeout(ok, 300))]);
   if (location.pathname !== path) return;
-  transition(move, () => {
-    show(path);
-    if (move === 'forward') scrollTo(0, 0);
-  });
+  const change = () => {
+    // Shown at once, so the page has its height before it is scrolled.
+    flushSync(() => show(path));
+    if (place !== undefined) scrollBack(place);
+    else if (move === 'forward') { settle(); scrollTo(0, 0); }
+  };
+  if (still) change();
+  else transition(move, change);
 }
 
 export function go(path: string) {
   if (path === location.pathname) return;
+  places.set(depth, scrollY);
+  // What was ahead is gone.
+  for (const d of places.keys()) if (d > depth) places.delete(d);
   history.pushState({ depth: ++depth, from: location.pathname }, '', path);
   void open(path, 'forward');
 }
@@ -74,8 +101,9 @@ export function usePath() {
     const onPop = (e: PopStateEvent) => {
       const to = e.state?.depth ?? 0;
       const move = to < depth ? 'back' : 'forward';
+      places.set(depth, scrollY);
       depth = to;
-      void open(location.pathname, move);
+      void open(location.pathname, move, { place: places.get(to) ?? 0, still: e.hasUAVisualTransition });
     };
     addEventListener('popstate', onPop);
     return () => removeEventListener('popstate', onPop);
