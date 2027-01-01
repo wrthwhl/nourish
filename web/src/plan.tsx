@@ -7,7 +7,7 @@ import type { Dish } from '../../shared/dishes.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { TARGETS, addDays, today, type MealMacros, dayMacros, offTarget } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
-import { barOf, doneText, everyDay, howText, inShort, missingText, nextMeal, ofDays, placeInDay, toBuyText } from '../../shared/today.ts';
+import { barOf, doneText, everyDay, howText, inShort, missingText, nextMeal, placeInDay, toBuyText } from '../../shared/today.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { ApiError, NEEDS, isOffline, post, reloadShown, send, useData, useDraft, useNet } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
@@ -107,7 +107,7 @@ export function PlanPage({ date }: { date?: string }) {
       <Turn what="Week" before={`/plan/${addDays(week.from, -7)}`} after={`/plan/${addDays(week.from, 7)}`} title={thisWeek ? 'This week' : dates} small={thisWeek ? dates : undefined} />
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       <ConfirmCard meals={week.open} reload={[weekPath(week.from)]} folded />
-      <Suggestions week changes={week.changes} reload={weekPath(week.from)} />
+      <Suggestions changes={week.changes} reload={weekPath(week.from)} />
       {daily.length > 0 && <p class="quiet daily">Every day: {daily.join(', ')}</p>}
       <ul class="rows days">
         {week.days.map((d) => (
@@ -185,7 +185,7 @@ export function DayPage({ date }: { date: string }) {
   const changes = suggested.filter((c) => c.id !== noticed);
   const spoken = now && talk?.notice?.change?.current ? talk.notice.change : undefined;
   /** What can wait for a tap. Together they are one line, so the list of the day stays on the first screen. */
-  const questions = [...(spoken ? [spoken] : []), ...changes].map((c) => titleOf(c)).concat(now && toUse.title ? [toUse.title] : []);
+  const questions = [...(spoken ? [spoken] : []), ...changes].map(titleOf).concat(now && toUse.title ? [toUse.title] : []);
   const asked = (
     <>
       {spoken && <Notice reload={[path]} />}
@@ -381,8 +381,7 @@ export function NoteCard({ field, title, value, save }: { field: string; title: 
 
 // ---------- suggestions ----------
 
-/** `week`: in the list of the week, where it names its day. */
-const titleOf = (c: ChangeView, week = false) => ofDays(c.current ? inShort(c.meals, c.other) : 'A suggestion no longer fits', week ? c.dates : [], weekday);
+const titleOf = (c: ChangeView) => (c.current ? inShort(c.meals, c.other) : 'A suggestion no longer fits');
 
 /** A suggestion in one line, opened with a tap. */
 export const Fold = ({ title, text, children }: { title: string; text?: string; children: ComponentChildren }) => (
@@ -402,7 +401,7 @@ export const offerBack = (c: ChangeView, reload: string[]) => offerUndo('Changed
 });
 
 /** Open suggestions. */
-export function Suggestions({ changes, reload, week }: { changes: ChangeView[]; reload: string; week?: boolean }) {
+export function Suggestions({ changes, reload }: { changes: ChangeView[]; reload: string }) {
   const { message, busy, run } = useChange(reload);
   const act = async (c: ChangeView, action: string) => {
     if ((await run(`plan-changes/${c.id}/${action}`, {})) && action === 'accept') offerBack(c, [reload]);
@@ -411,7 +410,7 @@ export function Suggestions({ changes, reload, week }: { changes: ChangeView[]; 
     <>
       {message && <p class="bad" role="alert">{message}</p>}
       {changes.map((c) => (
-        <Fold key={c.id} title={titleOf(c, week)} text={c.reason}>
+        <Fold key={c.id} title={titleOf(c)} text={c.reason}>
           {c.other.map((o) => <p key={o}>{o}</p>)}
           <Suggested change={c} />
           <div class="row">

@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { balance } from '../shared/balance.ts';
 import { zero, type Lookup } from '../shared/macros.ts';
 import type { Ingredient, Item, Target } from '../shared/schema.ts';
-import { ofDays } from '../shared/today.ts';
 
 // Made-up values, easy to add up.
 const food = (id: string, kcal: number, protein_g: number) => ({ id, name: id, ...zero(), kcal, protein_g, values_state: 'raw', g_per_pc: null, g_per_tsp: null }) as unknown as Ingredient;
@@ -29,11 +28,4 @@ test('more protein is no problem, and what is not counted does not get worse', (
   const gaps = [{ name: 'spice', reason: 'no values yet', nutrients: ['protein_g' as const] }];
   const unsure = balance({ ...day, gaps }, target({ protein_min: 60, kcal_max: 740 }), parts, look);
   assert.equal(unsure, null, 'less of anything would mean less protein');
-});
-
-test('a suggestion names its days in the week', () => {
-  const d = (date: string) => `d${date.slice(-1)}`;
-  assert.equal(ofDays('Soup for dinner?', [], d), 'Soup for dinner?');
-  assert.equal(ofDays('Soup for dinner?', ['2027-01-04'], d), 'd4: Soup for dinner?');
-  assert.equal(ofDays('Claude suggests 2 changes', ['2027-01-04', '2027-01-06'], d), 'd4 to d6: Claude suggests 2 changes');
 });
