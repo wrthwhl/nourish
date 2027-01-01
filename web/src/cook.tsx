@@ -3,14 +3,14 @@ import { createPortal } from 'preact/compat';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
-import { nothingLeft, stepKeys } from '../../shared/amounts.ts';
+import { nothingLeft, stepKeys, tickOff } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
 import type { Along } from '../../shared/prep.ts';
 import type { Item } from '../../shared/schema.ts';
 import { CookAlong, PutAway, inAll, wholeAt } from './along.tsx';
 import { useData } from './data.ts';
 import { goUp, here, transition, upTo } from './nav.tsx';
-import { PHASE, StepText, Storage, itemAmount, madeFrom, stepsUsing, wholeAmount, type Cookable, type Progress } from './recipe.tsx';
+import { PHASE, StepText, Storage, itemAmount, madeFrom, stepsUsing, wholeAmount, type Cookable, type Progress, type Update } from './recipe.tsx';
 import { clock, startTimer } from './timers.tsx';
 import { WeighCard } from './weigh.tsx';
 
@@ -21,9 +21,9 @@ const isBatch = (p: string) => p === 'batch' || p === 'store';
 
 /** `home` is the page to return to: the recipe, or the planned meal. */
 type Cooking = {
-  recipe: Cookable; home: string; servings: number; progress: Progress; update: (p: Partial<Progress>) => void;
-  /** An amount that can be changed, and what there is to say below it. */
-  amount?: (i: Item) => ComponentChildren; below?: (i: Item) => ComponentChildren; message?: string;
+  recipe: Cookable; home: string; servings: number; progress: Progress; update: Update;
+  /** An amount that can be changed, and what there is to say below it. Whoever corrects an amount has the food in hand: `used` ticks it off. */
+  amount?: (i: Item, used: () => void) => ComponentChildren; below?: (i: Item, used: () => void) => ComponentChildren; message?: string;
   /** Cooked together with this meal and put away. */
   along?: Along[];
 };
@@ -70,6 +70,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
     const rest = (progress.used[key] ?? []).filter((s) => s !== index && s !== -1);
     return { ...progress.used, [key]: on ? [...rest, index] : rest };
   };
+  const used = (i: Item) => () => update((now) => ({ used: tickOff(now.used, i.key, index) }));
   const next = () => {
     if (last) {
       update({ step: 0, used: {}, cooked: true });
@@ -133,7 +134,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
                   {uses.length > 1 && <small> {uses.indexOf(index) + 1} of {uses.length}</small>}
                 </button>
               );
-              return amount ? <div class="use-row" key={i.key}>{tick}{amount(i)}{below?.(i)}{whole[i.key] && <small class="note rest">For this meal. {wholeAmount(i, whole[i.key]!)} in all.</small>}</div> : tick;
+              return amount ? <div class="use-row" key={i.key}>{tick}{amount(i, used(i))}{below?.(i, used(i))}{whole[i.key] && <small class="note rest">For this meal. {wholeAmount(i, whole[i.key]!)} in all.</small>}</div> : tick;
             })}
           </div>
         )}
@@ -166,6 +167,7 @@ const VIEWS: [View, string][] = [['step', 'Step'], ['items', 'Ingredients'], ['s
 /** All ingredients with this meal's amounts, to tick off. */
 function Checklist({ recipe, servings, progress, update, amount, below, along = [] }: Omit<Cooking, 'home' | 'message'>) {
   const items = recipe.items.filter((i) => i.amount > 0);
+  const hand = (i: Item) => () => update((now) => ({ used: tickOff(now.used, i.key) }));
   return (
     <>
       {[...new Set(items.map((i) => i.group))].map((g) => (
@@ -183,8 +185,8 @@ function Checklist({ recipe, servings, progress, update, amount, below, along = 
                     <span class="name">{recipe.names[i.key]}{madeFrom(recipe, i) && <small class="note">{madeFrom(recipe, i)}</small>}{i.note && <small class="note">{i.note}</small>}</span>
                     {!amount && <b>{itemAmount(recipe, i, servings)}</b>}
                   </button>
-                  {amount?.(i)}
-                  {below?.(i)}
+                  {amount?.(i, hand(i))}
+                  {below?.(i, hand(i))}
                   {along.filter((a) => a.key === i.key).map((a) => <small class="note rest" key={a.component_id}>{inAll(recipe, a, servings)}</small>)}
                 </li>
               );

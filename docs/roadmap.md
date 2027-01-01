@@ -2,7 +2,7 @@
 
 What is done, what is open and what comes next. This is the only place that tracks progress. What the app should do, including the user stories, is in [spec.md](spec.md).
 
-Last updated: Dec 26 2026. Marco decides when each stage starts.
+Last updated: Jan 1 2027. Marco decides when each stage starts.
 
 | Stage | What you get | Status |
 |---|---|---|
@@ -198,6 +198,9 @@ Live since Dec 23 (version f826b52e):
 
 Live since Dec 23 (version 591f36ad):
 - [x] The pantry knows best-before and use-by dates apart. Before, food past a best-before date was bought again
+
+**After the review of the user stories** (Marco, Jan 1)
+- [x] Correcting the amount of an ingredient while cooking also ticks it off, in a step and in the list, also for food without steps such as a smoothie
 
 ## 6. Full food log, looking back, offline use
 Three parts, each published on its own.

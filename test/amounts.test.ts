@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatAmount, scale, doubled, nothingLeft, splitText, toGrams, unscale } from '../shared/amounts.ts';
+import { formatAmount, scale, doubled, nothingLeft, splitText, tickOff, toGrams, unscale } from '../shared/amounts.ts';
 
 test('scales from the servings a recipe is written for', () => {
   assert.equal(scale(20, 12, 24), 40);
@@ -49,4 +49,12 @@ test('a step is skipped only when every food in it is left out', () => {
   assert.equal(nothingLeft('Heat the pan.', items), false, 'no food named');
   assert.equal(nothingLeft('Whisk {x}.', items), false, 'an unknown food is not left out');
   assert.equal(nothingLeft('Whisk {e} and scramble.', items, ['e']), false, 'cooked for a later meal');
+});
+
+test('a corrected amount ticks the food: in its step, or all of it', () => {
+  assert.deepEqual(tickOff({ m: [0] }, 'e', 2), { m: [0], e: [2] }, 'the others stay as they are');
+  assert.deepEqual(tickOff({ e: [0] }, 'e', 2), { e: [0, 2] });
+  assert.deepEqual(tickOff({ e: [2] }, 'e', 2), { e: [2] }, 'corrected twice');
+  assert.deepEqual(tickOff({ e: [0] }, 'e'), { e: [-1] }, 'in the list of all ingredients');
+  assert.deepEqual(tickOff({ e: [-1] }, 'e', 2), { e: [-1] }, 'already ticked for all steps');
 });

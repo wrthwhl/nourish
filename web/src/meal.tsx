@@ -19,19 +19,19 @@ import { MealConfirm } from './confirm.tsx';
 import { openTalk, type TalkData } from './talk.tsx';
 import { MealTimeCard } from './task.tsx';
 import { Back, NoteCard, longDate, useChange } from './plan.tsx';
-import { madeFrom, type Progress } from './recipe.tsx';
+import { madeFrom, type Progress, type Update } from './recipe.tsx';
 
 export function MealPage({ id, cooking }: { id: string; cooking: boolean }) {
   const { data: meal, error } = useData<MealView>(`meals/${id}`);
   const [progress, setProgress] = useLocal<Progress>(`meal.${id}`, { servings: 0, step: 0, finishOnly: false, used: {} });
   if (!meal) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const View = meal.can_cook ? Cook : Gather;
-  if (cooking && (meal.can_cook || meal.recipe.items.length)) return <CookMeal View={View} meal={meal} progress={progress} update={(p) => setProgress({ ...progress, ...p })} />;
+  if (cooking && (meal.can_cook || meal.recipe.items.length)) return <CookMeal View={View} meal={meal} progress={progress} update={(p) => setProgress((now) => ({ ...now, ...(typeof p === 'function' ? p(now) : p) }))} />;
   return <Meal meal={meal} error={error} cooked={!!progress.cooked && !meal.eaten && meal.date <= today()} later={() => setProgress({ ...progress, cooked: false })} />;
 }
 
 /** Amounts changed while cooking count for this meal. */
-function CookMeal({ View, meal, progress, update }: { View: typeof Cook; meal: MealView; progress: Progress; update: (p: Partial<Progress>) => void }) {
+function CookMeal({ View, meal, progress, update }: { View: typeof Cook; meal: MealView; progress: Progress; update: Update }) {
   const { message, busy, setAmount } = useMealEdit(meal);
   const { steps } = meal.recipe;
   const text = steps.map((s) => s.text).join();
@@ -42,7 +42,7 @@ function CookMeal({ View, meal, progress, update }: { View: typeof Cook; meal: M
     before.current = { text, steps };
   }, [text]);
   return <View key={text} recipe={meal.recipe} home={`/meal/${meal.id}`} servings={meal.servings} progress={progress} update={update} message={message} along={meal.along?.filter((a) => a.set)}
-    amount={(i) => <MealAmount meal={meal} item={i} save={setAmount} />} below={(i) => <BoxRest meal={meal} item={i} busy={busy} save={setAmount} />} />;
+    amount={(i, used) => <MealAmount meal={meal} item={i} save={setAmount} used={used} />} below={(i, used) => <BoxRest meal={meal} item={i} busy={busy} save={setAmount} used={used} />} />;
 }
 
 /** `cooked`: just cooked, so the question whether it was eaten comes first. `later` puts it back to its place. */
