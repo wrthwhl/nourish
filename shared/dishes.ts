@@ -9,6 +9,12 @@ export type Dish = { id: string; title: string; foods: string[]; macros: Macros;
 
 const good = (l: Food['lots'][number], date: string) => !l.reserve && (!l.use_by || l.best_before || l.use_by >= date);
 
+/** Whether that much more of a food is there on that day, in the unit it is counted in. */
+export const hasSpare = (food: Food | undefined, more: number, unit: Unit, date: string): boolean => {
+  const lots = (food?.lots ?? []).filter((l) => good(l, date));
+  return lots.some((l) => l.level === 'have') || lots.reduce((n, l) => n + (l.unit === unit ? l.spare ?? 0 : 0), 0) >= more;
+};
+
 /** What one serving needs and no pack has to spare on that day. Cooked food that no box has can also be cooked. */
 export function lacking(recipe: Recipe, foods: Map<string, Food>, look: Lookup, date: string): Pick<Dish, 'missing' | 'unsure'> {
   const missing = new Set<string>();

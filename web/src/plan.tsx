@@ -2,12 +2,12 @@
 import { Title, Turn } from './top.tsx';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { ChangeView, DayView, MealView, PlanningView, WeekView } from '../../server/plan.ts';
+import type { Balance, ChangeView, DayView, MealView, PlanningView, WeekView } from '../../server/plan.ts';
 import type { Dish } from '../../shared/dishes.ts';
 import { formatFood } from '../../shared/amounts.ts';
-import { TARGETS, addDays, today, type MealMacros, dayMacros } from '../../shared/plan.ts';
+import { TARGETS, addDays, today, type MealMacros, dayMacros, offTarget } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
-import { barOf, doneText, everyDay, howText, inShort, missingText, nextMeal, placeInDay, toBuyText } from '../../shared/today.ts';
+import { barOf, doneText, everyDay, howText, inShort, missingText, nextMeal, ofDays, placeInDay, toBuyText } from '../../shared/today.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { ApiError, NEEDS, isOffline, post, reloadShown, send, useData, useDraft, useNet } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
@@ -18,7 +18,7 @@ import { withWaiting } from './waiting.ts';
 import { StepText } from './recipe.tsx';
 import { offerUndo } from './undo.tsx';
 import { TakeCard } from './supplements.tsx';
-import { Notice, type TalkData } from './talk.tsx';
+import { Notice, openTalk, type TalkData } from './talk.tsx';
 import { LateTasks } from './task.tsx';
 import { RestOf } from './along.tsx';
 import { NextMore, SoFar, ThawRow, TonightRow, useAhead } from './today.tsx';
@@ -107,7 +107,7 @@ export function PlanPage({ date }: { date?: string }) {
       <Turn what="Week" before={`/plan/${addDays(week.from, -7)}`} after={`/plan/${addDays(week.from, 7)}`} title={thisWeek ? 'This week' : dates} small={thisWeek ? dates : undefined} />
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       <ConfirmCard meals={week.open} reload={[weekPath(week.from)]} folded />
-      <Suggestions changes={week.changes} reload={weekPath(week.from)} />
+      <Suggestions week changes={week.changes} reload={weekPath(week.from)} />
       {daily.length > 0 && <p class="quiet daily">Every day: {daily.join(', ')}</p>}
       <ul class="rows days">
         {week.days.map((d) => (
@@ -185,7 +185,7 @@ export function DayPage({ date }: { date: string }) {
   const changes = suggested.filter((c) => c.id !== noticed);
   const spoken = now && talk?.notice?.change?.current ? talk.notice.change : undefined;
   /** What can wait for a tap. Together they are one line, so the list of the day stays on the first screen. */
-  const questions = [...(spoken ? [spoken] : []), ...changes].map(titleOf).concat(now && toUse.title ? [toUse.title] : []);
+  const questions = [...(spoken ? [spoken] : []), ...changes].map((c) => titleOf(c)).concat(now && toUse.title ? [toUse.title] : []);
   const asked = (
     <>
       {spoken && <Notice reload={[path]} />}
@@ -258,6 +258,7 @@ export function DayPage({ date }: { date: string }) {
         add={<>{date <= today() && <Link to={`/day/${date}/ate`}>+ Ate something</Link>}<Link to={`/day/${date}/new`}>+ Meal</Link><Link to={`/day/${date}/task`}>+ Task</Link></>} />
       <LoggedLater date={date} />
       {day.meals.length > 0 && <DayTotal day={saved.days.find((d) => d.date === date)!} />}
+      {date >= today() && !suggested.length && day.meals.some((m) => !m.eaten) && offTarget(day.checks).length > 0 && <IntoTarget day={day} ask={!!talk?.ready} />}
       <NoteCard field={`day/${date}`} title="Note for the day" value={day.note} save={(note) => set({ note })} />
       <ByClaude key={date} page={`plan/${week.from}`} reload={path} date={date} />
     </>
@@ -332,6 +333,28 @@ function DayTotal({ day }: { day: DayView }) {
   );
 }
 
+const SHORT: Record<Check['nutrient'], string> = { kcal: 'kcal', protein_g: 'g protein', fat_g: 'g fat', carbs_g: 'g carbs' };
+/** A day outside its targets: other amounts, if small ones are enough. Otherwise Claude can be asked. */
+function IntoTarget({ day, ask }: { day: DayView; ask: boolean }) {
+  const path = weekPath(day.date);
+  const { data: found } = useData<{ fix: Balance | null }>(`balance/${day.date}`);
+  const { message, busy, changeUndo } = useChange(path, `balance/${day.date}`);
+  const offline = useNet().offline;
+  if (!found) return null;
+  const data = found.fix;
+  if (!data) return ask && !offline ? <p><button class="link" onClick={() => openTalk(`${longDate(day.date)} is ${offTarget(day.checks).map((c) => `${Math.abs(c.value - (c.state === 'over' ? c.max! : c.min!))} ${SHORT[c.nutrient]} ${c.state}`).join(', ')}. What would bring it into the target?`)}>Ask Claude what would help</button></p> : null;
+  return (
+    <section class="into">
+      <h2>Small changes bring it into the target</h2>
+      {message && <p class="bad" role="alert">{message}</p>}
+      <ul class="rows">
+        {data.lines.map((l) => <li key={l.key}><span class="name">{l.food}<small class="quiet">{l.meal}</small></span><span><b>{l.now}</b> <small class="quiet">instead of {l.was}</small></span></li>)}
+      </ul>
+      <p><button class="link" disabled={busy} onClick={() => changeUndo('Amounts changed', ...data.changes)}>Use these amounts</button></p>
+    </section>
+  );
+}
+
 /** Nothing there yet: one line instead of an empty card. */
 export const Add = ({ what, open }: { what: string; open: () => void }) => <p class="add-row"><button onClick={open}>+ {what}</button></p>;
 
@@ -358,7 +381,8 @@ export function NoteCard({ field, title, value, save }: { field: string; title: 
 
 // ---------- suggestions ----------
 
-const titleOf = (c: ChangeView) => (c.current ? inShort(c.meals, c.other) : 'A suggestion no longer fits');
+/** `week`: in the list of the week, where it names its day. */
+const titleOf = (c: ChangeView, week = false) => ofDays(c.current ? inShort(c.meals, c.other) : 'A suggestion no longer fits', week ? c.dates : [], weekday);
 
 /** A suggestion in one line, opened with a tap. */
 export const Fold = ({ title, text, children }: { title: string; text?: string; children: ComponentChildren }) => (
@@ -378,7 +402,7 @@ export const offerBack = (c: ChangeView, reload: string[]) => offerUndo('Changed
 });
 
 /** Open suggestions. */
-export function Suggestions({ changes, reload }: { changes: ChangeView[]; reload: string }) {
+export function Suggestions({ changes, reload, week }: { changes: ChangeView[]; reload: string; week?: boolean }) {
   const { message, busy, run } = useChange(reload);
   const act = async (c: ChangeView, action: string) => {
     if ((await run(`plan-changes/${c.id}/${action}`, {})) && action === 'accept') offerBack(c, [reload]);
@@ -387,7 +411,7 @@ export function Suggestions({ changes, reload }: { changes: ChangeView[]; reload
     <>
       {message && <p class="bad" role="alert">{message}</p>}
       {changes.map((c) => (
-        <Fold key={c.id} title={titleOf(c)} text={c.reason}>
+        <Fold key={c.id} title={titleOf(c, week)} text={c.reason}>
           {c.other.map((o) => <p key={o}>{o}</p>)}
           <Suggested change={c} />
           <div class="row">

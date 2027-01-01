@@ -5,10 +5,11 @@ import { isDish, measure, servingMacros, type Lookup } from '../shared/macros.ts
 import { withFresh, type Fresh } from '../shared/fresh.ts';
 import { wholeTime } from '../shared/steps.ts';
 import { fits, type Fit } from '../shared/fits.ts';
-import { share, type Use } from '../shared/fix.ts';
-import { homeFirst, lacking, type Dish } from '../shared/dishes.ts';
+import { MOST, share, type Use } from '../shared/fix.ts';
+import { balance, foodKey } from '../shared/balance.ts';
+import { hasSpare, homeFirst, lacking, type Dish } from '../shared/dishes.ts';
 import { migrosChanges, type MigrosView, type OnList } from '../shared/migros.ts';
-import { addDays, batchFor, checkDay, dayMacros, isAdded, mealMacros, mealRecipe, monday, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
+import { addDays, batchFor, checkDay, dayMacros, isAdded, mealMacros, mealRecipe, monday, offTarget, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount, formatFood, nothingLeft, scale } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
 import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
@@ -31,6 +32,8 @@ const dayText = (date: string) => new Date(`${date}T12:00Z`).toLocaleDateString(
 /** `can_cook`: there are steps, also where the week leaves them out. */
 export type MealView = Meal & { can_cook: boolean; /** Whether the meal has its own steps, and whether they still fit its foods. If not, those of the recipe count. */ own_steps: 'used' | 'unfit' | null; /** What was eaten is in `recipe`. */ eaten: Omit<Eaten, 'foods'> | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion>; rest?: Record<string, BoxRest> }; /** Only with a single meal that is still to be eaten. */ sources?: Record<string, Source>; /** Cooked with the meal, because no box has it. Only with a single meal. */ fresh?: Fresh[]; /** Food at home that is past its use-by date by then. Only with a single meal. */ late?: TooLate; /** What is missing at home, by item key. Only with a single meal. */ lacks?: Record<string, Lack[]>; /** Only with a single meal. */ along?: Along[]; from_recipe: Record<string, number> };
 export type DayView = { date: string; type: Day['type']; note: string; version: number | null; target: Target | null; meals: MealView[]; tasks: Task[]; take: Due[]; macros: MealMacros; checks: Check[] };
+/** Amounts that bring a day into its targets, and what they change in words. */
+export type Balance = { changes: PlanChangeInput[]; lines: { key: string; meal: string; food: string; was: string; now: string }[] };
 export type ChangeView = {
   id: string; status: 'open' | 'accepted' | 'declined' | 'undone'; reason: string; created_at: string;
   /** False once something it touches was changed afterwards. */
@@ -778,6 +781,41 @@ export class Plan extends Tables {
     const known = new Map(k.unplanned.map((x) => [x.lot_id, x.item.amount]));
     return fits(u, days, look, this.store.everyRecipe().values(), (g) => (batch ? (g * batch.cooked_g) / batch.basis_g : g)).slice(0, 5)
       .filter((f) => this.trial([f.change], () => this.calculate(this.lookup(), []).unplanned.every((x) => x.item.amount <= (known.get(x.lot_id) ?? 0) + 0.1))).slice(0, 3);
+  }
+  /** Small changes that bring a day into its targets, with nothing new to buy, thaw or cook. null: there are none. Nothing is saved. */
+  balance(date: string): Balance | null {
+    needDate(date);
+    const look = this.lookup();
+    const day = this.week(date, look).days.find((d) => d.date === date)!;
+    if (date < today() || !day.target) return null;
+    const parts = day.meals.filter((m) => !m.eaten && !m.estimate).flatMap((meal) => meal.recipe.items.map((item) => ({ meal, item })));
+    if (!offTarget(day.checks).length) return null;
+    const k = this.calculate(this.lookup(), []);
+    const foods = new Map(k.foods.map((f) => [f.key, f]));
+    // More only of what is there to spare, or is bought or cooked anyway.
+    const coming = new Set([...k.shopping.lines.filter((l) => l.buy).map((l) => l.key), ...k.to_cook.map((t) => `c/${t.component_id}`)]);
+    const noMore = new Set(parts.map((p) => p.item).filter((i) => !coming.has(foodKey(i)) && !hasSpare(foods.get(foodKey(i)), i.amount * MOST, i.unit, date)).map(foodKey));
+    const found = balance(day.macros, day.target, parts, look, noMore);
+    if (!found) return null;
+    const changes = [...Map.groupBy(found, (f) => f.meal)].map(([meal, list]): PlanChangeInput => ({
+      kind: 'meal', id: meal.id, base_version: meal.version,
+      // One after another, because several foods can be in the same meal.
+      data: list.reduce((data, f) => ({ ...data, ...amountChange({ meal: { ...meal, ...data }, item: f.item }, f.amount).data }), {}),
+    }));
+    const lacks = (x: Kitchen) => [...x.thaw.map((t) => `${t.lot_id}/${t.meal.id}`), ...x.shopping.lines.filter((l) => l.buy).map((l) => l.key), ...x.to_cook.map((t) => `c/${t.component_id}`)];
+    const before = new Set(lacks(k));
+    const fits = this.trial(changes, () => !offTarget(this.week(date, this.lookup()).days.find((d) => d.date === date)!.checks).length && lacks(this.calculate(this.lookup(), [])).every((key) => before.has(key)));
+    if (!fits) return null;
+    return {
+      changes,
+      lines: found.map(({ meal, item, amount }) => {
+        const box = meal.recipe.cooked?.[item.key];
+        // As on the scale: cooked grams, if all of it comes from a box.
+        const factor = box && isEnough(item.amount - box.basis_g, item.amount) ? box.cooked_g / box.basis_g : 1;
+        const [was, now] = [item.amount, amount].map((g) => formatAmount(Math.round(g * factor), item.unit)) as [string, string];
+        return { key: `${meal.id}/${item.key}`, meal: meal.role, food: meal.recipe.names[item.key] ?? item.key, was, now };
+      }),
+    };
   }
   /** What the app changed by itself on the last two days and can still be undone. */
   fixes(): { id: string; text: string; meals: string[] }[] {

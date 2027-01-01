@@ -1,7 +1,7 @@
 // Food without a meal: where it could go instead of something similar, so that the day stays as it was. Only sums, taste is up to Marco.
 import { formatFood } from './amounts.ts';
 import { itemMacros, type Lookup, type Totals } from './macros.ts';
-import { checkDay, dayMacros, isAdded, mealMacros, mealRecipe, type Check } from './plan.ts';
+import { checkDay, dayMacros, isAdded, isFine, mealMacros, mealRecipe, type Check } from './plan.ts';
 import type { Eaten, Ingredient, Item, Meal, PlanChangeInput, Recipe, Target } from './schema.ts';
 import type { Unplanned } from './stock.ts';
 
@@ -15,8 +15,8 @@ const MATTERS = 60; // kcal
 const CRUMB = 0.2;
 
 const mainOf = ({ protein_g, fat_g, carbs_g }: Totals) => { const list = [protein_g * 4, fat_g * 9, carbs_g * 4]; return list.indexOf(Math.max(...list)); };
-/** How far a day is from its targets. As in problems.ts, more protein does no harm while the calories have room for it. */
-const off = (checks: Check[]) => checks.filter((c) => !(c.nutrient === 'protein_g' && c.state === 'over' && checks.some((k) => k.nutrient === 'kcal' && k.state !== 'over'))).reduce((n, c) => n + (c.state === 'over' ? c.value - c.max! : c.state === 'under' ? c.min! - c.value : 0), 0);
+/** How far a day is from its targets. */
+const off = (checks: Check[]) => checks.filter((c) => !isFine(c, checks)).reduce((n, c) => n + (c.state === 'over' ? c.value - c.max! : c.state === 'under' ? c.min! - c.value : 0), 0);
 
 /**
  * The best places first. Only for food that can be cooked ahead, such as rice, lentils or chicken: one of them can stand in for another of the same

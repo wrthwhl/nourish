@@ -423,6 +423,8 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Undo for a few seconds after your own changes: a meal moved or removed, another amount, more servings, gym or rest day, another order of the day
 - [x] A new or moved meal goes where it belongs in the day, lunch before dinner. If that day has the same meal already, the app offers to swap the two
 - [x] Another dish for a planned meal in one step, and the list of dishes shows calories, protein and what is missing, with what is at home first. A new meal asks whether to replace the one that is there
+- [x] A day outside its targets offers other amounts when 10% more or less is enough and nothing has to be bought for it. Otherwise one tap asks Claude
+- [x] A suggestion in the list of the week names its day
 
 ## The same rules on every page (Marco, Jan 1)
 What the cook flow taught, applied to all other pages: lists instead of cards, one yellow button, red only where something has to be done, nothing cut off.

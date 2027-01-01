@@ -241,3 +241,26 @@ test('dishes say what they bring and whether their food is free', () => {
   plan.change([{ kind: 'stock', id: 'de', base_version: 1, data: { amount: 10, use_by: addDays(today(), 1) } }]);
   assert.deepEqual(find(M, 'taken').missing, ['Egg'], 'past their date by then');
 });
+
+test('small changes bring a day into its targets, but nothing has to be bought for them', () => {
+  const M = addDays(today(), 2);
+  const at = `${addDays(today(), -1)}T08:00:00.000Z`;
+  const of = () => plan.week(M).days.find((d) => d.date === M)!;
+  plan.change([
+    { kind: 'meal', id: 'l', data: { date: M, role: 'Lunch', items: [item('l', 'lentils', 100, 'g', 'dry')] } },
+    { kind: 'day', id: M, data: { type: 'rest' } },
+    { kind: 'stock', id: 'dl', data: { ingredient_id: 'lentils', amount: 100, unit: 'g', place: 'cupboard', counted_at: at } },
+  ]);
+  const has = of().macros.totals.kcal;
+  const aim = (kcal_min: number | null, kcal_max: number | null) => plan.change([{ kind: 'target', id: `rest/${today()}`, ...(plan.targets().length && { base_version: plan.targets()[0]!.version }), data: { kcal_min, kcal_max } }]);
+  aim(Math.round(has * 1.04), null);
+  assert.equal(plan.balance(M), null, 'only 100 g are there');
+  plan.change([{ kind: 'stock', id: 'dl', base_version: 1, data: { amount: 500 } }]);
+  const more = plan.balance(M)!;
+  assert.deepEqual(more.lines.map((l) => [l.meal, l.food, l.was, l.now]), [['Lunch', 'Beluga lentils', '100 g', '105 g']]);
+  assert.equal(of().meals[0]!.version, 1, 'asking changes nothing');
+  plan.change(more.changes);
+  assert.deepEqual([of().checks[0]!.state, plan.balance(M)], ['ok', null]);
+  aim(null, Math.round(has * 0.5));
+  assert.equal(plan.balance(M), null, 'too far off for small changes');
+});

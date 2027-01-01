@@ -529,3 +529,6 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .going i { display: block; height: 4px; margin-bottom: 4px; border-radius: 4px; background: var(--acc); transform-origin: 0 50%; animation: going linear both; }
 @keyframes going { to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .claude.thinking svg, .talk.thinking svg, .mic.listening { animation: none; } }
+
+.into .rows li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 10px 14px; }
+.into .name small { display: block; }

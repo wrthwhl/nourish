@@ -139,6 +139,11 @@ export const targetFor = (date: string, type: DayType | null, targets: Target[])
 export const TARGETS = [['kcal', 'kcal'], ['protein_g', 'protein'], ['fat_g', 'fat'], ['carbs_g', 'carbs']] as const;
 export type Check = { nutrient: (typeof TARGETS)[number][0]; value: number; min: number | null; max: number | null; state: 'under' | 'ok' | 'over'; /** Something is not counted, so the value may be higher and `under` is the most it can lack. */ at_least?: true };
 
+/** More protein does no harm while the calories have room for it. */
+export const isFine = (c: Check, all: Check[]) => c.state === 'ok' || (c.nutrient === 'protein_g' && c.state === 'over' && all.some((k) => k.nutrient === 'kcal' && k.state !== 'over'));
+/** What is known to be off. With something not counted, too little may still be enough. */
+export const offTarget = (checks: Check[]) => checks.filter((c) => !isFine(c, checks) && !(c.state === 'under' && c.at_least));
+
 /** Compares whole numbers, the way they are shown. */
 export function checkDay({ totals, gaps }: Pick<Macros, 'totals' | 'gaps'>, target: Pick<Target, `${(typeof TARGETS)[number][1]}_${'min' | 'max'}`> | null): Check[] {
   if (!target) return [];

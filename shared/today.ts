@@ -137,6 +137,8 @@ export function placeInDay(all: string[], shown: string[], from: number, to: num
 
 type Changed = { before: { role: string; recipe: { title: string } } | null; after: { role: string; recipe: { title: string } } | null };
 /** A suggestion in one line. `other`: everything but meals. */
+/** `day`: in a list of several days, where it has to say which one it is about. */
+export const ofDays = (title: string, dates: string[], day: (date: string) => string): string => (dates.length ? `${day(dates[0]!)}${dates.length > 1 ? ` to ${day(dates.at(-1)!)}` : ''}: ${title}` : title);
 export function inShort(meals: Changed[], other: string[]): string {
   if (meals.length !== 1 || other.length) return meals.length + other.length > 1 ? `Claude suggests ${meals.length + other.length} changes` : 'Claude suggests a change';
   const { before, after } = meals[0]!;

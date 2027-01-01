@@ -65,6 +65,7 @@ export function createApp({ store, plan, reminders, notices, talk, purse, receip
   app.get('/api/planning', (c) => c.json(plan.planning()));
   app.get('/api/kitchen', (c) => c.json(plan.kitchen(c.req.query('until'))));
   app.get('/api/dishes/:date', (c) => c.json(plan.dishes(c.req.param('date'), c.req.query('instead'))));
+  app.get('/api/balance/:date', (c) => c.json({ fix: plan.balance(c.req.param('date')) }));
   app.get('/api/prep', (c) => c.json(plan.prep()));
   app.get('/api/left/:ids', (c) => {
     const ids = c.req.param('ids').split(',');
