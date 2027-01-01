@@ -119,7 +119,7 @@ export function ShoppingPage({ list: start }: { list?: string }) {
       {!trip && <label class="field">For meals until<input type="date" min={data.today} value={data.until} onChange={(e) => { forget('kitchen?'); setUntil(e.currentTarget.value); }} /></label>}
       {lines.length > 0 && <div class="basket"><div class="bar" aria-hidden="true"><i style={{ width: `${(chosen.length / lines.length) * 100}%` }} /></div><small class="quiet" role="status">{chosen.length} of {lines.length} in the basket</small></div>}
       {groups.map(([s, list]) => <section key={s}>{(groups.length > 1 || s !== 'other') && <h2 class="aisle">{SECTION[s]}</h2>}{rows(list)}</section>)}
-      {chosen.length > 0 && <section class="in-basket"><h2 class="aisle">In the basket</h2>{rows(chosen)}</section>}
+      {chosen.length > 0 && <details class="in-basket"><summary>In the basket ({chosen.length})</summary>{rows(chosen)}</details>}
       {!lines.length && <p class="message">{data.foods.length ? (trip ? 'Nothing to buy on this trip.' : 'Nothing to buy.') : 'Enter what is in your pantry first, then the list shows what is missing.'}</p>}
       <div style={{ marginTop: '12px' }}>
         {adding ? <section class="card"><Pick placeholder="What do you need?" pick={(i) => extra({ ingredient_id: i.id })} other={(name) => extra({ name })} /><button class="link" onClick={() => setAdding(false)}>Cancel</button></section>
@@ -221,6 +221,8 @@ function BoughtForm({ lines, kitchen, trip, reload, close }: { lines: Line[]; ki
     return { text: full ? String(+full.toFixed(1)) : '', unit: want?.unit === 'pc' ? 'pc' : 'g', place: lots.find((x) => !x.reserve)?.place ?? 'fridge' };
   };
   const [typed, setTyped] = useState<Record<string, Typed>>(() => Object.fromEntries(lines.map((l) => [l.key, start(l)])));
+  /** Rows that are being changed. */
+  const [open, setOpen] = useState<string[]>([]);
   const set = (key: string, t: Partial<Typed>) => setTyped({ ...typed, [key]: { ...typed[key]!, ...t } });
   /** "In the pantry: 1 kg Milk, 6 pc Egg" */
   const told = () => {
@@ -246,23 +248,31 @@ function BoughtForm({ lines, kitchen, trip, reload, close }: { lines: Line[]; ki
       <button type="button" class="back" onClick={() => close()}>‹ Back</button>
       <h1>What did you buy?</h1>
       {(message || wrong) && <p class="bad" role="alert">{message || wrong}</p>}
-      {lines.map((l) => {
-        const t = typed[l.key]!;
-        return (
-          <section class="card" key={l.key}>
-            <h2>{l.name}</h2>
-            {!l.ingredient_id ? <p class="quiet">Comes off the list.</p> : leveled(l) ? <p class="quiet">Marked as “have it”.</p> : (
-              <>
-                <div class="field">Amount<span class="row" style={{ minWidth: 0 }}>
-                  <input class="number" inputMode="decimal" aria-label={`Amount of ${l.name}`} value={t.text} onInput={(e) => set(l.key, { text: e.currentTarget.value })} />
-                  <select aria-label="Unit" value={t.unit} onChange={(e) => set(l.key, { unit: e.currentTarget.value as 'g' | 'pc' })}><option>g</option><option>pc</option></select></span></div>
-                <label class="field">Place<select value={t.place} onChange={(e) => set(l.key, { place: e.currentTarget.value as Place })}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select></label>
-              </>
-            )}
-          </section>
-        );
-      })}
-      <button class="primary" disabled={busy} style={{ width: '100%', minHeight: '54px' }}>Put into the pantry</button>
+      <p class="quiet">Tap an amount if you got something else.</p>
+      <ul class="rows">
+        {lines.map((l) => {
+          const t = typed[l.key]!;
+          const counts = l.ingredient_id && !leveled(l);
+          const n = parseNumber(t.text);
+          const shown = counts && (open.includes(l.key) || !n);
+          return (
+            <li key={l.key}>
+              <div class="item">
+                <div class="name"><b>{l.name}</b><small class="note">{!l.ingredient_id ? 'Comes off the list' : leveled(l) ? 'Marked as “have it”' : PLACE[t.place]}</small></div>
+                {counts && !shown && <button type="button" class="amount" aria-label={`Change ${l.name}, ${amount({ amount: n!, unit: t.unit })}`} onClick={() => setOpen([...open, l.key])}>{amount({ amount: n!, unit: t.unit })}</button>}
+              </div>
+              {shown && (
+                <div class="row">
+                  <input class="number" inputMode="decimal" aria-label={`Amount of ${l.name}`} value={t.text} onFocus={(e) => { setOpen([...open, l.key]); e.currentTarget.select(); }} onInput={(e) => set(l.key, { text: e.currentTarget.value })} />
+                  <select aria-label="Unit" value={t.unit} onChange={(e) => set(l.key, { unit: e.currentTarget.value as 'g' | 'pc' })}><option>g</option><option>pc</option></select>
+                  <select aria-label="Place" value={t.place} onChange={(e) => set(l.key, { place: e.currentTarget.value as Place })}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <button class="primary" disabled={busy} style={{ width: '100%', minHeight: '54px', marginTop: '14px' }}>Put into the pantry</button>
     </form>
   );
 }

@@ -7,7 +7,7 @@ import { ApiError, load, post, save, useData } from './data.ts';
 import { Fixes } from './fixes.tsx';
 import { Link } from './nav.tsx';
 import { Back, shortDate, useChange } from './plan.tsx';
-import { KindOfDate, PLACE, PackDate, amount } from './stock.tsx';
+import { KindOfDate, PLACE, amount } from './stock.tsx';
 import { offerUndo } from './undo.tsx';
 
 const GUESSES: [string, number][] = [['3 days', 3], ['1 week', 7], ['2 weeks', 14]];
@@ -30,7 +30,7 @@ export function DatesPage() {
   );
 }
 
-export const MissingDates = ({ list, reload = [] }: { list: Undated[]; reload?: string[] }) => <>{list.map((u) => <Missing key={u.lot_id} of={u} reload={reload} />)}</>;
+export const MissingDates = ({ list, reload = [] }: { list: Undated[]; reload?: string[] }) => <ul class="rows">{list.map((u) => <Missing key={u.lot_id} of={u} reload={reload} />)}</ul>;
 
 function Missing({ of: u, reload }: { of: Undated; reload: string[] }) {
   const { message, busy, run } = useChange('kitchen', 'fixes', ...reload);
@@ -58,19 +58,20 @@ function Missing({ of: u, reload }: { of: Undated; reload: string[] }) {
     else offerUndo(`${u.name} needs no date`, Promise.resolve(true), () => needsDate({ id: u.ingredient.id, version: u.ingredient.version + 1 }, true, reload));
   };
   return (
-    <section class="card undated">
+    <li class="undated">
       <div class="item"><div class="name"><b>{u.name}</b><small class="note">{u.rough && '~'}{amount(u.amount)} · {PLACE[u.place]}</small></div>
-        <button class="link" aria-expanded={none} onClick={() => setNone(!none)}>No date on it?</button></div>
+        {!none && <input type="date" aria-label={`${best ? 'Best before' : 'Use by'}, ${u.name}`} disabled={busy} onChange={(e) => { const d = e.currentTarget.value; if (d >= '2024') void date(d); }} />}</div>
       {(message || wrong) && <p class="bad" role="alert">{message || wrong}</p>}
-      {none ? (
+      <div class="kind"><KindOfDate best={best} disabled={busy} onChange={setBest} /><button class="link" aria-expanded={none} onClick={() => setNone(!none)}>{none ? 'It has a date' : 'No date on it?'}</button></div>
+      {none && (
         <>
-          <label class="field">How long does it keep?<KindOfDate best={best} disabled={busy} onChange={setBest} /></label>
+          <p>How long does it keep?</p>
           <div class="choice" role="group" aria-label={`Keeps about, ${u.name}`}>{GUESSES.map(([text, days]) => <button key={days} disabled={busy} onClick={() => date(addDays(today(), days), true)}>{text}</button>)}</div>
           <p class="quiet">{best ? 'Your estimate. It still counts after that.' : 'Your estimate. No meal uses it after that.'}</p>
           <button class="link" disabled={busy} onClick={never}>{u.name} never needs a date</button>
         </>
-      ) : <PackDate date="" best={best} disabled={busy} brief onChange={(d, b) => { if (b !== best) setBest(b); else if (d >= '2024') void date(d); }} />}
-    </section>
+      )}
+    </li>
   );
 }
 

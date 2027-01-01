@@ -374,6 +374,17 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .end small { display: block; font-weight: 400; }
 .end .link { display: block; margin-left: auto; padding: 0; }
 .stock a { flex-wrap: nowrap; }
+.countable { display: flex; align-items: stretch; }
+.rows .countable a { flex: 1; min-width: 0; }
+.countable .end { flex: none; max-width: 50%; display: block; text-align: right; padding: 8px 14px; background: none; border: 0; font: inherit; color: inherit; }
+.countable .end small { display: block; }
+.count-here { padding: 0 14px 12px; }
+.rows > li > .item { padding: 6px 14px; }
+.rows > li > .item + .row { padding: 0 14px 12px; }
+.undated { padding-bottom: 4px; }
+.undated > :not(.item) { margin-left: 14px; margin-right: 14px; }
+.undated .kind { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+.undated .kind select { padding-left: 0; background: none; border: 0; }
 .stock .name small { display: block; font-weight: 400; }
 .basket { margin: 12px 0; }
 .basket small { font-variant-numeric: tabular-nums; }
