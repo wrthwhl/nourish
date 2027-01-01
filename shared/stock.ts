@@ -313,7 +313,9 @@ function settle({ lots: all, meals, eaten, batches: weighed, look }: KitchenInpu
     for (const [k, v] of mine.unclear) past.unclear.set(k, v);
     for (const [k, v] of mine.boxes) past.boxes.set(k, v);
     // Food entered after this meal says nothing about what was missing before.
-    for (const [k, v] of mine.missing) if (byFood.get(k)?.some((l) => !l.reserve && off(l))) past.missing.set(k, [...(past.missing.get(k) ?? []), ...v]);
+    // And once more was entered after it, such as a purchase, it is known again what is there.
+    const since = (l: Lot) => !l.reserve && !!l.amount && !off(l);
+    for (const [k, v] of mine.missing) if (byFood.get(k)?.some((l) => !l.reserve && off(l)) && !byFood.get(k)!.some(since)) past.missing.set(k, [...(past.missing.get(k) ?? []), ...v]);
   }
   for (const l of lots) if (isDust(pool.left.get(l.id)!, l.unit)) pool.left.set(l.id, 0);
   return { lots, batches, byFood, pool, past, done };

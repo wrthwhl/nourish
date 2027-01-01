@@ -99,7 +99,7 @@ export function AtePage({ date }: { date: string }) {
     <form onSubmit={save} ref={form}>
       <Back to={`/day/${date}`} />
       <h1>What did you eat?</h1>
-      <p class="quiet">{isToday ? 'Today' : shortDate(date)}. It counts as eaten and comes off your pantry.</p>
+      <p class="quiet">{isToday ? 'Today' : shortDate(date)}. {guess ? 'It counts as eaten. Nothing comes off your pantry.' : 'It counts as eaten and comes off your pantry.'}</p>
       {guess ? (
         <>
           <section class="card">
