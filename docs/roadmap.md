@@ -162,6 +162,8 @@ Part B, live since Dec 23:
 - [x] Menu with icons, the bowl in the middle opens today, "Stock" is now called "Pantry" in the app. Live since Dec 23
 - [x] Opening screen: wordmark with the bowl as the u, "Loading…" after two seconds, "Try again" if the app does not arrive. The app opens on today, and the bowl has two leaves everywhere
 - [x] Values for lime, herbs and spices, and fibre and sodium of the basics, with sources. Still open: lemongrass, lime leaves, weight of a bay leaf, fibre or sodium of a few products
+- [x] Two boxes of one batch each have their own place and date (Jan 1). Before, "Freeze it" froze both
+- [x] A part of a box can be frozen, the rest stays in the fridge (Jan 1)
 - [ ] One box per ingredient by default, mixed only if quality does not suffer, amounts kept economical
 
 ## 5. Today view with basic food log
