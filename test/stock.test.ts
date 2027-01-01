@@ -396,3 +396,38 @@ test('an estimated use-by date is a limit, like on the pack before', () => {
   plan.change([eggs('next', 6, T)]);
   assert.equal(plan.kitchen().dates[0]!.kind, 'use');
 });
+
+test('food no meal uses before its use-by date is named, and can be planned or frozen', () => {
+  const names = () => plan.kitchen().unplanned.map((u) => [u.lot_id, u.amount.amount]);
+  plan.change([
+    eggs('soon', 6, T, { use_by: addDays(T, 2) }), meal('m', addDays(T, 1), 2),
+    lot('far', { ingredient_id: 'lentils', amount: 300, unit: 'g', use_by: addDays(T, 20) }), lot('crumbs', { ingredient_id: 'lentils', amount: 5, unit: 'g', use_by: T }),
+    lot('best', { ingredient_id: 'lentils', amount: 300, unit: 'g', use_by: T, best_before: true }), lot('frozen', { ingredient_id: 'lentils', amount: 300, unit: 'g', use_by: T, place: 'freezer' }),
+  ]);
+  assert.deepEqual(names(), [['soon', 4], ['far', 300]]);
+  // Today only names what has a day or two left.
+  assert.deepEqual(plan.ahead().unplanned.map((u) => u.lot_id), ['soon']);
+
+  // Planned with the amount it gives: then nothing is left over.
+  const [u] = plan.kitchen().unplanned;
+  plan.change([{ kind: 'meal', id: 'm', base_version: 1, data: { items: [{ key: 'e', ingredient_id: 'egg', amount: 2, unit: 'pc' }, { ...u!.item, key: 'egg_2', note: '' }] } }]);
+  assert.deepEqual(names(), [['far', 300]]);
+
+  // Frozen at home: no date, and the app does not ask for one until it is thawed.
+  const far = food('lentils').lots.find((l) => l.id === 'far')!;
+  plan.change(freeze(far, 200));
+  const part = food('lentils').lots.find((l) => l.left === 200)!;
+  assert.deepEqual([part.place, part.use_by, part.ingredient_id], ['freezer', null, 'lentils']);
+  assert.deepEqual([names(), plan.kitchen().dates], [[['far', 100]], []]);
+  plan.change([{ kind: 'stock', id: part.id, base_version: part.version, data: { place: 'fridge' } }]);
+  assert.deepEqual(plan.kitchen().dates.map((d) => d.lot_id), [part.id]);
+});
+
+test('a meal says when its food is past the use-by date by then', () => {
+  plan.change([eggs('a', 6, T, { use_by: addDays(T, 1) }), meal('m', addDays(T, 3), 4)]);
+  assert.deepEqual(plan.kitchen().late, [{ meal_id: 'm', title: 'm', date: addDays(T, 3), foods: [{ name: 'Egg', use_by: addDays(T, 1) }] }]);
+  assert.equal(plan.meal('m').late!.foods.length, 1);
+  // Another pack that keeps long enough: nothing to say.
+  plan.change([eggs('b', 6, T, { use_by: addDays(T, 9) })]);
+  assert.deepEqual(plan.kitchen().late, []);
+});

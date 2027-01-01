@@ -266,7 +266,7 @@ const stockFields = z.object({
   place: z.enum(PLACES),
   use_by: date.nullable().describe('the date on the pack'),
   best_before: z.boolean().describe('true when use_by is a best-before date ("mindestens haltbar bis"): the food still counts after it. false for a use-by date ("zu verbrauchen bis") and for cooked food: not planned after it'),
-  date_guess: z.boolean().describe('true when use_by is his own estimate and stands on no pack, as for loose vegetables. A new date sets it to false'),
+  date_guess: z.boolean().describe('true when use_by is his own estimate and stands on no pack, as for loose vegetables. With use_by null: it has no date on purpose, as when frozen at home. A new date sets it to false'),
   reserve: z.boolean().describe('emergency pack: the plan never uses it up. When Marco agreed to a plan that uses this pack, set it to false, or the shopping list asks for the same food again'),
   note: z.string(),
   counted_at: moment.describe('set by the app when the amount is saved'),

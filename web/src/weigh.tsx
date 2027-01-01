@@ -14,6 +14,7 @@ import { parseNumber, useData, useDraft } from './data.ts';
 import { Link } from './nav.tsx';
 import { Back, newId, shortDate, useChange } from './plan.tsx';
 import { Pick } from './stock.tsx';
+import { NoMealYet } from './unplanned.tsx';
 
 const g = (n: number) => formatAmount(n, 'g');
 
@@ -168,9 +169,9 @@ export function Weighed({ id, recipe, again }: { id: string; recipe: PrepRecipe;
       <h2>Saved</h2>
       {batch && <p>{isDish(recipe) ? formatPortions(batch.basis_g) : `${g(batch.basis_g)} ${recipe.component!.basis}`} gave <b>{g(batch.cooked_g)}</b> cooked.</p>}
       {[...meals.values()].map((n) => <p key={n[0]!.meal_id}><Link to={`/meal/${n[0]!.meal_id}`}>{n[0]!.title}</Link>, {n[0]!.date === today() ? 'today' : shortDate(n[0]!.date)}: <b>{g(n.reduce((s, x) => s + x.g, 0))}</b></p>)}
-      {batch && !meals.size && <p class="quiet">No planned meal uses it yet.</p>}
       {checking && <Left ids={[id]} title="Taken out of your pantry" reload={[]} close={() => setChecking(false)} />}
       <p><Link to={`/food/c/${recipe.id}`}>See the box</Link>{again && <> · <button class="link" onClick={again}>Another batch</button></>}</p>
+      <NoMealYet list={data?.unplanned.filter((u) => u.batch_id === id) ?? []} />
     </section>
   );
 }

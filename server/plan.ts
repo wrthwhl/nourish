@@ -8,7 +8,7 @@ import { formatAmount, formatFood } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
 import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
-import { countedSince, kitchen, leftNow, purchase, putAway, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type Lack, type LeftNow, type LessInBox, type OpenMeal, type Portion, type Thaw } from '../shared/stock.ts';
+import { countedSince, kitchen, leftNow, purchase, putAway, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type Lack, type LeftNow, type LessInBox, type OpenMeal, type Portion, type Thaw, type TooLate, type Unplanned } from '../shared/stock.ts';
 import { clockNow, howOf, partsOf, type How, type Source } from '../shared/today.ts';
 import { dueOn, lowText, supplyOf, takenOn, type Due, type MealFat, type Supply } from '../shared/supplements.ts';
 import { Store, type RecipeView } from './db.ts';
@@ -24,7 +24,7 @@ type Applied = { kind: Kind; id: string; before: Row | null; version: number };
 const dayText = (date: string) => new Date(`${date}T12:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
 
 /** `can_cook`: there are steps, also where the week leaves them out. */
-export type MealView = Meal & { can_cook: boolean; /** Whether the meal has its own steps, and whether they still fit its foods. If not, those of the recipe count. */ own_steps: 'used' | 'unfit' | null; /** What was eaten is in `recipe`. */ eaten: Omit<Eaten, 'foods'> | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion>; rest?: Record<string, BoxRest> }; /** Only with a single meal that is still to be eaten. */ sources?: Record<string, Source>; /** Cooked with the meal, because no box has it. Only with a single meal. */ fresh?: Fresh[]; /** What is missing at home, by item key. Only with a single meal. */ lacks?: Record<string, Lack[]>; /** Only with a single meal. */ along?: Along[]; from_recipe: Record<string, number> };
+export type MealView = Meal & { can_cook: boolean; /** Whether the meal has its own steps, and whether they still fit its foods. If not, those of the recipe count. */ own_steps: 'used' | 'unfit' | null; /** What was eaten is in `recipe`. */ eaten: Omit<Eaten, 'foods'> | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion>; rest?: Record<string, BoxRest> }; /** Only with a single meal that is still to be eaten. */ sources?: Record<string, Source>; /** Cooked with the meal, because no box has it. Only with a single meal. */ fresh?: Fresh[]; /** Food at home that is past its use-by date by then. Only with a single meal. */ late?: TooLate; /** What is missing at home, by item key. Only with a single meal. */ lacks?: Record<string, Lack[]>; /** Only with a single meal. */ along?: Along[]; from_recipe: Record<string, number> };
 export type DayView = { date: string; type: Day['type']; note: string; version: number | null; target: Target | null; meals: MealView[]; tasks: Task[]; take: Due[]; macros: MealMacros; checks: Check[] };
 export type ChangeView = {
   id: string; status: 'open' | 'accepted' | 'declined' | 'undone'; reason: string; created_at: string;
@@ -67,7 +67,7 @@ const restSchema = z.object({
 export type BoxOf = { title: string; days: number | null };
 export type Moved = { food: string; meal: { id: string; title: string; date: string } };
 /** What Today shows besides the plan, worked out from the pantry. */
-export type Ahead = { /** By meal. */ lacks: Record<string, Lack[]>; /** How much work a meal is, by meal. */ how: Record<string, How>; thaw: Thaw[] };
+export type Ahead = { /** By meal. */ lacks: Record<string, Lack[]>; /** How much work a meal is, by meal. */ how: Record<string, How>; thaw: Thaw[]; unplanned: Unplanned[]; late: TooLate[] };
 export type PrepView = { to_cook: ToCook[]; components: PrepRecipe[]; home: Record<string, Amount | null>; empty: string[] };
 
 /** `days` is what happened on the last days, newest first, only from the first day it was taken. */
@@ -179,6 +179,9 @@ export class Plan extends Tables {
     const by = <T>(get: (m: MealView) => T | undefined) => Object.fromEntries(open.flatMap((m): [string, T][] => { const x = get(m); return x === undefined ? [] : [[m.id, x]]; }));
     return {
       thaw: kitchen.thaw,
+      // Only what has a day or two left.
+      unplanned: kitchen.unplanned.filter((u) => u.use_by <= addDays(now, 2)),
+      late: kitchen.late,
       lacks: by((m) => kitchen.lacks[m.id] && Object.values(kitchen.lacks[m.id]!).flat()),
       how: by((m) => {
         if (!m.recipe.items.some((i) => i.amount > 0)) return;
@@ -449,11 +452,11 @@ export class Plan extends Tables {
     const view = this.mealView(meal, look, true);
     if (!view.recipe.items.length) return view;
     const kitchen = this.calculate(look, []);
-    const { rest, along, lacks } = kitchen;
+    const { rest, along, lacks, late } = kitchen;
     const fresh = (kitchen.fresh[id] ?? []).map(({ component_id, ...f }): Fresh => ({ ...f, recipe: this.named(component_id, look) }));
     const cooked = this.portionsOf(meal, view.eaten ? view.recipe.items : [], look, kitchen);
     const sources = this.sourcesOf(view, look, kitchen);
-    return { ...view, ...(!view.eaten && { sources, lacks: lacks[id] ?? {}, fresh }), along: along[id] ?? [], recipe: { ...view.recipe, cooked, rest: rest[id] ?? {} } };
+    return { ...view, ...(!view.eaten && { sources, lacks: lacks[id] ?? {}, late: late.find((l) => l.meal_id === id), fresh }), along: along[id] ?? [], recipe: { ...view.recipe, cooked, rest: rest[id] ?? {} } };
   }
 
   /** Where each food of a meal comes from. */
@@ -970,7 +973,9 @@ export class Plan extends Tables {
       if (data.amount != null) data.level ??= null;
       if (data.level != null) data.amount ??= null;
       // A new date is one from the pack, unless it says otherwise.
-      if (data.use_by !== undefined && (data.use_by === null || data.use_by !== old?.use_by)) data.date_guess = !!data.use_by && !!data.date_guess;
+      if (data.use_by !== undefined && (data.use_by === null || data.use_by !== old?.use_by)) data.date_guess = !!data.date_guess;
+      // Thawed: now it needs one.
+      else if (old?.place === 'freezer' && data.place && data.place !== 'freezer' && !old.use_by) data.date_guess = false;
       const counted = data.amount !== undefined || data.level !== undefined;
       const next = parse(SCHEMA.stock, { ...STOCK_DEFAULTS, ...old, ...(counted && { rough: false }), ...data, counted_at: data.counted_at ?? (counted || !old ? now : old.counted_at), id: c.id });
       if (next.ingredient_id && !this.store.getIngredient(next.ingredient_id)) throw new StoreError(400, `No ingredient "${next.ingredient_id}". Save it first.`);
