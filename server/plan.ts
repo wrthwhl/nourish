@@ -607,7 +607,7 @@ export class Plan extends Tables {
       const old = last && !last.deleted_at ? last : null;
       if (old?.status === status) return;
       const tapped = Math.min(Date.parse(at), Date.now());
-      if (meal.date > today(new Date(tapped))) throw new StoreError(400, 'This meal is still to come');
+      if (status === 'eaten' && meal.date > today(new Date(tapped))) throw new StoreError(400, 'This meal is still to come');
       if (!sure) {
         if (old) throw new StoreError(409, `It is already marked as ${old.status}`);
         if (last && Date.parse(last.updated_at) > tapped) throw new StoreError(409, 'It was marked and undone since');

@@ -239,7 +239,9 @@ small { font-size: 0.9rem; }
 .center { display: grid; place-items: center; text-decoration: none; }
 a.link { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .days + .row { margin-top: 10px; justify-content: space-between; }
-summary { min-height: 32px; font-weight: 700; cursor: pointer; }
+summary { min-height: 44px; display: list-item; align-content: center; font-weight: 700; cursor: pointer; }
+/* Links within text stay in their line, but are as easy to tap as a button. */
+.item .name > a, .quiet > a, .card > p > a { padding: 11px 0; }
 
 /* Gym or rest day: fills up while held */
 .choice:has(.hold) { align-items: center; }
@@ -294,7 +296,7 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .items .add-row { border-top: 1px solid var(--line); }
 .items .add-row:first-child { border-top: 0; }
 .items .add-row button { padding: 0; }
-.meals a.cook-now { flex: none; min-height: 40px; padding: 0 14px; margin-left: 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--teal); }
+.meals a.cook-now { flex: none; min-height: 44px; padding: 0 14px; margin-left: 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--teal); }
 
 /* Supplements and medicines */
 .take { margin-bottom: 12px; }

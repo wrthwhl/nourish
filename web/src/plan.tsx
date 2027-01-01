@@ -11,7 +11,7 @@ import { barOf, everyDay, inShort, missingText, nextMeal, placeInDay } from '../
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { ApiError, NEEDS, isOffline, post, useData, useDraft, useNet } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
-import { ConfirmCard } from './confirm.tsx';
+import { ConfirmCard, Yesterday } from './confirm.tsx';
 import { MealList, entriesOf } from './meals.tsx';
 import { LoggedLater } from './offline.tsx';
 import { withWaiting } from './waiting.ts';
@@ -211,6 +211,7 @@ export function DayPage({ date }: { date: string }) {
       {!(now && day.type) && type}
       {message && <p class="bad" role="alert">{message}</p>}
       {now && day.meals.length > 0 && <SoFar day={day} />}
+      {now && <Yesterday meals={week.open} reload={[path]} />}
       {(!next || urgent) && suggested}
       {now && <NextMeal day={day} reload={path} />}
       {next && !urgent && suggested}
@@ -412,7 +413,11 @@ function Done({ path, reload, date }: { path: string; reload: string; date?: str
 
 const lines = (m: MealView | null) => {
   if (!m) return new Map<string, string>();
-  const out = new Map(m.recipe.items.filter((i) => i.amount > 0).map((i) => [i.key, `${amountText(m, i.key)} ${m.recipe.names[i.key]}`]));
+  type Item = MealView['recipe']['items'][number];
+  const name = (i: Item) => m.recipe.names[i.key]!;
+  // Nobody weighs cooked chicken raw: then it says that this is its weight before cooking.
+  const text = (i: Item) => (i.component_id && (i.state === 'raw' || i.state === 'dry') && i.unit === 'g' ? `${name(i)}, ${amountText(m, i.key)} weight` : `${amountText(m, i.key)} ${name(i)}`);
+  const out = new Map(m.recipe.items.filter((i) => i.amount > 0).map((i) => [i.key, text(i)]));
   if (m.estimate) out.set('/estimate', `Estimate: ${shown(m.macros, 'kcal')} kcal, ${shown(m.macros, 'protein_g')} g protein`);
   if (m.note) out.set('/note', `Note: ${m.note}`);
   return out;

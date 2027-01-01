@@ -37,7 +37,9 @@ export function Menu({ path, claude }: { path: string; claude?: ComponentChildre
   useEffect(() => { before.current = level ?? null; }, [level]);
   const moves = before.current !== null;
   const section = path.split('/')[1]!;
-  const here = path === `/day/${date}` ? 'today' : PLAN.includes(section) ? 'plan' : PANTRY.includes(section) ? 'pantry' : !claude && ['recipes', 'r'].includes(section) ? 'recipes' : 'more';
+  // A meal or task of today belongs to Today.
+  const mine = section === 'meal' || section === 'task' ? [...(day?.meals ?? []), ...(day?.tasks ?? [])].some((x) => x.id === decodeURIComponent(path.split('/')[2] ?? '')) : `${path}/`.startsWith(`/day/${date}/`);
+  const here = mine ? 'today' : PLAN.includes(section) ? 'plan' : PANTRY.includes(section) ? 'pantry' : !claude && ['recipes', 'r'].includes(section) ? 'recipes' : 'more';
   const current = (name: string) => (here === name ? 'page' as const : undefined);
   return (
     <nav>
