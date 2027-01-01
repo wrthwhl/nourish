@@ -92,5 +92,5 @@ export function BoxRest({ meal, item, busy, save, used }: { meal: MealView; item
   const r = meal.recipe.rest?.[item.key];
   if (!r) return null;
   const all = +(item.amount + (item.state === 'cooked' ? r.cooked_g ?? 0 : r.basis_g)).toFixed(4);
-  return <small class="note rest">Only {formatAmount(r.cooked_g ?? r.basis_g, 'g')} would stay in the box. <button class="link" disabled={busy} onClick={() => void save(item.key, all).then((ok) => ok && used?.())}>{meal.eaten ? 'Box is empty' : 'Take all of it'}</button></small>;
+  return <small class="note rest">Only {formatAmount(r.cooked_g ?? r.basis_g, 'g')} would stay in the {item.component_id ? 'box' : 'pack'}. <button class="link" disabled={busy} onClick={() => void save(item.key, all).then((ok) => ok && used?.())}>{meal.eaten ? 'Box is empty' : 'Take all of it'}</button></small>;
 }

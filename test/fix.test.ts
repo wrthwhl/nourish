@@ -84,3 +84,39 @@ test('a small rest of a pack is used up once its date is known, all of it or not
   plan.dated([{ kind: 'stock', id: 'two', base_version: 1, data: { use_by: addDays(T, 2) } }]);
   assert.equal(plan.fixes().length, 1);
 });
+
+const pack = (id: string, n: number, amount: number) => ({ kind: 'meal', id, data: { date: addDays(T, n), role: id, items: [{ key: 'l', ingredient_id: 'lentils', amount, unit: 'g', state: 'dry' }] } });
+
+test('a plan by Claude that leaves a small rest: the meal takes it, and undoing the plan undoes both', () => {
+  plan.change([{ kind: 'stock', id: 'dry', base_version: 1, data: { amount: 105, use_by: addDays(T, 2) } }]);
+  const made = plan.propose([pack('a', 1, 100)], 'Lentils', false);
+  plan.resolve(made.id, 'accept');
+  assert.equal(plan.meal('a').items[0]!.amount, 105);
+  assert.deepEqual(plan.fixes()[0]!.meals, ['a']);
+  assert.ok(plan.week(addDays(T, 1)).by_claude !== undefined && plan.done('plan', addDays(T, 1)).some((c) => c.id === made.id), 'still in the list, to undo');
+  plan.resolve(made.id, 'undo');
+  assert.throws(() => plan.meal('a'));
+});
+
+test('an amount typed by hand stays, the rest is only offered', () => {
+  plan.change([{ kind: 'stock', id: 'dry', base_version: 1, data: { amount: 105, use_by: addDays(T, 2) } }, pack('a', 1, 100)]);
+  assert.deepEqual([plan.meal('a').items[0]!.amount, plan.fixes()], [100, []]);
+  assert.equal(plan.meal('a').recipe.rest!.added_l!.basis_g, 5);
+});
+
+test('a large extra is shared between the later meals with one tap, and says which day is then over', () => {
+  plan.change([lentils('a', 1, 100), lentils('b', 2, 50)]);
+  // 10 g go into the first one by themselves. The second day misses its targets, so it is left alone.
+  cook(210);
+  const [left] = plan.kitchen().unplanned;
+  const share = plan.shareView(left!.lot_id)!;
+  assert.equal(share.meals, 2);
+  assert.deepEqual(share.over, [addDays(T, 1)], '140 g are 420 kcal');
+  plan.share(left!.lot_id);
+  const [a, b] = amounts() as [number, number];
+  assert.ok(a + b <= 210 && a + b >= 208, `${a} + ${b}`);
+  assert.deepEqual(plan.kitchen().unplanned, []);
+  plan.resolve(plan.fixes()[0]!.id, 'undo');
+  assert.deepEqual(amounts(), [110, 50]);
+  assert.equal(plan.shareView('dry'), null);
+});

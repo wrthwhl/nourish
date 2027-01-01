@@ -80,7 +80,11 @@ export function createApp({ store, plan, reminders, notices, talk, purse, ear }:
     plan.dated((await body(c)).changes);
     return c.json({ ok: true });
   });
-  app.get('/api/fits/:id', (c) => c.json(plan.places(c.req.param('id'))));
+  app.get('/api/fits/:id', (c) => c.json({ fits: plan.places(c.req.param('id')), share: plan.shareView(c.req.param('id')) }));
+  app.post('/api/share/:id', (c) => {
+    plan.share(c.req.param('id'));
+    return c.json({ ok: true });
+  });
   app.get('/api/fixes', (c) => c.json(plan.fixes()));
   app.post('/api/bought', async (c) => {
     plan.bought(parse(boughtSchema.array().min(1), (await body(c)).items));

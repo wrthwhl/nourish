@@ -70,7 +70,7 @@ export type Portion = { basis_g: number; cooked_g: number };
 /** `batch_id` only if something else than the recipe went into it. */
 type Took = Portion & { batch_id?: string };
 /** `cooked_g` is null for a box without a weighed batch. */
-export type BoxRest = { basis_g: number; cooked_g: number | null };
+export type BoxRest = { lot_id: string; basis_g: number; cooked_g: number | null };
 /** Food counted on the day of a meal: what is probably left now, and what it would be if the count was on the other side of the meal. */
 export type LeftNow = { key: string; name: string; cooked: boolean; left: Amount; other: Amount; fix: { id: string; base_version: number; amount: number }[] };
 /** A meal that found less in its box than planned: it only took what was there. */
@@ -110,7 +110,7 @@ type Use = Amount & { meal: Meal; about?: boolean };
 type Pot = { task: Task; component_id: string; until: string; left: number };
 /** `lots` by food, in the order they are used. `pots`: cooked by then, only when planning. */
 type Pool = { lots: Map<string, Lot[]>; left: Map<string, number>; pots?: Pot[] };
-type Pass = { needs: Map<string, Use[]>; missing: Map<string, Use[]>; unclear: Map<string, Use & { name: string; reason: string }>; late: Map<string, Set<string>>; wanted: Set<string>; boxes: Map<string, { lot: Lot; g: number; meal: Meal }[]>; lacking: Lacking[]; lacks: Kitchen['lacks']; too_late: TooLate[] };
+type Pass = { /** What took from an ingredient's pack last. `item`: empty inside a cooked food. */ packs: Map<string, { meal: string; item: string; g: number }>; needs: Map<string, Use[]>; missing: Map<string, Use[]>; unclear: Map<string, Use & { name: string; reason: string }>; late: Map<string, Set<string>>; wanted: Set<string>; boxes: Map<string, { lot: Lot; g: number; meal: Meal }[]>; lacking: Lacking[]; lacks: Kitchen['lacks']; too_late: TooLate[] };
 type Batches = Map<string, Batch>;
 
 /** Where a missing date matters most. */
@@ -254,7 +254,9 @@ function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, batches: Batches
     note(pass.needs, key, item.amount, item.unit, about);
     const lots = pool.lots.get(key);
     const some = lots?.some((l) => !l.reserve && (l.level ? l.level !== 'empty' : pool.left.get(l.id)! > EPS && usable(l)));
-    const rest = draw(key, item.amount, item.unit, ing);
+    const from: { lot: Lot; g: number; meal: Meal }[] = [];
+    const rest = draw(key, item.amount, item.unit, ing, from);
+    for (const { lot, g } of from) pass.packs.set(lot.id, { meal: meal.id, item: path.length ? '' : top, g });
     if (rest) note(pass.missing, key, rest, item.unit, about);
     if (!lots) lack(ing.name, 'unknown');
     else if (!some && lots.some((l) => l.level === 'empty')) lack(ing.name, 'missing');
@@ -267,7 +269,7 @@ function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, batches: Batches
   }
 }
 
-const newPass = (): Pass => ({ needs: new Map(), missing: new Map(), unclear: new Map(), late: new Map(), wanted: new Set(), boxes: new Map(), lacking: [], lacks: {}, too_late: [] });
+const newPass = (): Pass => ({ needs: new Map(), missing: new Map(), unclear: new Map(), late: new Map(), wanted: new Set(), boxes: new Map(), lacking: [], lacks: {}, too_late: [], packs: new Map() });
 
 /** A box is weighed right before eating from it, so a meal around that time comes from it. */
 const FRESH = 2 * 3600_000;
@@ -486,7 +488,13 @@ export function kitchen(input: KitchenInput): Kitchen {
   for (const { meal, item, g, lot } of last_use.values()) {
     const stays = next.left.get(lot.id)!;
     const c = inCooked(lot, stays);
-    if ((c ?? stays) >= 0.5 && isEnough(stays, g)) (rest[meal] ??= {})[item] = { basis_g: stays, cooked_g: c };
+    if ((c ?? stays) >= 0.5 && isEnough(stays, g)) (rest[meal] ??= {})[item] = { lot_id: lot.id, basis_g: stays, cooked_g: c };
+  }
+  // The same for an opened pack of food that goes off.
+  for (const lot of dated) {
+    const last = next.packs.get(lot.id);
+    const stays = next.left.get(lot.id)!;
+    if (last?.item && !lot.rough && lot.unit === 'g' && !lot.best_before && stays >= 0.5 && isEnough(stays, last.g)) (rest[last.meal] ??= {})[last.item] = { lot_id: lot.id, basis_g: stays, cooked_g: null };
   }
 
   const fresh: Kitchen['fresh'] = {};
