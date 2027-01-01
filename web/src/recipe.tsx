@@ -47,14 +47,14 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
       <div class="titled"><h1 class="glide" style={{ viewTransitionName: `title-${id}` }}>{recipe.title}</h1><Drawing foods={drawingOf(recipe)} box={!!recipe.component} large /></div>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       <Scaling recipe={recipe} servings={servings} onChange={(s) => update({ servings: s })} />
+      {recipe.steps.length > 0 && <button class="primary start-cooking" onClick={() => go(`/r/${id}/cook`)}>Start cooking</button>}
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'items'} onClick={() => setTab('items')}>Ingredients</button>
         <button role="tab" aria-selected={tab === 'steps'} onClick={() => setTab('steps')}>Steps</button>
-        <button class="cook" disabled={!recipe.steps.length} onClick={() => go(`/r/${id}/cook`)}>Cook ▸</button>
       </div>
       {tab === 'items' ? (
         <>
-          <Items recipe={recipe} servings={servings} progress={progress} update={update} />
+          <Items recipe={recipe} servings={servings} />
           {recipe.component && <Storage component={recipe.component} />}
           {recipe.component && <WeighCard recipe={recipe} servings={servings} />}
           <RecipeMacros recipe={recipe} servings={servings} />
@@ -171,7 +171,7 @@ export const namedAmount = (recipe: Cookable, item: Item, servings: number) => {
   return / cooked$/.test(amount) && /^cooked /i.test(name) ? `${amount} ${name.slice(7)}` : `${amount} ${name}`;
 };
 
-function Items({ recipe, servings, progress, update }: { recipe: RecipeView; servings: number; progress: Progress; update: (p: Partial<Progress>) => void }) {
+function Items({ recipe, servings }: { recipe: RecipeView; servings: number }) {
   const groups = [...new Set(recipe.items.map((i) => i.group))];
   return (
     <>
@@ -179,17 +179,9 @@ function Items({ recipe, servings, progress, update }: { recipe: RecipeView; ser
         <section class="card items" key={g}>
           {g && <h2>{g}</h2>}
           {recipe.items.filter((i) => i.group === g).map((item) => {
-            const steps = stepsUsing(recipe, item.key);
-            const used = progress.used[item.key] ?? [];
-            const state = !used.length ? 'false' : used.includes(-1) || steps.every((s) => used.includes(s)) ? 'true' : 'mixed';
-            const toggle = () => {
-              const { [item.key]: _, ...rest } = progress.used;
-              update({ used: state === 'true' ? rest : { ...rest, [item.key]: [-1] } });
-            };
             const name = recipe.names[item.key];
             return (
-              <div class={`item ${state}`} key={item.key}>
-                <button class="tick" role="checkbox" aria-checked={state} aria-label={`${name} used`} onClick={toggle}>{{ true: '✓', mixed: '½', false: '' }[state]}</button>
+              <div class="item" key={item.key}>
                 <div class="name">
                   {item.component_id ? <Link to={`/r/${item.component_id}`}>{name}</Link> : name}
                   {!item.component_id && STATE[item.state] && <small> {STATE[item.state]}</small>}
@@ -258,6 +250,7 @@ function Amount({ recipe, item, servings }: { recipe: RecipeView; item: Item; se
       <input class="number" inputMode="decimal" ref={input} aria-label={`Amount in ${item.unit}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {item.unit}
       <button class="primary">Save</button>
       <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
+      <p class="quiet">Changes the recipe, so every planned meal with it. For one meal, change it on that meal.</p>
       {saving.message && <p class="bad">{saving.message}</p>}
     </form>
   );
