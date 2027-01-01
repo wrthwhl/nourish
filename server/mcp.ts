@@ -110,9 +110,9 @@ function stockForClaude(plan: Plan) {
     foods: foods.map((f) => short({
       name: f.name, ingredient_id: f.ingredient_id, component_id: f.component_id, left: f.cooked_left === null ? size(f.left, !!f.component_id) : `${formatAmount(f.cooked_left, 'g')} cooked`, [f.component?.dish ? 'portions' : 'made_from']: f.component_id && size(f.left, true), left_if_open_meals_were_eaten: size(f.if_eaten, !!f.component_id),
       planned_meals_need: f.needed.map((a) => size(a, !!f.component_id)).join(' + '), more_used_than_was_there: f.short || null, not_counted: f.unclear,
-      packs: f.lots.map(({ id, version, left, unit, level, rough, counted, place, use_by, reserve, note, counted_at, too_late_for, batch, cooked_left, needed_by, best_before, went_in }) => short({
+      packs: f.lots.map(({ id, version, left, unit, level, rough, counted, place, use_by, reserve, note, counted_at, too_late_for, batch, cooked_left, needed_by, best_before, date_guess, went_in }) => short({
         id, version, left: left === null ? null : size({ amount: left, unit }, !!f.component_id), not_as_in_recipe: went_in, cooked_left: cooked_left === null ? null : formatAmount(cooked_left, 'g'), batch: batch && `${batch.id}, version ${batch.version}: ${formatFood(batch.basis_g, f.component?.dish ? 'pc' : 'g', true)} gave ${formatAmount(batch.cooked_g, 'g')} on ${today(new Date(batch.cooked_at))}`,
-        for_meals: f.component_id ? needed_by.map((n) => `${n.title}, ${n.date}`) : [], level, rough: rough || null, place, use_by, best_before: best_before || null, past_best_before: (best_before && use_by! < now) || null, emergency_pack: reserve || null, note,
+        for_meals: f.component_id ? needed_by.map((n) => `${n.title}, ${n.date}`) : [], level, rough: rough || null, place, use_by, best_before: best_before || null, date_is_his_estimate: date_guess || null, past_best_before: (best_before && use_by! < now) || null, emergency_pack: reserve || null, note,
         [counted ? 'counted_at' : 'calculated_since']: counted_at, expires_before: too_late_for,
       })),
     })),

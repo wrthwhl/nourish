@@ -7,6 +7,7 @@ import { addDays, today } from '../../shared/plan.ts';
 import { LEVELS, PLACES, type Place } from '../../shared/schema.ts';
 import type { Amount, Food, LotView } from '../../shared/stock.ts';
 import { ConfirmCard } from './confirm.tsx';
+import { DatesLink, needsDate } from './dates.tsx';
 import { parseNumber, useData, useDraft } from './data.ts';
 import { Link, goUp, swap } from './nav.tsx';
 import { PrepLink } from './prep.tsx';
@@ -54,6 +55,7 @@ export function StockPage() {
       <ConfirmCard meals={data.open} reload={[]} folded />
       <input class="search" type="search" placeholder="Search your pantry" aria-label="Search your pantry" value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
       <PrepLink />
+      <DatesLink count={data.dates.length} />
       {foods.some((f) => f.if_eaten) && <p class="quiet">* if you ate the meals not confirmed yet</p>}
       {!foods.length && !boxes.length && <p class="message">{q ? 'Not in your pantry.' : 'Nothing entered yet. Add food here, or tell Claude what you have.'}</p>}
       {boxes.length > 0 && (
@@ -74,17 +76,17 @@ export function StockPage() {
   );
 }
 
-const dateText = (l: LotView) => `${l.best_before ? 'best before' : 'use by'} ${shortDate(l.use_by!)}${l.best_before && l.use_by! < today() ? ', check it before use' : ''}`;
+const dateText = (l: LotView) => l.date_guess ? `keeps until about ${shortDate(l.use_by!)}, your estimate` : `${l.best_before ? 'best before' : 'use by'} ${shortDate(l.use_by!)}${l.best_before && l.use_by! < today() ? ', check it before use' : ''}`;
 
 /** The date on a pack, and which kind it is. */
-export function PackDate({ date, best, disabled, onChange }: { date: string; best: boolean; disabled?: boolean; onChange: (date: string, best: boolean) => void }) {
+export function PackDate({ date, best, disabled, brief, onChange }: { date: string; best: boolean; disabled?: boolean; /** Without the explanation. */ brief?: boolean; onChange: (date: string, best: boolean) => void }) {
   return (
     <>
       <div class="field">
         <select aria-label="Kind of date" value={best ? 'best' : 'use'} disabled={disabled} onChange={(e) => onChange(date, e.currentTarget.value === 'best')}><option value="use">Use by</option><option value="best">Best before</option></select>
         <input type="date" aria-label={best ? 'Best before' : 'Use by'} value={date} disabled={disabled} onChange={(e) => onChange(e.currentTarget.value, best)} />
       </div>
-      {best && <p class="quiet">Still counts after this date. Look, smell and taste first.</p>}
+      {best && !brief && <p class="quiet">Still counts after this date. Look, smell and taste first.</p>}
     </>
   );
 }
@@ -162,10 +164,22 @@ export function FoodPage({ id }: { id: string }) {
       {food.if_eaten && !food.component_id && <p>If you ate the meals that are not confirmed yet, {amount(food.if_eaten)} would be left.</p>}
       {food.short && <p class="bad">Your meals used more than was there. Please count again.</p>}
       {food.unclear.map((u) => <p class="bad" key={u}>Not counted. {u}</p>)}
+      {food.undated && <NoDate food={food.undated} />}
       {food.lots.map((l) => <Pack key={l.id} lot={l} component={food.component} />)}
       {food.component_id ? <p class="add-row"><Link to={`/stock/cooked/${food.component_id}`}>+ Weigh another batch</Link></p>
         : adding ? <NewPack food={food} close={() => setAdding(false)} />
         : !food.lots.some((l) => l.level) && <p class="add-row"><button onClick={() => setAdding(true)}>+ Another pack</button></p>}
+    </>
+  );
+}
+
+function NoDate({ food }: { food: { id: string; version: number } }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string>();
+  return (
+    <>
+      <p class="quiet">Needs no date. <button class="link" disabled={busy} onClick={async () => { setBusy(true); setMessage(await needsDate(food, true)); setBusy(false); }}>Ask for dates again</button></p>
+      {message && <p class="bad" role="alert">{message}</p>}
     </>
   );
 }
@@ -209,6 +223,7 @@ function Pack({ lot, component }: { lot: LotView; component: Food['component'] }
       {lot.too_late_for.length > 0 && <p class="bad">Not used for {lot.too_late_for.map(mealText).join('; ')}: that is after the use-by date.</p>}
       {lot.component_id ? <label class="field">Use by<input type="date" value={lot.use_by ?? ''} disabled={busy} onChange={(e) => set({ use_by: e.currentTarget.value || null })} /></label>
         : <PackDate date={lot.use_by ?? ''} best={lot.best_before} disabled={busy} onChange={(d, best_before) => set({ use_by: d || null, best_before })} />}
+      {lot.date_guess && <p class="quiet">This date is your estimate.</p>}
       {lot.component_id ? component?.freezer && <p><button disabled={busy} onClick={() => set(lot.place === 'freezer' ? { place: 'fridge' } : { place: 'freezer', use_by: null })}>{lot.place === 'freezer' ? 'Move to the fridge' : 'Freeze'}</button></p>
         : <label class="field">Place<select value={lot.place} disabled={busy} onChange={(e) => set({ place: e.currentTarget.value })}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select></label>}
       {!lot.level && !batch && <label class="field">Emergency pack, not for the plan<input type="checkbox" checked={lot.reserve} disabled={busy} onChange={(e) => set({ reserve: e.currentTarget.checked })} /></label>}

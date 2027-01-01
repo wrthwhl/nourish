@@ -64,9 +64,9 @@ export type SupplementsView = { today: string; supplements: SupplementView[]; ch
 const TABLE = { meal: 'meals', day: 'plan_days', target: 'day_targets', rules: 'planning_rules', eaten: 'meals_eaten', task: 'tasks', meal_time: 'meal_times', supplement: 'supplements', intake: 'intakes', stock: 'stock', shopping: 'shopping', batch: 'batches' } as const;
 const SCHEMA = { meal: mealSchema, day: daySchema, target: targetSchema, rules: rulesSchema, eaten: eatenSchema, task: taskSchema, meal_time: mealTimeSchema, supplement: supplementSchema, intake: intakeSchema, stock: stockSchema, shopping: shoppingSchema, batch: batchSchema };
 /** Everything a phone keeps a copy of. A deleted row has a new updated_at too. */
-const COPIED = [...Object.values(TABLE), 'ingredients', 'shop_sections', 'recipes', 'components', 'dishes', 'recipe_items', 'steps', 'step_components', 'meal_changes', 'meal_items', 'meal_cooks', 'meal_steps', 'task_cooks', 'batch_items', 'boxes', 'best_before', 'food_log', 'plan_changes'];
+const COPIED = [...Object.values(TABLE), 'ingredients', 'shop_sections', 'undated_foods', 'recipes', 'components', 'dishes', 'recipe_items', 'steps', 'step_components', 'meal_changes', 'meal_items', 'meal_cooks', 'meal_steps', 'task_cooks', 'batch_items', 'boxes', 'best_before', 'date_guesses', 'food_log', 'plan_changes'];
 /** SQLite has no true and false, only 1 and 0. */
-const YES_NO = ['rough', 'best_before', 'reserve', 'wanted', 'exact', 'important', 'medicine', 'prescribed', 'remind'];
+const YES_NO = ['rough', 'best_before', 'date_guess', 'reserve', 'wanted', 'exact', 'important', 'medicine', 'prescribed', 'remind'];
 /** How far back the history of a supplement is shown. */
 const HISTORY_DAYS = 28;
 /** Meals that are still open are pointed out for this long. */
@@ -878,6 +878,8 @@ export class Plan extends Tables {
       // An amount and a level exclude each other.
       if (data.amount != null) data.level ??= null;
       if (data.level != null) data.amount ??= null;
+      // A new date is one from the pack, unless it says otherwise.
+      if (data.use_by !== undefined && (data.use_by === null || data.use_by !== old?.use_by)) data.date_guess = !!data.use_by && !!data.date_guess;
       const counted = data.amount !== undefined || data.level !== undefined;
       const next = parse(SCHEMA.stock, { ...STOCK_DEFAULTS, ...old, ...(counted && { rough: false }), ...data, counted_at: data.counted_at ?? (counted || !old ? now : old.counted_at), id: c.id });
       if (next.ingredient_id && !this.store.getIngredient(next.ingredient_id)) throw new StoreError(400, `No ingredient "${next.ingredient_id}". Save it first.`);
@@ -979,7 +981,7 @@ export class Plan extends Tables {
   private write(kind: Kind, data: Row, version: number) {
     if (kind !== 'meal') {
       // Older undo steps know no batches, no kinds of dates, no foods and no amounts to cook.
-      const { batch_id, best_before, foods, items, cook, ...row }: Row = { ...parse(SCHEMA[kind], kind === 'stock' ? { batch_id: null, best_before: false, ...data } : kind === 'eaten' ? { foods: null, ...data } : kind === 'batch' ? { items: null, ...data } : kind === 'task' ? { cook: null, ...data } : data), version };
+      const { batch_id, best_before, date_guess, foods, items, cook, ...row }: Row = { ...parse(SCHEMA[kind], kind === 'stock' ? { batch_id: null, best_before: false, date_guess: false, ...data } : kind === 'eaten' ? { foods: null, ...data } : kind === 'batch' ? { items: null, ...data } : kind === 'task' ? { cook: null, ...data } : data), version };
       for (const k of YES_NO) if (k in row) row[k] = row[k] ? 1 : 0;
       // The first version of this table needs a value here. There is no migration step yet.
       if (kind === 'eaten') row.counted = 0;
@@ -989,6 +991,8 @@ export class Plan extends Tables {
         else this.markDeleted('boxes', row.id);
         if (best_before) this.put('best_before', { id: row.id });
         else this.markDeleted('best_before', row.id);
+        if (date_guess) this.put('date_guesses', { id: row.id });
+        else this.markDeleted('date_guesses', row.id);
       }
       if (kind === 'batch') {
         if (items) this.put('batch_items', { id: row.id, items: JSON.stringify(items) });
@@ -1204,11 +1208,11 @@ function flat<T>(row: Row): T {
   return out as T;
 }
 /** Boxes know their batch, packs which kind of date they have. */
-const STOCK = 'SELECT s.*, b.batch_id, d.id IS NOT NULL AS best_before FROM stock s LEFT JOIN boxes b ON b.id = s.id AND b.deleted_at IS NULL LEFT JOIN best_before d ON d.id = s.id AND d.deleted_at IS NULL WHERE s.deleted_at IS NULL';
+const STOCK = 'SELECT s.*, b.batch_id, d.id IS NOT NULL AS best_before, g.id IS NOT NULL AS date_guess FROM stock s LEFT JOIN boxes b ON b.id = s.id AND b.deleted_at IS NULL LEFT JOIN best_before d ON d.id = s.id AND d.deleted_at IS NULL LEFT JOIN date_guesses g ON g.id = s.id AND g.deleted_at IS NULL WHERE s.deleted_at IS NULL';
 const MEAL = 'SELECT t.*, s.steps FROM meals t LEFT JOIN meal_steps s ON s.id = t.id AND s.deleted_at IS NULL';
 const TASK = 'SELECT t.*, k.cook FROM tasks t LEFT JOIN task_cooks k ON k.id = t.id AND k.deleted_at IS NULL';
 const from = (kind: Kind) =>
-  kind === 'stock' ? 'SELECT t.*, b.batch_id, d.id IS NOT NULL AS best_before FROM stock t LEFT JOIN boxes b ON b.id = t.id AND b.deleted_at IS NULL LEFT JOIN best_before d ON d.id = t.id AND d.deleted_at IS NULL'
+  kind === 'stock' ? 'SELECT t.*, b.batch_id, d.id IS NOT NULL AS best_before, g.id IS NOT NULL AS date_guess FROM stock t LEFT JOIN boxes b ON b.id = t.id AND b.deleted_at IS NULL LEFT JOIN best_before d ON d.id = t.id AND d.deleted_at IS NULL LEFT JOIN date_guesses g ON g.id = t.id AND g.deleted_at IS NULL'
   : kind === 'eaten' ? 'SELECT t.*, f.foods FROM meals_eaten t LEFT JOIN food_log f ON f.id = t.id AND f.deleted_at IS NULL'
   : kind === 'meal' ? MEAL
   : kind === 'task' ? TASK

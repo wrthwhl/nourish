@@ -23,6 +23,12 @@ CREATE TABLE IF NOT EXISTS shop_sections (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- Food that needs no date, such as salt. Without a row the app asks for the date of each pack.
+CREATE TABLE IF NOT EXISTS undated_foods (
+  id TEXT PRIMARY KEY REFERENCES ingredients(id),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS recipes (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
@@ -234,6 +240,12 @@ CREATE TABLE IF NOT EXISTS boxes (
 
 -- Food whose date in the stock is a best-before date. Without a row it is a use-by date.
 CREATE TABLE IF NOT EXISTS best_before (
+  id TEXT PRIMARY KEY REFERENCES stock(id),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+-- Stock whose date is Marco's own estimate. Without a row it stands on the pack.
+CREATE TABLE IF NOT EXISTS date_guesses (
   id TEXT PRIMARY KEY REFERENCES stock(id),
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
