@@ -3,6 +3,7 @@ import * as z from 'zod';
 import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, tickedSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit } from '../shared/schema.ts';
 import { isDish, measure, type Lookup } from '../shared/macros.ts';
 import type { Fresh } from '../shared/fresh.ts';
+import { fits, type Fit } from '../shared/fits.ts';
 import { share, type Use } from '../shared/fix.ts';
 import { addDays, batchFor, checkDay, dayMacros, isAdded, mealMacros, mealRecipe, monday, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount, formatFood } from '../shared/amounts.ts';
@@ -634,6 +635,25 @@ export class Plan extends Tables {
       }
       list = list.filter((u) => !bad.includes(u.meal.date));
     }
+  }
+  /** Where food without a meal fits, the best place first. Nothing is saved. */
+  places(lot_id: string): Fit[] {
+    const look = this.lookup();
+    const k = this.calculate(look, []);
+    const u = k.unplanned.find((x) => x.lot_id === lot_id);
+    if (!u) return [];
+    const { batch } = k.foods.flatMap((f) => f.lots).find((l) => l.id === lot_id)!;
+    const from = today();
+    // Nobody plans further ahead, and a long date would take too much computing time.
+    const to = [u.use_by, addDays(from, 13)].sort()[0]!;
+    const eaten = this.eatenBetween(from, to);
+    const types = new Map(this.all('SELECT id, type FROM plan_days WHERE id BETWEEN ? AND ? AND deleted_at IS NULL', from, to).map((r) => [r.id as string, r.type as Day['type']]));
+    const targets = this.targets();
+    const days = [...Map.groupBy(this.mealsBetween(from, to), (m) => m.date)].map(([date, meals]) => ({ date, meals, eaten, target: targetFor(date, types.get(date) ?? null, targets) }));
+    // Not when the food it replaces is then the one without a meal. Each try works out the whole stock, so only a few.
+    const known = new Map(k.unplanned.map((x) => [x.lot_id, x.item.amount]));
+    return fits(u, days, look, this.store.everyRecipe().values(), (g) => (batch ? (g * batch.cooked_g) / batch.basis_g : g)).slice(0, 5)
+      .filter((f) => this.trial([f.change], () => this.calculate(this.lookup(), []).unplanned.every((x) => x.item.amount <= (known.get(x.lot_id) ?? 0) + 0.1))).slice(0, 3);
   }
   /** What the app changed by itself on the last two days and can still be undone. */
   fixes(): { id: string; text: string }[] {

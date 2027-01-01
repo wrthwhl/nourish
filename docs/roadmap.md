@@ -371,7 +371,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Today says it in one line when a day or two is left, once per food and day
 - [x] "Plan it" adds it to a meal that is still in time, with Undo, or asks Claude where it fits
 - [x] Red in the pantry only for food past its use-by date. Meals planned after the date are one line above the list, and say it themselves
-- [ ] The app suggests the best meal by itself (story W5)
+- [x] "Plan it" recommends a meal (story W5): instead of something similar with the same kcal, when the day still fits its targets. Only for food that can be cooked ahead, the rest is a matter of taste and goes to Claude
 
 ## Small fixes by the app (stories W3 and C3, Jan 1)
 - [x] A little more or less from a pot, or a small rest of a pack: later meals take it by themselves, by 10% at most, when every day still meets its targets. Said once, with Undo

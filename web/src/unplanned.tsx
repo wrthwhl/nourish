@@ -2,7 +2,9 @@
 import { useState } from 'preact/hooks';
 import type { KitchenView, MealView, WeekView } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
+import type { Fit } from '../../shared/fits.ts';
 import { today } from '../../shared/plan.ts';
+import type { PlanChangeInput } from '../../shared/schema.ts';
 import { freeze, type TooLate, type Unplanned } from '../../shared/stock.ts';
 import { load, post, useData, useLocal, useNet } from './data.ts';
 import { Link, weekPath } from './nav.tsx';
@@ -62,45 +64,63 @@ function One({ of: u, reload, later }: { of: Unplanned; reload: string[]; later:
         {u.freezer && <button disabled={busy} onClick={freezeIt}>Freeze it</button>}
         <button class="link" onClick={later}>Decide later</button>
       </div>
-      {planning && <PlanIt of={u} reload={reload} />}
+      {planning && <PlanIt of={u} reload={reload} done={() => setPlanning(false)} />}
     </div>
   );
 }
 
 /** The meals that are still to come while the food keeps. */
-function PlanIt({ of: u, reload }: { of: Unplanned; reload: string[] }) {
+function PlanIt({ of: u, reload, done }: { of: Unplanned; reload: string[]; /** Something may be left over, then the line stays. */ done: () => void }) {
   const now = today();
   const first = weekPath(now);
   const last = weekPath(u.use_by);
   const { data: week } = useData<WeekView>(first);
   const { data: then } = useData<WeekView>(last);
+  const [asked, setMore] = useState(false);
+  const { data: fits } = useData<Fit[]>(`fits/${u.lot_id}`);
   const { data: claude } = useData<TalkData>('talk');
   const { offline } = useNet();
   const { message, busy, change } = useChange('kitchen', first, last, ...reload);
   if (!week || !then) return <p class="quiet">Loading…</p>;
   const days = [...week.days, ...(last === first ? [] : then.days)].filter((d) => d.date >= now && d.date <= u.use_by);
+  const more = asked || fits?.length === 0;
   const meals = days.flatMap((d) => d.meals.filter((m) => !m.eaten && !m.estimate));
+  const undo = (text: string, meal_id: string, back: PlanChangeInput) => offerUndo(text, Promise.resolve(true), async () => {
+    try {
+      await post('plan', { changes: [back] }, ['kitchen', first, last, ...reload]);
+    } catch (e) {
+      return `Not undone: ${(e as Error).message}`;
+    }
+  }, `/meal/${meal_id}`);
   const add = async (m: MealView) => {
     let key = (u.item.component_id ?? u.item.ingredient_id)!.replace(/\W/g, '_');
     while ([...m.items, ...m.recipe.items].some((i) => plainKey(i.key) === key)) key += '_2';
-    const ok = await change({ kind: 'meal', id: m.id, base_version: m.version, data: { items: [...m.items, { ...u.item, key, note: '' }] } });
-    if (ok) offerUndo(`${u.name} added: ${m.recipe.title}`, Promise.resolve(true), async () => {
-      try {
-        await post('plan', { changes: [{ kind: 'meal', id: m.id, base_version: m.version + 1, data: { items: m.items } }] }, ['kitchen', first, last, ...reload]);
-      } catch (e) {
-        return `Not undone: ${(e as Error).message}`;
-      }
-    }, `/meal/${m.id}`);
+    if (await change({ kind: 'meal', id: m.id, base_version: m.version, data: { items: [...m.items, { ...u.item, key, note: '' }] } }))
+      undo(`${u.name} added: ${m.recipe.title}`, m.id, { kind: 'meal', id: m.id, base_version: m.version + 1, data: { items: m.items } });
+  };
+  const take = async (f: Fit) => {
+    if (!(await change(f.change))) return;
+    undo(`${f.title}: ${f.text}`, f.meal_id, f.back);
+    done();
   };
   return (
     <>
       {message && <p class="bad" role="alert">{message}</p>}
-      {meals.length > 0 && <p class="quiet">Add all of it to:</p>}
-      <ul class="rows pick">
-        {meals.map((m) => <li key={m.id}><button disabled={busy} onClick={() => add(m)}>{m.recipe.title} <small class="quiet">{m.date === now ? 'today' : shortDate(m.date)}</small></button></li>)}
-        <li><Link to={`/day/${now}/new`}>A new meal</Link></li>
-        {claude?.ready && <li><button disabled={offline} onClick={() => openTalk(`No meal uses ${nameOf(u)}, use by ${until(u.use_by)}. Where does it fit best?`)}>Ask Claude where it fits</button></li>}
-      </ul>
+      {fits && fits.length > 0 && (
+        <ul class="rows pick">
+          {fits.map((f, n) => <li key={f.meal_id}><button disabled={busy} onClick={() => take(f)}>{f.title} <small class="quiet">{until(f.date)}{n === 0 && ' · recommended'}</small><small class="note">{f.text}{f.left && `. ${f.left} are left over`}</small></button></li>)}
+        </ul>
+      )}
+      {fits?.length === 0 && <p class="quiet">Nothing similar to replace in a planned meal.</p>}
+      {claude?.ready && <p><button class="link" disabled={offline} onClick={() => openTalk(`No meal uses ${nameOf(u)}, use by ${until(u.use_by)}. Where does it fit best?`)}>Ask Claude where it fits</button></p>}
+      {!more && <p><button class="link" onClick={() => setMore(true)}>Add it to another meal</button></p>}
+      {more && <>
+        <p class="quiet">Add all of it, on top of what is planned:</p>
+        <ul class="rows pick">
+          {meals.map((m) => <li key={m.id}><button disabled={busy} onClick={() => add(m)}>{m.recipe.title} <small class="quiet">{until(m.date)}</small></button></li>)}
+          <li><Link to={`/day/${now}/new`}>A new meal</Link></li>
+        </ul>
+      </>}
     </>
   );
 }
