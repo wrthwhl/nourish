@@ -147,6 +147,14 @@ export function inShort(meals: Changed[], other: string[]): string {
   return before.recipe.title === title ? `Change ${title}?` : `${title}${role} instead?`;
 }
 
+type Used = { ingredient_id: string | null; component_id: string | null; amount: number };
+type Planned = { recipe: { items: Used[] } } | null;
+/** Whether an open suggestion would use more of a food while it still keeps. Then the suggestion is the question about it. */
+export function asksAbout(changes: { current: boolean; meals: { date: string; before: Planned; after: Planned }[] }[], food: { item: Pick<Used, 'ingredient_id' | 'component_id'>; use_by: string }): boolean {
+  const used = (m: Planned) => (m?.recipe.items ?? []).filter((i) => i.ingredient_id === food.item.ingredient_id && i.component_id === food.item.component_id).reduce((n, i) => n + i.amount, 0);
+  return changes.some((c) => c.current && c.meals.some((m) => m.date <= food.use_by && used(m.after) > used(m.before)));
+}
+
 /** Dishes that are there on each day with meals, such as the same breakfast all week. The week names them once. */
 export function everyDay(days: string[][]): string[] {
   const planned = days.filter((d) => d.length);

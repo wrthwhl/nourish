@@ -348,11 +348,14 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .fold[open] { border-color: var(--teal); }
 .fold summary { display: flex; align-items: center; gap: 12px; min-height: 44px; list-style: none; }
 .fold summary::-webkit-details-marker { display: none; }
-.fold[open] summary { margin-bottom: 12px; }
+.fold[open] > summary { margin-bottom: 12px; }
 .fold .note { font-weight: 400; }
 .fold .look { flex: none; display: grid; place-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--teal); }
 .fold .look::before { content: 'Look'; }
-.fold[open] .look::before { content: 'Close'; }
+.fold[open] > summary .look::before { content: 'Close'; }
+/* Several questions in one line: inside they are rows, and the line need not name them again */
+.fold[open]:has(.fold) > summary .note { display: none; }
+.fold .card.fold { margin: 0; padding: 12px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
 /* The next meal, in its place in the list */
 .meals .next { border-left: 4px solid var(--teal); }
 .next-more:not(:empty) { padding: 0 14px 14px; }

@@ -23,7 +23,7 @@ import { LateTasks } from './task.tsx';
 import { RestOf } from './along.tsx';
 import { NextMore, SoFar, ThawRow, TonightRow, useAhead } from './today.tsx';
 import { Fixes } from './fixes.tsx';
-import { UseUp } from './unplanned.tsx';
+import { UseUp, useToUse } from './unplanned.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
 
 const format = (o: Intl.DateTimeFormatOptions) => {
@@ -164,12 +164,24 @@ export function DayPage({ date }: { date: string }) {
   const askRef = useRef<HTMLFormElement>(null);
   useEffect(() => askRef.current?.scrollIntoView({ block: 'center' }), [retime?.from, retime?.to]);
   const ahead = useAhead(date === today(), saved);
+  const suggested = (week?.changes ?? []).filter((c) => c.dates.includes(date));
+  const toUse = useToUse(ahead?.unplanned ?? [], suggested);
   const day = week?.days.find((d) => d.date === date);
   if (!week || !day) return <><Back to="/plan" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const now = date === today();
   // What Claude noticed has its own card on Today.
   const noticed = now ? talk?.notice?.change?.id : undefined;
-  const changes = week.changes.filter((c) => c.dates.includes(date) && c.id !== noticed);
+  const changes = suggested.filter((c) => c.id !== noticed);
+  const spoken = now && talk?.notice?.change?.current ? talk.notice.change : undefined;
+  /** What can wait for a tap. Together they are one line, so the list of the day stays on the first screen. */
+  const questions = [...(spoken ? [spoken] : []), ...changes].map(titleOf).concat(now && toUse.title ? [toUse.title] : []);
+  const asked = (
+    <>
+      {spoken && <Notice reload={[path]} />}
+      <Suggestions changes={changes} reload={path} />
+      {now && <UseUp of={toUse} reload={[path, 'today']} />}
+    </>
+  );
   const byClaude = new Set(week.by_claude);
   const entries = entriesOf(day);
   const next = now ? nextMeal(day.meals) : undefined;
@@ -212,11 +224,10 @@ export function DayPage({ date }: { date: string }) {
       {message && <p class="bad" role="alert">{message}</p>}
       {now && day.meals.length > 0 && <SoFar day={day} />}
       {now && <Yesterday meals={week.open} reload={[path]} />}
-      {now && <Notice reload={[path]} />}
-      <Suggestions changes={changes} reload={path} />
+      {now && !spoken && <Notice reload={[path]} />}
+      {questions.length > 1 ? <Fold title={`${questions.length} questions`} text={questions.join(' · ')}>{asked}</Fold> : asked}
       {now && day.meals.filter((m) => m.eaten?.status === 'eaten' && m.eaten.version > 0).map((m) => <RestOf key={m.id} id={m.id} reload={[path, 'today']} />)}
       {now && <Fixes reload={[path, 'today']} />}
-      {now && ahead && <UseUp list={ahead.unplanned} reload={[path, 'today']} />}
       {now && <LateTasks tasks={week.late} reload={path} />}
       <TakeCard key={date} day={day} reload={path} />
       {retime && entries[retime.from] && (
@@ -336,6 +347,8 @@ export function NoteCard({ field, title, value, save }: { field: string; title: 
 
 // ---------- suggestions ----------
 
+const titleOf = (c: ChangeView) => (c.current ? inShort(c.meals, c.other) : 'A suggestion no longer fits');
+
 /** A suggestion in one line, opened with a tap. */
 export const Fold = ({ title, text, children }: { title: string; text?: string; children: ComponentChildren }) => (
   <details class="card suggestion fold">
@@ -363,7 +376,7 @@ export function Suggestions({ changes, reload }: { changes: ChangeView[]; reload
     <>
       {message && <p class="bad" role="alert">{message}</p>}
       {changes.map((c) => (
-        <Fold key={c.id} title={c.current ? inShort(c.meals, c.other) : 'A suggestion no longer fits'} text={c.reason}>
+        <Fold key={c.id} title={titleOf(c)} text={c.reason}>
           {c.other.map((o) => <p key={o}>{o}</p>)}
           <Suggested change={c} />
           <div class="row">
