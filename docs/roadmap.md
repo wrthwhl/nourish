@@ -411,6 +411,7 @@ What the cook flow taught, applied to all other pages: lists instead of cards, o
 - [x] Shopping and pantry: what you bought and missing dates as rows, the basket folds away, a tap on an amount in the pantry counts it there, one food without the paragraph of meals
 - [x] Recipe and prep: no tick boxes outside cooking, one wide "Start cooking", changing an amount says that it changes the recipe, and what the plan needs is already ticked in prep
 - [x] Today: food that an open suggestion would use is not asked about again, and several questions share one line that opens
+- [x] New pictures for the README, always as if it were half past five. The made-up Claude of the demo reads steps with several lines again, so "I want something smaller" works there
 
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)
