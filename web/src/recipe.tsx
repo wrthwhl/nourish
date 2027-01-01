@@ -20,6 +20,9 @@ const STATE = { dry: 'dry', raw: 'raw', cooked: 'cooked', as_sold: '' };
 /** Where you are in this recipe. Kept on this phone only. used: item key -> steps where it was used (-1: ticked by hand). */
 export type Progress = { servings: number; step: number; finishOnly: boolean; used: Record<string, number[]>; /** A planned meal: cooked to the end, and not answered yet whether it was eaten. */ cooked?: boolean };
 
+/** A function gets the progress at that moment, for what comes after saving. */
+export type Update = (p: Partial<Progress> | ((now: Progress) => Partial<Progress>)) => void;
+
 export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
   const { data: recipe, error } = useData<RecipeView>(`recipes/${id}`);
   const [progress, setProgress] = useLocal<Progress>(`recipe.${id}`, { servings: 0, step: 0, finishOnly: false, used: {} });
@@ -27,12 +30,12 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
   if (!recipe) return <><BackButton /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
 
   const servings = progress.servings || recipe.base_servings;
-  const update = (p: Partial<Progress>) => setProgress({ ...progress, ...p });
+  const update: Update = (p) => setProgress((now) => ({ ...now, ...(typeof p === 'function' ? p(now) : p) }));
   // A component is scaled by its main ingredient, also while cooking it. A dish by its portions.
   const main = isDish(recipe) ? undefined : recipe.component?.main_item;
   if (cooking) return <Cook recipe={recipe} home={`/r/${id}`} servings={servings} progress={progress} update={update}
-    amount={main ? (i) => (i.key !== main ? <b>{itemAmount(recipe, i, servings)}</b> : <label class="scale"><NumberInput label={`Amount of ${recipe.names[i.key]}`} value={+scale(i.amount, recipe.base_servings, servings).toFixed(1)}
-      onSave={(g) => update({ servings: (g * recipe.base_servings) / i.amount })} /> {i.unit}</label>) : undefined} />;
+    amount={main ? (i, used) => (i.key !== main ? <b>{itemAmount(recipe, i, servings)}</b> : <label class="scale"><NumberInput label={`Amount of ${recipe.names[i.key]}`} value={+scale(i.amount, recipe.base_servings, servings).toFixed(1)}
+      onSave={(g) => { update({ servings: (g * recipe.base_servings) / i.amount }); used(); }} /> {i.unit}</label>) : undefined} />;
 
   return (
     <>
