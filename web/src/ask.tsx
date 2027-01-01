@@ -40,19 +40,43 @@ export function ClaudePage() {
       </section>
       <section class="card">
         <h2>What Claude may do</h2>
-        <p><b>Save at once</b>, with Undo: what you ate, what is in the pantry or on the shopping list, and a change you ask for to one meal or task.</p>
-        <p><b>Only suggest</b>: its own ideas, changes to more than one meal, targets and planning rules.</p>
-        <p class="quiet">It cannot add recipes or nutrition values, and it cannot order anything.</p>
+        <p><b>Saves at once, with Undo</b></p>
+        <ul>
+          <li>What you ate</li>
+          <li>Pantry and shopping list</li>
+          <li>A change you ask for, to one meal or task</li>
+        </ul>
+        <p><b>Only suggests</b></p>
+        <ul>
+          <li>Its own ideas</li>
+          <li>Changes to more than one meal</li>
+          <li>Targets and planning rules</li>
+        </ul>
+        <p class="quiet">Never adds recipes or nutrition values, and never orders anything.</p>
       </section>
       <section class="card">
-        <h2>When it speaks up</h2>
-        <p>When a day newly misses its targets, food has to be used up by the day after tomorrow and no meal needs it, or a planned meal lacks food.</p>
-        <p>Nourish looks 1 minute after unplanned food and 10 minutes after your last other change. Claude is only asked if something is new, at most 5 times a day. If it does not matter, you see nothing.</p>
-        <p class="quiet">It shows as a card on Today. You only get a notification for food that expires today or tomorrow, between 8:00 and 21:00.</p>
+        <h2>What Claude sees</h2>
+        <ul>
+          <li>What you say, and the page you have open</li>
+          <li>Plan, pantry, food values and planning rules</li>
+          <li><b>Never supplements or medicines</b></li>
+        </ul>
+        <p class="quiet">A message that names one is stopped here. Speech can write a name wrong, so look at the text before it is sent.</p>
+        {talk?.hears && <p class="quiet">The microphone is only on after you tap. The sound goes to Cloudflare to be turned into text and is not kept.</p>}
+        <p class="quiet">Conversations are deleted after 30 days.</p>
       </section>
-      <section class="card">
-        <h2>Costs</h2>
-        <p><b>{dollars(data.used_usd)}</b> of {dollars(data.limit_usd)} used in {month()}{data.full && <span class="bad"> · limit reached</span>}</p>
+      <details class="card">
+        <summary>When it speaks up</summary>
+        <ul>
+          <li>A day newly misses its targets</li>
+          <li>Food has to be used up by the day after tomorrow, and no meal needs it</li>
+          <li>A planned meal lacks food, and no shopping trip brings it in time</li>
+        </ul>
+        <p>The app looks 1 minute after unplanned food and 10 minutes after other changes. It asks Claude only about something new, at most 5 times a day.</p>
+        <p class="quiet">You see a card on Today. A notification only comes for food that expires today or tomorrow, between 8:00 and 21:00.</p>
+      </details>
+      <details class="card" open={limit !== undefined}>
+        <summary>Costs: {dollars(data.used_usd)} of {dollars(data.limit_usd)} in {month()}{data.full && <span class="bad"> · limit reached</span>}</summary>
         {limit === undefined ? <button class="link" onClick={() => setLimit(String(data.limit_usd))}>Change the limit</button> : (
           <form class="row" onSubmit={async (e) => {
             e.preventDefault();
@@ -65,15 +89,8 @@ export function ClaudePage() {
             <button class="primary" disabled={busy}>Save</button><button type="button" class="link" onClick={() => setLimit(undefined)}>Cancel</button>
           </form>
         )}
-        <p class="quiet">Worked out by Nourish from the length of each answer. The bill in the Claude Console counts.</p>
-      </section>
-      <section class="card">
-        <h2>What Claude sees</h2>
-        <p>What you say, the page you have open, your plan, pantry, food values and planning rules. Never supplements or medicines.</p>
-        <p>A message that names one is stopped here. If speech recognition writes the name wrong, Nourish may not notice. Look at the text before it is sent.</p>
-        {talk?.hears && <p class="quiet">The microphone is only on after you tap. The sound goes to Cloudflare to be turned into text and is not kept.</p>}
-        <p class="quiet">Conversations are deleted here after 30 days.</p>
-      </section>
+        <p class="quiet">An estimate. The bill in the Claude Console counts.</p>
+      </details>
     </>
   );
 }

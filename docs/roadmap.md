@@ -379,20 +379,38 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Food and amount in a step are bold with a yellow line under them
 - [x] A step of a recipe can say what it is (`work`): hands, stay, free or away, its minutes, its pan, what comes before, how it looks when it is done, checks while its timer runs, the evening before, and whether its time is an estimate. Claude writes it once with the recipe. The app refuses steps that do not fit, such as two that wait for each other
 - [x] The order of the steps and the pages are worked out from that, without Claude and without internet. Recipes without it stay as they are
-- [ ] Cook mode uses these pages
+- [x] Cook mode uses these pages: about three short lines, the one with the timer last, and an amount is changed in its line. After the timer starts it says "Wait until 4:00 left", "Wait until it rings" or "About 16 minutes free", and what comes then, and it rings for the next job and for checks too. With something to do right away it goes on at once
+- [x] Food cooked with a meal and a prep session use the same order, side by side. After the last step of a pot its page ends, for the scale
+- [x] Today says how long a meal really takes, what runs at the same time counted once, and when to start when the meal has a time. Without the kinds of steps it says nothing it doesn't know
+- [x] A step for the evening before, such as soaking, stands on Today that evening and in the evening reminder, not in cook mode
+- [x] A cooked weight that can hardly be right is asked about, such as more than four times the dry weight. It can still be saved
 - [ ] The real recipes get it, after Marco answered what is missing in them and with the new version online
 
 ## Prep works like cooking (story P2, Jan 1)
 - [x] A prep session uses the same pages as a meal: one step at a time, ingredients, all steps, the same ticks and the same weighing, which stands at the last step of each food
 - [x] Each food has one amount, added up over all recipes, and says what is missing at home, already before starting
 - [x] The amount of the main food can be corrected until it is weighed, and is then ticked off
-- [ ] The order of the steps follows the new rules for timers (story C5), once they are decided
+- [x] The order of the steps follows the new rules for timers (story C5), when all recipes say what their steps are
 
 ## Small fixes by the app (stories W3 and C3, Jan 1)
 - [x] A little more or less from a pot, or a small rest of a pack: later meals take it by themselves, by 10% at most, when every day still meets its targets. Said once, with Undo
 - [x] Also a small rest after shopping or after a plan by Claude. The page of the meal says it, with Undo. Undoing Claude's plan undoes both
 - [x] A large extra stays a spare box, or is shared between the later meals with one tap, which says what each gets and which day is then over its targets
 - [x] An undone fix is not made again. Today's meals, meals with their own steps and days without targets are left alone
+
+## Shopping trips (story S1, Marco's answer of Jan 1)
+- [x] A shopping trip is a task with a day, and a time if wanted. Each has its own list: what is missing goes on the last trip before it is needed
+- [x] What no trip brings in time is named on the list and on the meal: plan a trip, or ask Claude for another meal
+- [x] A meal says when its food is bought ("to buy on Sat 2 Jan") instead of showing it as missing. Claude no longer speaks up about such food
+- [x] A trip ends when its list is bought. One of a past day is asked about
+- [ ] The Migros list follows the next trip (story S3)
+
+## The same rules on every page (Marco, Jan 1)
+What the cook flow taught, applied to all other pages: lists instead of cards, one yellow button, red only where something has to be done, nothing cut off.
+- [x] Small corrections: names and reasons wrap, wide tables scroll in their own place, targets are black, no button that cannot work, Undo after ticking a supplement, Claude's settings in short lines
+- [x] Shopping and pantry: what you bought and missing dates as rows, the basket folds away, a tap on an amount in the pantry counts it there, one food without the paragraph of meals
+- [x] Recipe and prep: no tick boxes outside cooking, one wide "Start cooking", changing an amount says that it changes the recipe, and what the plan needs is already ticked in prep
+- [x] Today: food that an open suggestion would use is not asked about again, and several questions share one line that opens
 
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)

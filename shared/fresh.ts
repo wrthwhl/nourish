@@ -2,6 +2,7 @@
 import { scale, stepKeys } from './amounts.ts';
 import { isEnough, servingsFor, type Along, type PrepRecipe } from './prep.ts';
 import type { Item, Step } from './schema.ts';
+import { sorted, withPart } from './steps.ts';
 
 /** `key` is the food in the meal, `g` what has to be cooked of it: dry or raw grams, or portions of a dish. `all`: no box has any of it. */
 export type Fresh = { key: string; g: number; all: boolean; recipe: PrepRecipe };
@@ -28,14 +29,14 @@ const stepsOf = (r: PrepRecipe) => {
 
 /**
  * Cooking comes first, what takes longest before the rest. Warming something that was just cooked is left out.
- * The steps of the meal itself stay in their order. Ingredients of a pot have the amount that goes into it, also for later meals.
+ * The steps of the meal itself stay in their order, unless all steps say what they are: then they stand in the order of their times. Ingredients of a pot have the amount that goes into it, also for later meals.
  * `sizes`: another size of a pot for later meals too, by the key of its food. `more`: the size of one that is only for this meal, when it holds more than it eats.
  */
 export function withFresh<M extends Meal>(meal: M, fresh: Fresh[], along: Along[], sizes: Record<string, number> = {}, more: Record<string, number> = {}): WithFresh<M> {
   const cooked = fresh.filter((f) => f.g > 0 && f.recipe.component && stepsOf(f.recipe).length && meal.items.some((i) => i.key === f.key && i.amount > 0))
     .toSorted((a, b) => time(stepsOf(b.recipe)) - time(stepsOf(a.recipe)));
   const share: Record<string, number> = {};
-  if (!cooked.length) return { recipe: { ...meal, share }, along, pots: [] };
+  if (!cooked.length) return { recipe: { ...meal, steps: sorted(meal.steps).steps, share }, along, pots: [] };
   const names = { ...meal.names };
   const before: Step[] = [];
   const added: Item[] = [];
@@ -53,18 +54,32 @@ export function withFresh<M extends Meal>(meal: M, fresh: Fresh[], along: Along[
       added.push({ ...i, key, amount: +scale(i.amount, r.base_servings, size).toFixed(4), group: r.title });
       names[key] = r.names[i.key] ?? i.key;
     }
-    for (const s of stepsOf(r)) before.push({ ...s, phase: 'cook_now', title: s.title ? `${r.title}: ${s.title}` : r.title, components: [], text: s.text.replace(/\{(\w+)(#?)\}/g, (_, key: string, mark: string) => `{${inPot(f.key, key)}${mark}}`) });
+    for (const s of stepsOf(r)) before.push({ ...s, phase: 'cook_now', title: s.work && s.title ? s.title : s.title ? `${r.title}: ${s.title}` : r.title, components: [], text: s.text.replace(/\{(\w+)(#?)\}/g, (_, key: string, mark: string) => `{${inPot(f.key, key)}${mark}}`), ...(s.work && { work: withPart(f.key, s.work) }) });
     if (f.all) share[f.key] = Math.min(1, f.g / whole);
     pots.push({ key: f.key, recipe: r, own: f.g, later, whole, from, at: before.length - 1 });
   }
+  /** What the meal waits for, when it uses what comes out of this pot. */
+  const ends = (p: Pot) => {
+    const its = before.slice(p.from, p.at + 1).flatMap((s) => s.work ?? []);
+    return its.filter((w) => !its.some((x) => x.after.includes(w.key))).map((w) => w.key);
+  };
   const ready = new Set(cooked.filter((f) => f.all).map((f) => f.key));
-  const steps = meal.steps.filter((s) => {
+  const gone = new Map<string, string[]>();
+  const left = meal.steps.filter((s) => {
     const keys = stepKeys(s.text);
-    return s.phase !== 'reheat' || !keys.length || !keys.every((k) => ready.has(k));
+    if (s.phase !== 'reheat' || !keys.length || !keys.every((k) => ready.has(k))) return true;
+    if (s.work) gone.set(s.work.key, [...s.work.after, ...pots.filter((p) => keys.includes(p.key)).flatMap(ends)]);
+    return false;
   });
+  const steps = left.map((s): Step => (s.work ? { ...s, work: { ...s.work, after: [...new Set([...s.work.after.flatMap((k) => gone.get(k) ?? [k]), ...pots.filter((p) => stepKeys(s.text).includes(p.key)).flatMap(ends)])] } } : s));
   // A meal without steps of its own: at the end everything comes together.
-  const serve: Step[] = meal.steps.length ? [] : [{ phase: 'finish', title: 'Serve', text: `Put together: ${meal.items.filter((i) => i.amount > 0).map((i) => `{${i.key}}`).join(', ')}.`, timer_s: null, components: [] }];
-  return { recipe: { ...meal, names, items: [...added, ...meal.items], steps: [...before, ...steps, ...serve], share }, along: rest, pots };
+  const serve: Step[] = meal.steps.length ? [] : [{ phase: 'finish', title: 'Serve', text: `Put together: ${meal.items.filter((i) => i.amount > 0).map((i) => `{${i.key}}`).join(', ')}.`, timer_s: null, components: [], work: { key: 'serve', kind: 'hands', min: 2, estimate: true, after: [], place: '', hint: '', cues: [], evening: false } }];
+  const all = sorted([...before, ...steps, ...serve]);
+  const placed = pots.map((p) => {
+    const at = all.from.flatMap((was, now) => (was >= p.from && was <= p.at ? [now] : []));
+    return { ...p, from: Math.min(...at), at: Math.max(...at) };
+  });
+  return { recipe: { ...meal, names, items: [...added, ...meal.items], steps: all.steps, share }, along: rest, pots: placed };
 }
 
 const PARTS: [number, string][] = [[0.1, 'a tenth'], [0.2, 'a fifth'], [0.25, 'a quarter'], [1 / 3, 'a third'], [0.5, 'half'], [2 / 3, 'two thirds'], [0.75, 'three quarters']];

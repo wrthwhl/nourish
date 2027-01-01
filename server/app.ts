@@ -87,7 +87,8 @@ export function createApp({ store, plan, reminders, notices, talk, purse, ear }:
   });
   app.get('/api/fixes', (c) => c.json(plan.fixes()));
   app.post('/api/bought', async (c) => {
-    plan.bought(parse(boughtSchema.array().min(1), (await body(c)).items));
+    const { items, trip } = await body(c);
+    plan.bought(parse(boughtSchema.array().min(1), items), typeof trip === 'string' ? trip : undefined);
     return c.json({ ok: true });
   });
   app.get('/api/often', (c) => c.json(plan.often()));

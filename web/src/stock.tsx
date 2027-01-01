@@ -36,6 +36,7 @@ export function StockPage() {
   const { data, error } = useData<KitchenView>('kitchen');
   const [search, setSearch] = useState('');
   if (!data) return <><Tabs shopping={false} /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
+  const late = data.late.filter((l) => !l.covered);
   const q = search.trim().toLowerCase();
   const boxes = data.foods.flatMap((f) => f.lots.filter((l) => f.component_id && !l.reserve && l.left).map((lot) => ({ f, lot })))
     .filter(({ f }) => f.name.toLowerCase().includes(q)).sort((a, b) => (a.lot.use_by ?? '9').localeCompare(b.lot.use_by ?? '9'));
@@ -56,13 +57,14 @@ export function StockPage() {
       <input class="search" type="search" placeholder="Search your pantry" aria-label="Search your pantry" value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
       <PrepLink />
       <DatesLink count={data.dates.length} />
-      {!q && data.late.length > 0 && (
+      {!q && late.length > 0 && (
         <details class="card late">
-          <summary>{data.late.length === 1 ? 'One meal is' : `${data.late.length} meals are`} planned after a use-by date</summary>
-          <p class="quiet">They need new food, which is on the shopping list, or an earlier day.</p>
-          {data.late.map((l) => <div class="item" key={l.meal_id}><div class="name"><Link to={`/meal/${l.meal_id}`}>{l.title}</Link>, {shortDate(l.date)}<small class="note">{l.foods.map((f) => `${f.name}, use by ${shortDate(f.use_by)}`).join(' · ')}</small></div></div>)}
+          <summary>{late.length === 1 ? 'One meal is' : `${late.length} meals are`} planned after a use-by date</summary>
+          <p class="quiet">{data.shopping.trips.length ? 'No shopping trip brings new food in time.' : 'They need new food, which is on the shopping list, or an earlier day.'}</p>
+          {late.map((l) => <div class="item" key={l.meal_id}><div class="name"><Link to={`/meal/${l.meal_id}`}>{l.title}</Link>, {shortDate(l.date)}<small class="note">{l.foods.map((f) => `${f.name}, use by ${shortDate(f.use_by)}`).join(' · ')}</small></div></div>)}
         </details>
       )}
+      {(foods.length > 0 || boxes.length > 0) && <p class="quiet">Tap an amount to count.</p>}
       {foods.some((f) => f.if_eaten) && <p class="quiet">* if you ate the meals not confirmed yet</p>}
       {!foods.length && !boxes.length && <p class="message">{q ? 'Not in your pantry.' : 'Nothing entered yet. Add food here, or tell Claude what you have.'}</p>}
       {boxes.length > 0 && (
@@ -114,20 +116,22 @@ function warning(l: LotView, now: string): { text: string; bad: boolean } {
 function BoxRow({ food: f, lot, today: now }: { food: Food; lot: LotView; today: string }) {
   const warn = warning(lot, now);
   const next = lot.needed_by[0];
+  const [counting, setCounting] = useState(false);
   return (
     <li>
-      <Link to={`/food/${f.key}`}>
+      <div class="countable"><Link to={`/food/${f.key}`}>
         <span class="name">{f.name}
           <small class="quiet">{[lot.batch && `cooked ${swissDay(lot.batch.cooked_at)}`, lot.use_by && lot.use_by > addDays(now, 1) && `use by ${shortDate(lot.use_by)}`, lot.place === 'freezer' && 'freezer'].filter(Boolean).join(' · ')}</small>
           {warn.text && <small class={warn.bad ? 'bad' : 'quiet'}>{warn.text}</small>}
           {(f.short || f.unclear.length > 0) && <small>please count again</small>}
-        </span>
-        <span class="end">
+        </span></Link>
+        <button class="end" aria-expanded={counting} aria-label={`Count ${f.name}, ${lotText(lot)}`} onClick={() => setCounting(!counting)}>
           {isDish(lot) ? <>{inexact(lot) ? '~' : ''}{formatPortions(lot.left!)}{lot.cooked_left !== null && <small class="quiet">{g(lot.cooked_left)}</small>}</>
             : lot.cooked_left !== null ? `${inexact(lot) ? '~' : ''}${g(lot.cooked_left)}` : <>{lotText(lot)}<small class="quiet">before cooking</small></>}
           {next && <small class="quiet">{g(next.g)} {next.date === now ? 'today' : shortDate(next.date)}{lot.needed_by.length > 1 && ` + ${lot.needed_by.length - 1} more`}</small>}
-        </span>
-      </Link>
+        </button>
+      </div>
+      {counting && <CountHere lots={[lot]} done={() => setCounting(false)} />}
     </li>
   );
 }
@@ -140,20 +144,22 @@ function FoodRow({ food: f }: { food: Food }) {
   const next = first.find((l) => !l.best_before && l.use_by! < today()) ?? first[0];
   const level = packs.find((l) => l.level)?.level;
   const expired = next && !next.best_before && next.use_by! < today();
+  const [counting, setCounting] = useState(false);
   return (
     <li>
-      <Link to={`/food/${f.key}`}>
+      <div class="countable"><Link to={`/food/${f.key}`}>
         <span class="name">{f.name}
           {next && <small class={expired ? 'bad' : 'quiet'}>{expired ? `was to be used by ${shortDate(next.use_by!)}` : dateText(next)}</small>}
           {spare.length > 0 && <small class="quiet">{spare.length} emergency {spare.length === 1 ? 'pack' : 'packs'}</small>}
           {(f.short || f.unclear.length > 0) && <small>please count again</small>}
-        </span>
-        <span class="end">
+        </span></Link>
+        <button class="end" disabled={!packs.length} aria-expanded={counting} aria-label={`Count ${f.name}`} onClick={() => setCounting(!counting)}>
           {level ? <span class={level === 'have' ? 'quiet' : ''}>{LEVEL[level]}</span> : packs.length > 0 && <>{packs.some(inexact) && f.left!.amount > 0 ? '~' : ''}{amount(f.left!)}</>}
           {f.if_eaten && <small class="quiet">{amount(f.if_eaten)} if eaten*</small>}
           {!level && f.needed.length > 0 && <small class="quiet">plan needs {f.needed.map(amount).join(' + ')}</small>}
-        </span>
-      </Link>
+        </button>
+      </div>
+      {counting && <CountHere lots={packs} done={() => setCounting(false)} />}
     </li>
   );
 }
@@ -194,47 +200,78 @@ function NoDate({ food }: { food: { id: string; version: number } }) {
   );
 }
 
+const counted = (l: LotView) => (l.counted ? `${l.rough ? 'estimated' : l.batch?.cooked_at === l.counted_at ? 'weighed' : 'counted'} ${swissDay(l.counted_at)}` : `calculated since ${swissDay(l.counted_at)}`);
+
+/** Typing what is left: on the page of the food, and right in the list. */
+function Count({ lot, done }: { lot: LotView; done: () => void }) {
+  const { message, busy, change } = useChange('kitchen');
+  const { batch } = lot;
+  const [draft, setDraft] = useState(String(+(lot.cooked_left ?? lot.left!).toFixed(batch ? 0 : 1)));
+  const [rough, setRough] = useState(lot.rough);
+  const set = async (n: number, rough: boolean) => { if (await change({ kind: 'stock', id: lot.id, base_version: lot.version, data: { ...(batch && n ? { cooked_g: n } : { amount: n }), rough } })) done(); };
+  return (
+    <form class="amount-form" onSubmit={(e) => {
+      e.preventDefault();
+      const n = parseNumber(draft);
+      if (n != null) void set(n, rough);
+    }}>
+      {message && <p class="bad" role="alert">{message}</p>}
+      <input class="number" inputMode="decimal" autoFocus aria-label={`Amount in ${lot.unit}${batch ? ' cooked' : ''}`} value={draft} onFocus={(e) => e.currentTarget.select()} onInput={(e) => setDraft(e.currentTarget.value)} /> {lot.unit}{batch && ' cooked'}
+      <label class="row"><input type="checkbox" checked={rough} onChange={(e) => setRough(e.currentTarget.checked)} /> about</label>
+      <button class="primary" disabled={busy}>Save</button>
+      <button type="button" class="link" disabled={busy} onClick={() => set(0, false)}>None left</button>
+      <button type="button" class="link" onClick={done}>Cancel</button>
+    </form>
+  );
+}
+
+const Levels = ({ lot, busy, set }: { lot: LotView; busy: boolean; set: (level: LotView['level']) => void }) => (
+  <div class="choice" role="group" aria-label="How much is left">{LEVELS.map((v) => <button key={v} aria-pressed={lot.level === v} disabled={busy} onClick={() => set(v)}>{LEVEL[v]}</button>)}</div>
+);
+
+/** In the list, below its row. Several packs are counted one by one. */
+function CountHere({ lots, done }: { lots: LotView[]; done: () => void }) {
+  const { message, busy, change } = useChange('kitchen');
+  return (
+    <div class="count-here">
+      {message && <p class="bad" role="alert">{message}</p>}
+      {lots.map((l) => (
+        <div key={l.id}>
+          {lots.length > 1 && <small class="note">{[PLACE[l.place], l.use_by && dateText(l), lotText(l)].filter(Boolean).join(' · ')}</small>}
+          {l.level ? <Levels lot={l} busy={busy} set={async (level) => { if (await change({ kind: 'stock', id: l.id, base_version: l.version, data: { level } })) done(); }} /> : <Count key={l.version} lot={l} done={done} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Pack({ lot, component }: { lot: LotView; component: Food['component'] }) {
   const { message, busy, change } = useChange('kitchen');
-  const [draft, setDraft] = useDraft<string | undefined>(`stock/${lot.id}`, undefined);
-  const [rough, setRough] = useState(lot.rough);
+  const [counting, setCounting] = useState(false);
   const [sure, setSure] = useState(false);
   const set = (data: object) => change({ kind: 'stock', id: lot.id, base_version: lot.version, data });
   const { batch } = lot;
   const warn = warning(lot, today());
-  const count = (n: number) => (batch ? { cooked_g: n } : { amount: n });
   return (
     <section class="card">
       {message && <p class="bad" role="alert">{message}</p>}
       {lot.level ? (
-        <div class="choice" role="group" aria-label="How much is left">{LEVELS.map((v) => <button key={v} aria-pressed={lot.level === v} disabled={busy} onClick={() => set({ level: v })}>{LEVEL[v]}</button>)}</div>
-      ) : draft === undefined ? (
+        <Levels lot={lot} busy={busy} set={(level) => void set({ level })} />
+      ) : !counting ? (
         <div class="item">
-          <div class="name"><b>{lotText(lot)}</b><small class="note">{lot.counted ? `${lot.rough ? 'estimated' : batch?.cooked_at === lot.counted_at ? 'weighed' : 'counted'} ${swissDay(lot.counted_at)}` : `calculated since ${swissDay(lot.counted_at)}`}</small></div>
-          <button class="amount" onClick={() => { setRough(lot.rough); setDraft(String(+(lot.cooked_left ?? lot.left!).toFixed(batch ? 0 : 1))); }}>Count</button>
+          <div class="name"><b>{lotText(lot)}</b><small class="note">{counted(lot)}</small></div>
+          <button class="amount" onClick={() => setCounting(true)}>Count</button>
         </div>
-      ) : (
-        <form class="amount-form" onSubmit={async (e) => {
-          e.preventDefault();
-          const n = parseNumber(draft);
-          if (n != null && (await set({ ...count(n), rough }))) setDraft(undefined);
-        }}>
-          <input class="number" inputMode="decimal" autoFocus aria-label={`Amount in ${lot.unit}${batch ? ' cooked' : ''}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {lot.unit}{batch && ' cooked'}
-          <label class="row"><input type="checkbox" checked={rough} onChange={(e) => setRough(e.currentTarget.checked)} /> about</label>
-          <button class="primary" disabled={busy}>Save</button>
-          <button type="button" class="link" onClick={() => set({ amount: 0, rough: false }).then((ok) => ok && setDraft(undefined))}>None left</button>
-          <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
-        </form>
-      )}
+      ) : <Count lot={lot} done={() => setCounting(false)} />}
       {batch && <Batch batch={batch} made={component?.dish ? formatPortions(batch.basis_g) : `${g(batch.basis_g)} ${component?.basis ?? 'before cooking'}`} />}
       {lot.went_in.length > 0 && <p class="quiet">Not as in the recipe. In it: {lot.went_in.join(', ')}.</p>}
       {lot.component_id && lot.needed_by.map((n) => <p key={n.meal_id}><Link to={`/meal/${n.meal_id}`}>{n.title}</Link>, {shortDate(n.date)}: <b>{batch ? g(n.g) : isDish(lot) ? formatPortions(n.g) : `${g(n.g)} before cooking`}</b></p>)}
       {lot.component_id && lot.left !== 0 && warn.text && <p class={warn.bad ? 'bad' : 'quiet'}>{warn.text.replace(/^./, (x) => x.toUpperCase())}</p>}
-      {lot.too_late_for.length > 0 && <p>Not used for {lot.too_late_for.map(mealText).join('; ')}: that is after the use-by date.</p>}
+      {lot.too_late_for.length > 0 && <details class="too-old"><summary>Too old for {lot.too_late_for.length === 1 ? 'one meal' : `${lot.too_late_for.length} meals`}</summary><ul>{lot.too_late_for.map((m) => <li key={m}>{mealText(m)}</li>)}</ul></details>}
       {lot.component_id ? <label class="field">Use by<input type="date" value={lot.use_by ?? ''} disabled={busy} onChange={(e) => set({ use_by: e.currentTarget.value || null })} /></label>
         : <PackDate date={lot.use_by ?? ''} best={lot.best_before} disabled={busy} onChange={(d, best_before) => set({ use_by: d || null, best_before })} />}
       {lot.date_guess && lot.use_by && <p class="quiet">This date is your estimate.</p>}
-      {lot.component_id ? component?.freezer && (lot.place === 'freezer' ? <p><button disabled={busy} onClick={() => set({ place: 'fridge' })}>Move to the fridge</button></p> : !!lot.left && <Freeze lot={lot} busy={busy} save={(part) => change(...freeze(lot, part))} />)
+      {lot.component_id ? component?.freezer && (lot.place === 'freezer' ? <div class="confirm"><button disabled={busy} onClick={() => set({ place: 'fridge' })}>Move to the fridge</button></div> : !!lot.left && <Freeze lot={lot} busy={busy} save={(part) => change(...freeze(lot, part))} />)
         : <label class="field">Place<select value={lot.place} disabled={busy} onChange={(e) => set({ place: e.currentTarget.value })}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select></label>}
       {!lot.level && !batch && <label class="field">Emergency pack, not for the plan<input type="checkbox" checked={lot.reserve} disabled={busy} onChange={(e) => set({ reserve: e.currentTarget.checked })} /></label>}
       {lot.note && <p class="quiet">{lot.note}</p>}
@@ -256,8 +293,8 @@ function Freeze({ lot, busy, save }: { lot: LotView; busy: boolean; save: (part:
   const shown = (n: number) => String(+n.toFixed(dish ? 2 : 0));
   const unit = dish ? 'portions' : lot.batch ? 'g cooked' : 'g before cooking';
   if (draft === undefined) return (
-    <div class="row">
-      <button disabled={busy} onClick={() => save(lot.left!)}>Freeze all</button>
+    <div class="confirm">
+      <button disabled={busy} onClick={() => save(lot.left!)}>Freeze all, {dish ? formatPortions(lot.left!) : g(left)}</button>
       <button disabled={busy} onClick={() => setDraft(shown(lot.spare && lot.needed_by.length ? lot.spare * factor : left / 2))}>Freeze a part</button>
     </div>
   );
@@ -281,7 +318,7 @@ function Freeze({ lot, busy, save }: { lot: LotView; busy: boolean; save: (part:
 function Batch({ batch: b, made }: { batch: NonNullable<LotView['batch']>; made: string }) {
   const { message, busy, change } = useChange('kitchen');
   const [draft, setDraft] = useDraft<string | undefined>(`batch/${b.id}`, undefined);
-  if (draft === undefined) return <p>{made} gave {g(b.cooked_g)} cooked on {swissDay(b.cooked_at)}. <button class="link" onClick={() => setDraft(String(b.cooked_g))}>Correct</button></p>;
+  if (draft === undefined) return <div class="item"><div class="name">Cooked weight<small class="note">from {made}, {swissDay(b.cooked_at)}</small></div><button class="amount" aria-label={`Correct the cooked weight, ${g(b.cooked_g)}`} onClick={() => setDraft(String(b.cooked_g))}>{g(b.cooked_g)}</button></div>;
   return (
     <form class="amount-form" onSubmit={async (e) => {
       e.preventDefault();

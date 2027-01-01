@@ -7,6 +7,7 @@ import { isDish } from '../../shared/macros.ts';
 import { shareText, type Fresh, type Pan } from '../../shared/fresh.ts';
 import { isEnough, type Along, type PotFor } from '../../shared/prep.ts';
 import type { Component, Item, Phase } from '../../shared/schema.ts';
+import { sorted } from '../../shared/steps.ts';
 import { Cook } from './cook.tsx';
 import { ApiError, load, parseNumber, save, useData, useDraft, useLocal } from './data.ts';
 import { Drawing } from './drawing.tsx';
@@ -36,7 +37,7 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
   const update: Update = (p) => setProgress((now) => ({ ...now, ...(typeof p === 'function' ? p(now) : p) }));
   // A component is scaled by its main ingredient, also while cooking it. A dish by its portions.
   const main = isDish(recipe) ? undefined : recipe.component?.main_item;
-  if (cooking) return <Cook recipe={recipe} home={`/r/${id}`} servings={servings} progress={progress} update={update}
+  if (cooking) return <Cook recipe={{ ...recipe, steps: sorted(recipe.steps).steps }} home={`/r/${id}`} servings={servings} progress={progress} update={update}
     amount={main ? (i, used) => (i.key !== main ? <b>{itemAmount(recipe, i, servings)}</b> : <label class="scale"><NumberInput label={`Amount of ${recipe.names[i.key]}`} value={+scale(i.amount, recipe.base_servings, servings).toFixed(1)}
       onSave={(g) => { update({ servings: (g * recipe.base_servings) / i.amount }); used(); }} /> {i.unit}</label>) : undefined} />;
 
@@ -46,14 +47,14 @@ export function RecipePage({ id, cooking }: { id: string; cooking: boolean }) {
       <div class="titled"><h1 class="glide" style={{ viewTransitionName: `title-${id}` }}>{recipe.title}</h1><Drawing foods={drawingOf(recipe)} box={!!recipe.component} large /></div>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       <Scaling recipe={recipe} servings={servings} onChange={(s) => update({ servings: s })} />
+      {recipe.steps.length > 0 && <button class="primary start-cooking" onClick={() => go(`/r/${id}/cook`)}>Start cooking</button>}
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'items'} onClick={() => setTab('items')}>Ingredients</button>
         <button role="tab" aria-selected={tab === 'steps'} onClick={() => setTab('steps')}>Steps</button>
-        <button class="cook" disabled={!recipe.steps.length} onClick={() => go(`/r/${id}/cook`)}>Cook ▸</button>
       </div>
       {tab === 'items' ? (
         <>
-          <Items recipe={recipe} servings={servings} progress={progress} update={update} />
+          <Items recipe={recipe} servings={servings} />
           {recipe.component && <Storage component={recipe.component} />}
           {recipe.component && <WeighCard recipe={recipe} servings={servings} />}
           <RecipeMacros recipe={recipe} servings={servings} />
@@ -170,7 +171,7 @@ export const namedAmount = (recipe: Cookable, item: Item, servings: number) => {
   return / cooked$/.test(amount) && /^cooked /i.test(name) ? `${amount} ${name.slice(7)}` : `${amount} ${name}`;
 };
 
-function Items({ recipe, servings, progress, update }: { recipe: RecipeView; servings: number; progress: Progress; update: (p: Partial<Progress>) => void }) {
+function Items({ recipe, servings }: { recipe: RecipeView; servings: number }) {
   const groups = [...new Set(recipe.items.map((i) => i.group))];
   return (
     <>
@@ -178,17 +179,9 @@ function Items({ recipe, servings, progress, update }: { recipe: RecipeView; ser
         <section class="card items" key={g}>
           {g && <h2>{g}</h2>}
           {recipe.items.filter((i) => i.group === g).map((item) => {
-            const steps = stepsUsing(recipe, item.key);
-            const used = progress.used[item.key] ?? [];
-            const state = !used.length ? 'false' : used.includes(-1) || steps.every((s) => used.includes(s)) ? 'true' : 'mixed';
-            const toggle = () => {
-              const { [item.key]: _, ...rest } = progress.used;
-              update({ used: state === 'true' ? rest : { ...rest, [item.key]: [-1] } });
-            };
             const name = recipe.names[item.key];
             return (
-              <div class={`item ${state}`} key={item.key}>
-                <button class="tick" role="checkbox" aria-checked={state} aria-label={`${name} used`} onClick={toggle}>{{ true: '✓', mixed: '½', false: '' }[state]}</button>
+              <div class="item" key={item.key}>
                 <div class="name">
                   {item.component_id ? <Link to={`/r/${item.component_id}`}>{name}</Link> : name}
                   {!item.component_id && STATE[item.state] && <small> {STATE[item.state]}</small>}
@@ -257,6 +250,7 @@ function Amount({ recipe, item, servings }: { recipe: RecipeView; item: Item; se
       <input class="number" inputMode="decimal" ref={input} aria-label={`Amount in ${item.unit}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {item.unit}
       <button class="primary">Save</button>
       <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
+      <p class="quiet">Changes the recipe, so every planned meal with it. For one meal, change it on that meal.</p>
       {saving.message && <p class="bad">{saving.message}</p>}
     </form>
   );
@@ -296,7 +290,8 @@ function EditableText({ recipe, label, name = label ?? '', value, show, required
 export type Whole = Record<string, { amount: number; about: boolean; part: boolean }>;
 export const wholeAmount = (item: Item, w: Whole[string]) => `${w.about ? '~' : ''}${formatAmount(w.amount, item.unit)}`;
 
-export function StepText({ text, recipe, servings, whole = {} }: { text: string; recipe: Cookable; servings: number; whole?: Whole }) {
+/** `tap`: an amount that can be changed stands in its place in the text. */
+export function StepText({ text, recipe, servings, whole = {}, tap }: { text: string; recipe: Cookable; servings: number; whole?: Whole; tap?: (i: Item) => preact.ComponentChildren }) {
   return (
     <>
       {splitText(text).map((p) => {
@@ -309,6 +304,8 @@ export function StepText({ text, recipe, servings, whole = {} }: { text: string;
         if (share) return <><b>{share}</b> of {p.amountOnly ? 'it' : <>the <b>{name.replace(/^./, (c) => c.toLowerCase())}</b></>}</>;
         const all = whole[p.key];
         if (all) return <><b>{wholeAmount(item, all)}{!p.amountOnly && ` ${name}`}</b>{!p.amountOnly && `${all.part ? ` (${itemAmount(recipe, item, servings)} of it for this meal)` : ''}`}</>;
+        const button = tap?.(item);
+        if (button) return <>{button}{!p.amountOnly && <> <b>{/cooked$/.test(itemAmount(recipe, item, servings)) ? name.replace(/^cooked /i, '') : name}</b></>}</>;
         // "119 g Cooked lentils", not "119 g cooked Cooked lentils"
         const amount = itemAmount(recipe, item, servings);
         return <><b>{!p.amountOnly && /^cooked/i.test(name) ? amount.replace(/ cooked$/, '') : amount}{!p.amountOnly && ` ${name}`}</b></>;

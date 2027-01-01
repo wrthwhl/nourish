@@ -165,7 +165,7 @@ export const TOOLS = {
     about: 'Add, change, finish or remove tasks, such as thawing or going to the shop. A time gives a reminder on the phone.',
     input: z.object({ reason, asked, tasks: z.array(z.object({
       id: z.string().nullable().default(null).describe('null for a new task'), title: z.string().min(1).nullable().default(null).describe('null: stays'), date: date.nullable().default(null).describe('null: stays, today for a new task'), time: time.nullable().default(null).describe('null: stays'),
-      status: z.enum(['open', 'done', 'dropped']).nullable().default(null).describe('dropped: not needed. null: stays'), shop: z.boolean().default(false).describe('true for a new task that means going to a shop'),
+      status: z.enum(['open', 'done', 'dropped']).nullable().default(null).describe('dropped: not needed. null: stays'), shop: z.boolean().default(false).describe('true for a new task that means going to a shop. The app then gives it its own shopping list: what meals after it need'),
     })).min(1) }),
     run: (i, d) => {
       const { plan } = d.app;

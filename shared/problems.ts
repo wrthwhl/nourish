@@ -41,7 +41,8 @@ export function findProblems(days: LookedAt[], kitchen: Pick<Kitchen, 'foods' | 
     const amount = l.cooked_left !== null && l.left > 0 && !f.component?.dish ? formatFood((l.spare / l.left) * l.cooked_left, 'g', true) : formatFood(l.spare, l.unit!, !!f.component_id);
     out.push({ ...more, size: l.spare, what: `${amount} ${f.name} has to be used up, and no meal needs it` });
   }
-  for (const l of kitchen.shopping.lines) {
+  // With shopping trips planned, food is only missing when none of them brings it in time.
+  for (const l of kitchen.shopping.trips.length ? kitchen.shopping.no_trip : kitchen.shopping.lines) {
     // Something that runs low is still there.
     if (!l.buy && !l.why.includes('empty')) continue;
     for (const why of l.why) for (const d of days) for (const m of d.meals) {

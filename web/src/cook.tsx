@@ -1,6 +1,6 @@
 // One step at a time, with big buttons.
 import { createPortal } from 'preact/compat';
-import type { ComponentChildren } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
 import { nothingLeft, stepKeys, tickOff } from '../../shared/amounts.ts';
@@ -8,11 +8,12 @@ import { isAdded } from '../../shared/plan.ts';
 import type { Pan } from '../../shared/fresh.ts';
 import type { Along } from '../../shared/prep.ts';
 import type { Item } from '../../shared/schema.ts';
+import { pagesOf, type Page } from '../../shared/steps.ts';
 import { CookAlong, PutAway, inAll, wholeAt } from './along.tsx';
 import { useData } from './data.ts';
 import { goUp, here, transition, upTo } from './nav.tsx';
 import { PHASE, StepText, Storage, itemAmount, madeFrom, stepsUsing, wholeAmount, type Cookable, type Progress, type Update } from './recipe.tsx';
-import { StepTimer, clock, useStepTimer } from './timers.tsx';
+import { StepTimer, clock, secondsLeft, startDuring, stopAt, timerAt, useTurn } from './timers.tsx';
 import { WeighCard } from './weigh.tsx';
 
 /** A planned meal asks on its page whether it was eaten, also when cooking started on Today. */
@@ -31,41 +32,68 @@ type Cooking = {
   along?: Along[];
   /** What belongs to this step besides, such as weighing a pot. */
   atStep?: (index: number, last: boolean) => ComponentChildren;
+  /** Steps after which something is asked, such as the weight of a pot: nothing else stands on their page after them. */
+  stops?: number[];
   /** Several recipes at once: the ingredients added up, each with its keys in the recipe. */
   lines?: Line[];
   /** Something else than going back to the page it came from. */
   done?: () => void;
 };
 export type Line = { key: string; name: string; note?: string; lack?: string; amount: ComponentChildren; items: string[] };
-export function Cook({ recipe, home, servings, progress, update, amount, below, message, along = [], pan = {}, atStep, lines, done }: Cooking) {
+export function Cook({ recipe, home, servings, progress, update, amount, below, message, along = [], pan = {}, atStep, stops, lines, done }: Cooking) {
   const awake = useScreenOn();
   const [view, setView] = useState<View>('step');
   const all = recipe.steps.map((_, i) => i);
   const short = all.filter((i) => !isBatch(recipe.steps[i]!.phase));
-  const canFilter = short.length > 0 && short.length < all.length;
+  const canFilter = short.length > 0 && all.some((i) => isBatch(recipe.steps[i]!.phase) && !recipe.steps[i]!.work?.evening);
   const chosen = canFilter && progress.finishOnly ? short : all;
   // Steps for food this meal leaves out. Each is named in the step after it, because something added may need the same step.
   const [opened, setOpened] = useState<number[]>([]);
   const left = chosen.filter((i) => !opened.includes(i) && nothingLeft(recipe.steps[i]!.text, recipe.items, along.flatMap((a) => a.key ?? [])));
   const skipped = left.length < chosen.length ? left : [];
   const visible = chosen.filter((i) => !skipped.includes(i));
-  const index = visible.find((i) => i >= progress.step) ?? visible.at(-1);
-  const step = index === undefined ? undefined : recipe.steps[index];
+  // Steps that say what they are: in the order of their times, several on one page. All others one by one, as they stand.
+  const hidden = all.filter((i) => !visible.includes(i));
+  const planned = pagesOf(recipe.steps, hidden, stops);
+  const pages: Page[] = planned ?? visible.map((i) => ({ steps: [i], timer: recipe.steps[i]!.timer_s ? i : null, head: i, then: recipe.steps[i]!.timer_s ? { of: [i], left: 0 } : null, wait: 'stay', gap: 0 }));
+  const inOrder = pages.flatMap((p) => p.steps);
+  const fresh = progress.step === 0 && !Object.values(progress.used).some((u) => u.length);
+  const found = fresh ? 0 : [pages.findIndex((p) => p.steps.includes(progress.step)), pages.findIndex((p) => p.steps.some((i) => i >= progress.step))].find((n) => n >= 0);
+  const at = Math.min(found ?? pages.length - 1, pages.length - 1);
+  const page = pages[at];
+  const index = page?.steps[0];
+  const head = page && page.head !== null ? recipe.steps[page.head] : undefined;
+  const text = page?.steps.map((i) => recipe.steps[i]!.text).join('\n') ?? '';
   useEffect(() => {
-    here.step = step?.text ?? '';
+    here.step = text;
     return () => void (here.step = '');
-  }, [step?.text]);
-  const place = `${location.pathname}#${index}`;
+  }, [text]);
+  const place = (i: number) => `${location.pathname}#${i}`;
+  /** The page on which the cook said "Next" and waits for another timer. */
+  const [waitsAt, setWaitsAt] = useState<number | null>(null);
+  const then = page?.then ?? null;
+  // Cooking is never as exact as the plan: of several, the one that rings last counts.
+  const of = then && lastOf(then.of, place);
+  const main = of === null ? undefined : timerAt(place(of));
+  const own = page?.timer != null ? timerAt(place(page.timer)) : undefined;
+  const waiting = !!then && !!main && (own ? true : page?.timer == null && waitsAt === index);
   const turn = useRef<(() => void) | null>(null);
-  const timer = useStepTimer(place, step?.timer_s && view === 'step' ? () => turn.current?.() : null);
-  if (index === undefined || !step) return <p class="message">This recipe has no steps.</p>;
+  useTurn(waiting ? (then!.left ? { step: place(index!), during: true } : { step: place(of!) }) : null, waiting && view === 'step' ? () => turn.current?.() : null);
+  const last = at === pages.length - 1;
+  const coming = last ? undefined : pages[at + 1]!;
+  const comingStep = coming && recipe.steps[coming.steps[0]!]!;
+  const comingName = comingStep && (comingStep.title || PHASE[comingStep.phase]);
+  // The next job is due before the timer rings: then that rings too.
+  const due = waiting && then!.left > 0;
+  useEffect(() => {
+    if (due && comingName && !timerAt(place(index!), true)) startDuring(place(of!), place(index!), comingName, then!.left);
+  }, [due, index]);
+  if (index === undefined || !page) return <p class="message">This recipe has no steps.</p>;
 
-  const at = visible.indexOf(index);
-  const last = at === visible.length - 1;
-  const coming = last ? undefined : recipe.steps[visible[at + 1]!];
-  const keys = stepKeys(step.text);
+  const step = recipe.steps[index]!;
+  const keys = [...new Set(page.steps.flatMap((i) => stepKeys(recipe.steps[i]!.text)))];
   // Those since the step before, and at the last step also what would come after it.
-  const passed = skipped.filter((i) => (i < index && i > (visible[at - 1] ?? -1)) || (last && i > index));
+  const passed = planned ? (at ? [] : skipped) : skipped.filter((i) => (i < index && i > (visible[at - 1] ?? -1)) || (last && i > index));
   const open = (i: number) => {
     setOpened([...opened, i]);
     update({ step: i });
@@ -75,7 +103,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
   const extra = recipe.items.filter((i) => isAdded(i.key));
   const leave = () => goUp(home);
   // It goes into the pan with the same food. Anything else is there from the first step on.
-  const nowAlong = along.filter((a) => (a.key ? stepsUsing(recipe, a.key)[0] === index : at === 0));
+  const nowAlong = along.filter((a) => (a.key ? page.steps.includes(inOrder.find((i) => stepsUsing(recipe, a.key!).includes(i)) ?? -1) : at === 0));
 
   const whole = wholeAt(recipe, along, index, servings, pan);
 
@@ -91,15 +119,30 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
       return finished(home);
     }
     let used = progress.used;
-    for (const k of keys) used = { ...used, [k]: [...new Set([...(used[k] ?? []), index])] };
-    transition('next-step', () => update({ step: visible[at + 1]!, used }));
+    for (const i of page.steps) for (const k of stepKeys(recipe.steps[i]!.text)) used = { ...used, [k]: [...new Set([...(used[k] ?? []), i])] };
+    setWaitsAt(null);
+    transition('next-step', () => update({ step: pages[at + 1]!.steps[0]!, used }));
     scrollTo(0, 0);
   };
   turn.current = last ? null : next;
+  const goOn = () => {
+    // All done here, but what comes next is not due yet.
+    if (planned && !waiting && page.timer === null && then && main && !main.done && secondsLeft(main) > then.left + 30) return setWaitsAt(index);
+    if (due) stopAt(place(index), true);
+    next();
+  };
   const previous = () => {
-    transition('previous-step', () => update({ step: visible[at - 1]! }));
+    if (waiting && !own) return setWaitsAt(null);
+    transition('previous-step', () => update({ step: pages[at - 1]!.steps[0]! }));
     scrollTo(0, 0);
   };
+  /** Something to do right away: on to the next page, this timer runs below. */
+  const started = (i: number) => {
+    for (const c of recipe.steps[i]!.work?.cues ?? []) startDuring(place(i), `${place(i)}/${c.left_s}`, c.text, c.left_s);
+    if (planned && !then && !last) next();
+  };
+  // In the order in which they are cooked, what belongs to the evening before first.
+  const listed = planned ? [...all.filter((i) => !inOrder.includes(i) && recipe.steps[i]!.work!.evening), ...inOrder, ...all.filter((i) => !inOrder.includes(i) && !recipe.steps[i]!.work!.evening)] : all;
 
   return (
     <div class="cooking">
@@ -117,29 +160,32 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
       {message && <p class="bad" role="alert">{message}</p>}
       {view === 'steps' && (
         <ol class="steps">
-          {recipe.steps.map((s, i) => (
-            <li key={i} class={`card ${i === index ? 'now' : ''}`}>
-              <p class="step-head"><span class={`phase ${s.phase}`}>{PHASE[s.phase]}</span> <b>{i + 1}. {s.title}</b>{s.timer_s && <span class="quiet"> · {clock(s.timer_s)}</span>}</p>
-              <p><StepText text={s.text} recipe={recipe} servings={servings} whole={wholeAt(recipe, along, i, servings, pan)} /></p>
+          {listed.map((i, n) => [recipe.steps[i]!, i, n] as const).map(([s, i, n]) => (
+            <li key={i} class={`card ${page.steps.includes(i) ? 'now' : ''}`}>
+              <p class="step-head"><span class={`phase ${s.phase}`}>{s.work?.evening ? 'Evening before' : PHASE[s.phase]}</span> <b>{n + 1}. {s.title}</b>{s.timer_s && <span class="quiet"> · {clock(s.timer_s)}</span>}</p>
+              <p class="lines"><StepText text={s.text} recipe={recipe} servings={servings} whole={wholeAt(recipe, along, i, servings, pan)} /></p>
               {skipped.includes(i) && <p class="quiet">Skipped: this meal leaves it out</p>}
-              {i === index ? <span class="quiet">You are here</span>
-                : <button class="link" aria-label={`Go to step ${i + 1}`} onClick={() => { if (skipped.includes(i)) setOpened([...opened, i]); update({ step: i, ...(!chosen.includes(i) && { finishOnly: false }) }); setView('step'); scrollTo(0, 0); }}>Go to this step</button>}
+              {page.steps.includes(i) ? <span class="quiet">You are here</span>
+                : !s.work?.evening && <button class="link" aria-label={`Go to step ${n + 1}`} onClick={() => { if (skipped.includes(i)) setOpened([...opened, i]); update({ step: i, ...(!chosen.includes(i) && { finishOnly: false }) }); setView('step'); scrollTo(0, 0); }}>Go to this step</button>}
             </li>
           ))}
         </ol>
       )}
       {view === 'step' && <>
-      <div class="progress" role="progressbar" aria-label="Steps" aria-valuemin={1} aria-valuemax={visible.length} aria-valuenow={at + 1}>
-        {visible.map((i) => <i key={i} class={i <= index ? 'on' : ''} />)}
+      <div class="progress" role="progressbar" aria-label="Steps" aria-valuemin={1} aria-valuemax={pages.length} aria-valuenow={at + 1}>
+        {pages.map((p, n) => <i key={p.steps[0]} class={n <= at ? 'on' : ''} />)}
       </div>
       <article class="step" aria-live="polite">
-        <p class="step-head"><span class={`phase ${step.phase}`}>{PHASE[step.phase]}</span> <span class="quiet">Step {at + 1} of {visible.length}</span></p>
+        <p class="step-head"><span class={`phase ${step.phase}`}>{PHASE[step.phase]}</span> <span class="quiet">{planned ? 'Page' : 'Step'} {at + 1} of {pages.length}</span></p>
         {passed.map((i) => <p class="quiet" key={i}>Skipped, left out of this meal: {recipe.steps[i]!.title || `step ${i + 1}`} <button class="link" onClick={() => open(i)}>Show</button></p>)}
+        {planned && waiting ? <Waiting page={page} recipe={recipe} servings={servings} place={place} next={coming && comingStep && { title: comingName!, text: <StepText text={comingStep.text.split('\n')[0]!} recipe={recipe} servings={servings} whole={wholeAt(recipe, along, coming.steps[0]!, servings, pan)} /> }} />
+          : planned ? <Lines cooking={{ recipe, servings, amount, below, along, pan }} page={page} title={head ? head.title : 'Get ready'} place={place} started={started} used={(i, key) => () => update((now) => ({ used: tickOff(now.used, key, i) }))} /> : <>
         {step.title && <h1>{step.title}</h1>}
         <p class={`big ${step.text.length > 220 ? 'long' : ''}`}><StepText text={step.text} recipe={recipe} servings={servings} whole={whole} /></p>
-        {step.timer_s && <StepTimer key={place} step={place} label={step.title || `Step ${index + 1}`} seconds={step.timer_s} />}
-        {extra.length > 0 && <p class="quiet">Added to this meal: {extra.map((i) => `${itemAmount(recipe, i, servings)} ${recipe.names[i.key]}`).join(', ')}</p>}
-                {items.length > 0 && (
+        {step.timer_s && <StepTimer key={place(index)} step={place(index)} label={step.title || `Step ${index + 1}`} seconds={step.timer_s} />}
+        </>}
+        {extra.length > 0 && !waiting && <p class="quiet">Added to this meal: {extra.map((i) => `${itemAmount(recipe, i, servings)} ${recipe.names[i.key]}`).join(', ')}</p>}
+        {!planned && items.length > 0 && (
           <div class="needed">
             {items.map((i) => {
               const uses = stepsUsing(recipe, i.key);
@@ -155,28 +201,96 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
             })}
           </div>
         )}
-        {nowAlong.map((a) => <CookAlong key={a.component_id} along={a} recipe={recipe} servings={servings} />)}
-        {atStep?.(index, last)}
+        {!(planned && waiting) && nowAlong.map((a) => <CookAlong key={a.component_id} along={a} recipe={recipe} servings={servings} />)}
+        {!(planned && waiting) && page.steps.map((i, n) => <Fragment key={i}>{atStep?.(i, last && n === page.steps.length - 1)}</Fragment>)}
         {last && along.map((a) => <PutAway key={a.component_id} along={a} />)}
-        {step.phase === 'store' && recipe.component && <><WeighCard recipe={recipe} servings={servings} open /><Storage component={recipe.component} /></>}
-        {coming && (
+        {page.steps.some((i) => recipe.steps[i]!.phase === 'store') && recipe.component && <><WeighCard recipe={recipe} servings={servings} open /><Storage component={recipe.component} /></>}
+        {coming && comingStep && !(planned && waiting) && (
           <section class="coming" aria-label="Next step">
-            <p><b>{timer && !timer.done ? 'When it rings' : 'Next'}: {coming.title || PHASE[coming.phase]}</b>{coming.timer_s && <span> · {clock(coming.timer_s)}</span>}</p>
-            <p><StepText text={coming.text} recipe={recipe} servings={servings} whole={wholeAt(recipe, along, visible[at + 1]!, servings, pan)} /></p>
-            {timer && !timer.done && <p>The page turns by itself then.</p>}
+            <p><b>{!then || !(main || page.timer !== null) ? 'Next' : !planned ? (waiting ? 'When it rings' : 'Next') : `Next, ${then.left ? `at ${clock(then.left)} left` : 'when it rings'}${of === null || page.timer !== null ? '' : ` (${recipe.steps[of]!.title})`}`}: {comingName}</b>{comingStep.timer_s && <span> · {clock(comingStep.timer_s)}</span>}</p>
+            <p><StepText text={comingStep.text.split('\n')[0]!} recipe={recipe} servings={servings} whole={wholeAt(recipe, along, coming.steps[0]!, servings, pan)} /></p>
+            {waiting && <p>The page turns by itself then.</p>}
           </section>
         )}
-        {step.components.map((id) => <LinkedStorage key={id} id={id} />)}
+        {!planned && [...new Set(page.steps.flatMap((i) => recipe.steps[i]!.components))].map((id) => <LinkedStorage key={id} id={id} />)}
       </article>
       </>}
       <Awake {...awake} />
       <CookButtons>
         {view === 'step' ? <>
-          <button disabled={at === 0} onClick={previous}>Back</button>
-          <button class={step.timer_s && !timer?.done ? '' : 'primary'} onClick={next}>{last ? 'Done ✓' : timer && !timer.done ? 'Go on early' : 'Next'}</button>
+          <button disabled={at === 0 && !(waiting && !own)} onClick={previous}>Back</button>
+          <button class={(page.timer !== null && !own?.done) || (waiting && !main?.done) ? '' : 'primary'} onClick={goOn}>{last ? 'Done ✓' : waiting && !main?.done ? 'Go on early' : 'Next'}</button>
         </> : <button class="primary whole" onClick={() => { setView('step'); scrollTo(0, 0); }}>Back to step {at + 1}</button>}
       </CookButtons>
     </div>
+  );
+}
+
+/** One page of a planned recipe: short lines, the one with the timer last. An amount that can be changed stands in its line. */
+function Lines({ cooking: { recipe, servings, amount, below, along = [], pan }, page, title, place, started, used }: { cooking: Pick<Cooking, 'recipe' | 'servings' | 'amount' | 'below' | 'along' | 'pan'>; page: Page; title: string; place: (i: number) => string; started: (i: number) => void; used: (i: number, key: string) => () => void }) {
+  return (
+    <>
+      <h1>{title}</h1>
+      <ol class="acts">
+        {page.steps.flatMap((i) => {
+          const step = recipe.steps[i]!;
+          const whole = wholeAt(recipe, along, i, servings, pan);
+          const cooks = (k: string) => i === stepsUsing(recipe, k)[0] || step.phase === 'cook_now' || step.phase === 'batch';
+          const own = (k: string) => whole[k]?.part;
+          const lines = step.text.split('\n');
+          return lines.map((line, n) => {
+            const items = stepKeys(line).flatMap((k) => recipe.items.find((x) => x.key === k && x.amount > 0) ?? []);
+            return (
+              <li key={`${i}/${n}`}>
+                <div class="act"><StepText text={line} recipe={recipe} servings={servings} whole={whole} tap={(x) => !own(x.key) && amount?.(x, used(i, x.key), cooks(x.key))} /></div>
+                {n === lines.length - 1 && step.work?.hint && <p class="quiet">{step.work.hint}</p>}
+                {items.map((x) => <Fragment key={x.key}>
+                  {own(x.key) && amount && <div class="use-row"><span class="use">{recipe.names[x.key]} for this meal</span>{amount(x, used(i, x.key), cooks(x.key))}</div>}
+                  {below?.(x, used(i, x.key), cooks(x.key))}
+                </Fragment>)}
+                {n === lines.length - 1 && i === page.timer && <StepTimer key={place(i)} step={place(i)} label={step.title || 'Timer'} seconds={step.timer_s!} started={() => started(i)} />}
+                {n === lines.length - 1 && step.work?.cues.map((c) => <p class="cue" key={c.left_s}><b>At {clock(c.left_s)} left:</b> {c.text}</p>)}
+              </li>
+            );
+          });
+        })}
+      </ol>
+    </>
+  );
+}
+
+/** Of these steps the one whose timer rings last. null: none was started. */
+const lastOf = (steps: number[], place: (i: number) => string) => steps.reduce<number | null>((best, i) => {
+  const t = timerAt(place(i));
+  return t && (best === null || t.end > timerAt(place(best))!.end) ? i : best;
+}, null);
+const freeFor = (min: number) => (min >= 90 ? `About ${+(min / 60).toFixed(1)} hours free` : `About ${Math.round(min)} minutes free`);
+/** Nothing to do right now: until when, and what comes then. */
+function Waiting({ page, recipe, servings, place, next }: { page: Page; recipe: Cookable; servings: number; place: (i: number) => string; next?: { title: string; text: ComponentChildren } }) {
+  const then = page.then!;
+  const of = lastOf(then.of, place);
+  const main = of === null ? undefined : timerAt(place(of));
+  const own = page.timer === null ? null : recipe.steps[page.timer]!;
+  const mine = of === page.timer;
+  const cues = own?.work?.cues ?? [];
+  const now = cues.find((c) => timerAt(`${place(page.timer!)}/${c.left_s}`, true)?.done);
+  if (!main) return null;
+  const step = recipe.steps[of!]!;
+  const left = (secondsLeft(main) - then.left) / 60;
+  const until = then.left ? `at ${clock(then.left)} left` : 'when it rings';
+  const words = now ? 'Now' : main.done ? 'Time is up' : page.wait !== 'stay' && left >= 2 ? freeFor(left) : then.left ? `Wait until ${clock(then.left)} left` : mine || !step.title ? 'Wait until it rings' : `Wait until the ${step.title.toLowerCase()} timer rings`;
+  return (
+    <>
+      <h1>{words}</h1>
+      {now && <p class="big">{now.text}</p>}
+      {!now && page.wait === 'away' && <p>You can close this. The app reminds you.</p>}
+      <ol class="acts">
+        {own && <li><div class="act"><StepText text={own.text} recipe={recipe} servings={servings} /></div>{own.work?.hint && <p class="quiet">{own.work.hint}</p>}<StepTimer step={place(page.timer!)} label={own.title || 'Timer'} seconds={own.timer_s!} />
+          {cues.filter((c) => c !== now).map((c) => <p class="cue" key={c.left_s}><b>At {clock(c.left_s)} left:</b> {c.text}</p>)}</li>}
+        {!mine && !own && <li><div class="act"><b>{step.title}</b></div><StepTimer step={place(of!)} label={step.title || 'Timer'} seconds={step.timer_s!} /></li>}
+      </ol>
+      {next && <section class="card then" aria-label="What comes then"><p class="quiet">{until.replace(/^./, (c) => c.toUpperCase())}: <b>{next.title}</b></p><p>{next.text}</p><p class="quiet">The page turns by itself then.</p></section>}
+    </>
   );
 }
 

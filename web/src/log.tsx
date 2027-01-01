@@ -42,7 +42,7 @@ function Average({ week: { days, average, first } }: { week: Log }) {
     <section class="card">
       <h2>Average per day{average && <span class="quiet"> · {plural(average.days, 'day')}</span>}</h2>
       {average ? (
-        <table class="checks">
+        <div class="scroll"><table class="checks">
           {(Object.keys(NUTRIENT) as Nutrient[]).map((n) => {
             const c = average.checks.find((x) => x.nutrient === n);
             return (
@@ -50,11 +50,11 @@ function Average({ week: { days, average, first } }: { week: Log }) {
                 <th scope="row">{NUTRIENT[n][0]} <small>{NUTRIENT[n][1]}</small></th>
                 <td>{shown(average.macros, n)}</td>
                 <td class="quiet">{c && range(c.min, c.max)}</td>
-                <td class={`gap ${isOff(c) ? 'bad' : 'quiet'}`}>{c && gapText(c)}</td>
+                <td class={`gap ${isOff(c) ? 'off' : 'quiet'}`}>{c && gapText(c)}</td>
               </tr>
             );
           })}
-        </table>
+        </table></div>
       ) : <p class="quiet">No full day yet. A day counts once it is over and every meal is ticked as eaten or skipped.</p>}
       {average && (average.target ? <p class="quiet">Targets: average of the same days, gym and rest.</p> : <p class="quiet">No comparison: not every day has targets.</p>)}
       {out.length > 0 && <p class="quiet left-out">Left out: {out.map((d, i) => <span key={d.date}>{i > 0 && ', '}<Link to={`/day/${d.date}`}>{shortDate(d.date)}</Link> ({WHY[d.state]!(d)})</span>)}</p>}
@@ -72,11 +72,11 @@ function Trend({ weeks, from }: { weeks: Log[]; from: string }) {
     <section class="card trend">
       <h2>Week by week</h2>
       {TREND.map((n) => <Lines key={n} n={n} slots={slots} from={from} />)}
-      <div class="slots dates" aria-hidden="true">{slots.map((w, i) => <span key={i} class={w?.from === from ? 'here' : ''}>{w && dayMonth(w.from)}</span>)}</div>
+      <div class="slots dates">{slots.map((w, i) => <button key={i} type="button" disabled={!w} class={w?.from === from ? 'here' : ''} onClick={() => w!.from !== from && swap(`/log/${w!.from}`)}>{w && dayMonth(w.from)}</button>)}</div>
       <p class="quiet">Tap a week to see it. The bar is the target, a hollow dot means that some days are missing.</p>
       <details>
         <summary>As a table</summary>
-        <table class="checks">
+        <div class="scroll"><table class="checks">
           <tr class="quiet"><td></td><td>Days</td>{TREND.map((n) => <td key={n}>{NUTRIENT[n][0]}</td>)}</tr>
           {weeks.toReversed().map((w) => (
             <tr key={w.from}>
@@ -85,7 +85,7 @@ function Trend({ weeks, from }: { weeks: Log[]; from: string }) {
               {TREND.map((n) => <td key={n}>{w.average ? shown(w.average.macros, n) : '–'}</td>)}
             </tr>
           ))}
-        </table>
+        </table></div>
       </details>
     </section>
   );
@@ -153,9 +153,9 @@ function Ranking({ title, list, value, note }: { title: string; list: Tally[]; v
   return (
     <section class="card">
       <h2>{title}</h2>
-      <table class="checks ranking">
+      <div class="scroll"><table class="checks ranking">
         {(all ? list : list.slice(0, SHORT)).map((t) => <tr key={t.id}><th scope="row">{t.name}</th><td>{value(t)}</td></tr>)}
-      </table>
+      </table></div>
       {note && <p class="quiet">{note}</p>}
       {list.length > SHORT && <button type="button" class="link" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${list.length}`}</button>}
     </section>

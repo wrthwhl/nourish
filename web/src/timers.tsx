@@ -5,10 +5,10 @@ import { isOffline, send, useNet } from './data.ts';
 import { feel } from './feel.ts';
 import { clearNotifications } from './meals.tsx';
 import { Link } from './nav.tsx';
-import { canPush, reachesHere, thisPhone, turnOnPush } from './push.ts';
+import { blocked, canPush, reachesHere, thisPhone, turnOnPush } from './push.ts';
 
 /** `known`: Nourish will send a notification. false: it knows the timer, but this phone gets no reminders. */
-type Timer = { id: string; label: string; end: number; done: boolean; url: string; known?: boolean; asked?: number; arrived?: boolean; /** The step of a cooking page it belongs to. */ step?: string };
+type Timer = { id: string; label: string; end: number; done: boolean; url: string; known?: boolean; asked?: number; arrived?: boolean; /** The step of a cooking page it belongs to. */ step?: string; /** Something to do while another timer runs: a check, or the next page. Only shown once it is due. */ during?: string };
 const KEY = 'timers';
 const STOP = 'timers.stop';
 /** What came out of the alarm test on this phone. `due`: when the test rings, until it is answered. */
@@ -49,8 +49,8 @@ function useTimers() {
     return () => void watching.delete(f);
   }, []);
 }
-/** The timer of a step is on its page, in the line it belongs to. */
-let inLine = '';
+/** The timers of steps that are on the open page, in the line they belong to. */
+const inLine = new Set<string>();
 let audio: AudioContext | undefined;
 
 function set(next: Timer[]) {
@@ -106,11 +106,11 @@ async function check(id: string) {
 }
 const untold = () => stopped.length > 0 || timers.some((t) => !t.done && t.known === undefined);
 
-export function startTimer(label: string, seconds: number, { start = '', step }: { start?: string; step?: string } = {}) {
+export function startTimer(label: string, seconds: number, { start = '', step, during }: { start?: string; step?: string; during?: string } = {}) {
   audio ??= new AudioContext(); // phones only allow sound after a tap, so prepare it here
   void audio.resume();
   feel('tick');
-  set([...timers, { id: start + Date.now().toString(36), label, end: Date.now() + seconds * 1000, done: false, url: location.pathname, ...(step && { step }) }]);
+  set([...timers, { id: start + Date.now().toString(36), label, end: Date.now() + seconds * 1000, done: false, url: location.pathname, ...(step && { step }), ...(during && { during }) }]);
   void tell();
 }
 
@@ -120,19 +120,22 @@ function tellAgain() {
   void tell();
 }
 
+/** What is due while it runs goes with it. */
+const duringOf = (t: Timer) => timers.filter((x) => t.step && !t.during && x.during === t.step && !x.done);
 function stop(t: Timer) {
-  store(STOP, (stopped = [...stopped, t.id]));
-  set(timers.filter((x) => x.id !== t.id));
-  void clearNotifications(`timer/${t.id}`).catch(() => {});
+  const all = [t, ...duringOf(t)];
+  store(STOP, (stopped = [...stopped, ...all.map((x) => x.id)]));
+  set(timers.filter((x) => !all.includes(x)));
+  for (const x of all) void clearNotifications(`timer/${x.id}`).catch(() => {});
   navigator.vibrate?.(0);
   void tell();
 }
 
 /** It takes longer. Nourish gets a new timer for it, because the old one may have rung already. */
 function longer(t: Timer, seconds: number) {
+  const all = [t, ...duringOf(t)];
   stop(t);
-  const end = Math.max(t.end, Date.now()) + seconds * 1000;
-  set([...timers, { id: Date.now().toString(36), label: t.label, end, done: false, url: t.url, ...(t.step && { step: t.step }) }]);
+  set([...timers, ...all.map((x, n) => ({ id: Date.now().toString(36) + (n || ''), label: x.label, end: Math.max(x.end, Date.now()) + seconds * 1000, done: false, url: x.url, ...(x.step && { step: x.step }), ...(x.during && { during: x.during }) }))]);
   void tell();
 }
 
@@ -163,6 +166,8 @@ const canRing = (t: Timer) => !t.id.startsWith(TEST) && audio?.state === 'runnin
 function look() {
   const now = Date.now();
   if (timers.some((t) => !t.done && now >= t.end)) set(timers.map((t) => (now >= t.end ? { ...t, done: true } : t)));
+  // What was due while another timer ran is over when that one rings.
+  for (const t of timers.filter((x) => x.during && timers.some((m) => m.step === x.during && !m.during && m.done))) stop(t);
   if (now - last < ROUND) return;
   if (timers.some((t) => t.done && now - t.end < RING_FOR && canRing(t))) {
     last = now;
@@ -195,6 +200,7 @@ export const clock = (s: number) => {
 function Silent() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const denied = canPush && Notification.permission === 'denied';
   const turnOn = async () => {
     setBusy(true);
     setProblem('');
@@ -210,9 +216,9 @@ function Silent() {
   };
   return (
     <div class="silent" role="alert">
-      <p><b>You won't hear this when the phone is locked.</b> {canPush ? 'Notifications are off.' : 'This browser has no notifications. Keep Nourish open.'}</p>
-      {problem && <p class="bad">{problem}</p>}
-      {canPush && <button class="primary" disabled={busy} onClick={turnOn}>{busy ? 'One moment…' : 'Turn on'}</button>}
+      <p><b>You won't hear this when the phone is locked.</b> {canPush ? (denied ? blocked() : 'Notifications are off.') : 'This browser has no notifications. Keep Nourish open.'}</p>
+      {problem && !denied && <p class="bad">{problem}</p>}
+      {canPush && !denied && <button class="primary" disabled={busy} onClick={turnOn}>{busy ? 'One moment…' : 'Turn on'}</button>}
     </div>
   );
 }
@@ -273,7 +279,7 @@ export function AlarmTest() {
                   </ul>
                 </>
               )}
-            <button class="primary" onClick={begin}>{alarm.heard === undefined ? 'Test the alarm' : 'Test again'}</button>
+            <button class={alarm.heard ? '' : 'primary'} onClick={begin}>{alarm.heard === undefined ? 'Test the alarm' : 'Test again'}</button>
           </>
         )}
     </section>
@@ -286,32 +292,45 @@ export const forgetTest = () => setAlarm({});
 const isTyping = () => !!document.activeElement?.matches('input:not([type=checkbox]), textarea') || !!document.querySelector('.amount-form, form.weigh');
 /** Timers that rang while the cook was busy on another page, or that already turned the page. */
 const passed = new Set<string>();
-/** The timer of this step. `turn` opens the next page when it rings, but only for who is waiting here, and never while typing. */
-export function useStepTimer(step: string, turn: (() => void) | null) {
+export const timerAt = (step: string, during = false) => timers.findLast((t) => t.step === step && !!t.during === during);
+export const secondsLeft = (t: Timer) => Math.max(0, (t.end - Date.now()) / 1000);
+/** Draws a page again when a timer changes. `waiting`: the one the cook waits for. `turn` opens the next page when it rings, but only for who is waiting here, and never while typing. */
+export function useTurn(waiting: { step: string; during?: boolean } | null, turn: (() => void) | null) {
   useTimers();
-  const mine = timers.findLast((t) => t.step === step);
+  const mine = waiting ? timerAt(waiting.step, waiting.during) : undefined;
   useEffect(() => {
-    for (const t of timers) if (t.done && t.step !== step) passed.add(t.id);
+    for (const t of timers) if (t.done && t !== mine && !t.during) passed.add(t.id);
     if (!turn || !mine?.done || passed.has(mine.id) || isTyping()) return;
     passed.add(mine.id);
+    // The page says it from now on.
+    if (mine.during) setTimeout(() => stop(mine), ROUND);
     turn();
   });
-  return mine;
 }
+/** Rings while the timer of `of` runs, when `left` seconds are left on it. Nothing when that is over already. */
+export function startDuring(of: string, step: string, label: string, left: number) {
+  const main = timerAt(of);
+  const seconds = main ? secondsLeft(main) - left : 0;
+  if (seconds > 0) startTimer(label, seconds, { step, during: of });
+}
+export const stopAt = (step: string, during: boolean) => {
+  const t = timerAt(step, during);
+  if (t) stop(t);
+};
 
 /** Stands in the line of the step it belongs to: start it, and then how long it still takes. */
-export function StepTimer({ step, label, seconds }: { step: string; label: string; seconds: number }) {
+export function StepTimer({ step, label, seconds, started }: { step: string; label: string; seconds: number; started?: () => void }) {
   useTimers();
   useEffect(() => {
-    inLine = step;
+    inLine.add(step);
     redraw();
     return () => {
-      inLine = '';
+      inLine.delete(step);
       redraw();
     };
   }, [step]);
-  const t = timers.findLast((x) => x.step === step);
-  if (!t) return <button class="timer" onClick={() => startTimer(label, seconds, { step })}>Start {clock(seconds)} timer</button>;
+  const t = timerAt(step);
+  if (!t) return <button class="timer" onClick={() => { startTimer(label, seconds, { step }); started?.(); }}>Start {clock(seconds)} timer</button>;
   return (
     <div class="running" role="group" aria-label={`${label} timer`}>
       <b>{t.done ? 'Time is up' : `${clock((t.end - Date.now()) / 1000)} left`}</b>
@@ -335,7 +354,12 @@ export function Timers() {
   if (!timers.length) return null;
   return (
     <div class="timers">
-      {timers.filter((t) => t.done || !t.step || t.step !== inLine).map((t) => (t.done ? (
+      {timers.filter((t) => t.done || (!t.during && (!t.step || !inLine.has(t.step)))).map((t) => (t.done && t.during ? (
+        <div key={t.id} class="done" role="alert">
+          <span>Now: {t.label}</span>
+          <button onClick={() => stop(t)}>OK</button>
+        </div>
+      ) : t.done ? (
         <div key={t.id} class="done" role="alert">
           <span>Time is up: {t.label}</span>
           {!t.id.startsWith(TEST) && <button onClick={() => longer(t, 60)}>+1 min</button>}

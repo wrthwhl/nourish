@@ -3,7 +3,8 @@ import { beforeEach, test } from 'node:test';
 import { Store } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { addDays, today } from '../shared/plan.ts';
-import { barOf, clockNow, doneText, everyDay, howText, inShort, nextMeal, partsOf, placeInDay, wordOf } from '../shared/today.ts';
+import { asksAbout, barOf, clockNow, doneText, everyDay, howText, inShort, nextMeal, partsOf, placeInDay, startAt, wordOf } from '../shared/today.ts';
+import { eveningCheck } from '../shared/reminders.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -150,4 +151,31 @@ test('the week names once what is there every day', () => {
   assert.deepEqual(everyDay([['Oats', 'Soup'], [], ['Oats', 'Fish'], ['Eggs', 'Oats']]), ['Oats']);
   assert.deepEqual(everyDay([['Oats'], ['Oats'], ['Soup']]), []);
   assert.deepEqual(everyDay([['Oats'], ['Oats'], []]), []); // two days say nothing yet
+});
+
+test('how long a meal really takes, when to start, and what belongs to the evening before', () => {
+  const work = (key: string, kind: 'hands' | 'free', min: number, more = {}) => ({ timer_s: kind === 'free' ? min * 60 : null, work: { key, kind, min: kind === 'free' ? null : min, ...more } });
+  store.saveRecipe({ id: 'porridge', title: 'Porridge', items: [{ key: 'e', ingredient_id: 'egg', amount: 2, unit: 'pc' }], steps: [
+    { text: 'Soak {e}', phase: 'store', ...work('soak', 'hands', 5, { evening: true, hint: 'Lid on' }) }, { text: 'Boil it', phase: 'cook_now', ...work('boil', 'free', 10) },
+    { text: 'Cut', phase: 'cook_now', ...work('cut', 'hands', 3) }, { text: 'Serve', phase: 'finish', ...work('serve', 'hands', 1) }] }, null);
+  plan.change([0, 1].map((n) => ({ kind: 'meal', id: `p${n}`, data: { date: addDays(T, n), role: 'Breakfast', recipe_id: 'porridge' } })));
+  const ahead = plan.ahead();
+  assert.equal(ahead.takes.p0, 11, 'what runs at the same time counts once, the evening not at all');
+  assert.deepEqual(ahead.evening.map((e) => [e.key, e.text, e.hint]), [['p1/soak', 'Soak 2 pc Egg', 'Lid on']]);
+  assert.match(eveningCheck(plan.evening(T, true))!.body, /This evening, for tomorrow: Soak 2 pc Egg\./);
+  assert.deepEqual([startAt('19:00', 14), startAt('00:05', 10), startAt(null, 14), startAt('19:00', undefined)], ['18:46', '23:55', null, null]);
+  assert.deepEqual([howText('cook', 30, 14), howText('cook', 30), howText('nothing', null, 2)], ['14 min', '30 min', 'nothing to cook']);
+});
+
+test('food that an open suggestion would use is not asked about again', () => {
+  const meal = (amount: number) => ({ recipe: { items: [{ ingredient_id: 'salmon', component_id: null, amount }] } });
+  const salmon = { item: { ingredient_id: 'salmon', component_id: null }, use_by: '2026-03-05' };
+  const change = (before: number, after: number, date = '2026-03-04', current = true) => [{ current, meals: [{ date, before: before ? meal(before) : null, after: after ? meal(after) : null }] }];
+  assert.ok(asksAbout(change(0, 150), salmon));
+  assert.ok(asksAbout(change(100, 150), salmon));
+  assert.ok(!asksAbout(change(150, 0), salmon)); // then there is even more left
+  assert.ok(!asksAbout(change(150, 150), salmon));
+  assert.ok(!asksAbout(change(0, 150, '2026-03-06'), salmon)); // too late for it
+  assert.ok(!asksAbout(change(0, 150, '2026-03-04', false), salmon)); // can no longer be accepted
+  assert.ok(!asksAbout(change(0, 150), { ...salmon, item: { ingredient_id: 'trout', component_id: null } }));
 });

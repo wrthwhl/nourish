@@ -1,11 +1,12 @@
 // Food no planned meal uses before its use-by date: asked when it is put away, and again on Today when it has a day or two left.
 import { useState } from 'preact/hooks';
-import type { KitchenView, MealView, ShareView, WeekView } from '../../server/plan.ts';
+import type { ChangeView, KitchenView, MealView, ShareView, WeekView } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import type { Fit } from '../../shared/fits.ts';
 import { today } from '../../shared/plan.ts';
 import type { PlanChangeInput } from '../../shared/schema.ts';
 import { freeze, type TooLate, type Unplanned } from '../../shared/stock.ts';
+import { asksAbout } from '../../shared/today.ts';
 import { load, post, useData, useLocal, useNet } from './data.ts';
 import { Link, weekPath } from './nav.tsx';
 import { Fold, shortDate, useChange } from './plan.tsx';
@@ -31,19 +32,21 @@ export function NoMealYet({ list, reload = [] }: { list: Unplanned[]; reload?: s
   return <section class="card" aria-label="No meal uses this"><h2>No meal uses this in time</h2>{shown.map((u) => <One key={u.lot_id} of={u} reload={reload} later={() => later(u)} />)}</section>;
 }
 
-/** One line on Today. What Claude already speaks about is left out. */
-export function UseUp({ list, reload }: { list: Unplanned[]; reload: string[] }) {
+/** What Today asks about: not what Claude already speaks about or suggests to use. */
+export function useToUse(list: Unplanned[], changes: ChangeView[]) {
   const { open, later } = useLater();
   const { data: talk } = useData<TalkData>('talk');
-  const shown = list.filter((u) => open(u) && !talk?.notice?.why.some((w) => w.includes(u.name)));
-  if (!shown.length) return null;
+  const shown = list.filter((u) => open(u) && !asksAbout(changes, u) && !talk?.notice?.why.some((w) => w.includes(u.name)));
   const [first] = shown;
-  return (
-    <Fold title={shown.length === 1 ? `${nameOf(first!)}, use by ${until(first!.use_by)}` : `${shown.length} foods to use up`} text={shown.length === 1 ? 'No meal uses it yet' : shown.map((u) => u.name).join(', ')}>
-      {shown.map((u) => <One key={u.lot_id} of={u} reload={reload} later={() => later(u)} />)}
-    </Fold>
-  );
+  return { shown, later, title: !first ? '' : shown.length === 1 ? `${nameOf(first)}, use by ${until(first.use_by)}` : `${shown.length} foods to use up` };
 }
+
+/** One line on Today. */
+export const UseUp = ({ of: { shown, later, title }, reload }: { of: ReturnType<typeof useToUse>; reload: string[] }) => (shown.length === 0 ? null : (
+  <Fold title={title} text={shown.length === 1 ? 'No meal uses it yet' : shown.map((u) => u.name).join(', ')}>
+    {shown.map((u) => <One key={u.lot_id} of={u} reload={reload} later={() => later(u)} />)}
+  </Fold>
+));
 
 function One({ of: u, reload, later }: { of: Unplanned; reload: string[]; later: () => void }) {
   const { message, busy, change } = useChange('kitchen', ...reload);

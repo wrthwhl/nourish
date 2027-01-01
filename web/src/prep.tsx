@@ -53,7 +53,9 @@ function Choose({ data, task }: { data: PrepView; task?: Task }) {
   const start = data.components.find((c) => c.id === task?.recipe_id);
   const suggested = (id: string) => data.to_cook.find((t) => t.component_id === id);
   /** Typed amounts of what is chosen. */
-  const [picked, setPicked] = useDraft<Record<string, string>>(`prep/${task?.id ?? ''}`, start ? { [start.id]: task?.cook ? String(task.cook) : amountFor(start, suggested(start.id)) } : {});
+  const [picked, setPicked] = useDraft<Record<string, string>>(`prep/${task?.id ?? ''}`, start ? { [start.id]: task?.cook ? String(task.cook) : amountFor(start, suggested(start.id)) }
+    // What the plan needs, unless a meal or a task cooks it already, or nobody knows how much.
+    : Object.fromEntries(data.to_cook.filter((t) => t.g !== null && !t.with?.set && !t.task).flatMap((t) => { const c = data.components.find((x) => x.id === t.component_id); return c ? [[c.id, amountFor(c, t)]] : []; })));
   const [wrong, setWrong] = useState('');
   const [sure, setSure] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -119,7 +121,7 @@ function Choose({ data, task }: { data: PrepView; task?: Task }) {
       {others.length > 0 && <><h2 style={{ marginTop: '20px' }}>{wanted.length ? 'Something else' : 'Cook something anyway'}</h2><ul class="rows gather choose">{others.map(row)}</ul></>}
       {lacking.length > 0 && <div class="ask"><p><b>Missing at home</b></p>{lacking.map((t) => <p key={t}>{t}</p>)}</div>}
       {wrong && <p class="bad" role="alert">{wrong}</p>}
-      <p><button class="primary" disabled={!count} onClick={begin}>{count > 1 ? `Start with ${count} foods ▸` : 'Start ▸'}</button></p>
+      {count > 0 ? <p><button class="primary start-cooking" onClick={begin}>{count > 1 ? `Start with ${count} foods` : 'Start cooking'}</button></p> : <p class="quiet">Tick what you want to cook.</p>}
     </>
   );
 }
@@ -193,6 +195,7 @@ export function PrepCook() {
       const lack = !session.used[i.key]?.length && lackOf(sums.find((l) => l.items.includes(i.key))?.key ?? '');
       return lack && <small class="note bad">{lack}</small>;
     }}
+    stops={parts.flatMap((p, i) => (p.weigh ? [i] : []))}
     atStep={(index, last) => {
       const part = parts[index]!;
       const { recipe: r } = part;

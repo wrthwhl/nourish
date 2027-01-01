@@ -98,6 +98,7 @@ export function Talk({ path, menu }: { path: string; menu?: (claude?: ComponentC
   // A conversation that is over and was read is not shown again.
   const turns = data?.over && all.at(-1)?.id === seen && !shown ? [] : all;
   const last = turns.at(-1);
+  const newest = turns.flatMap((t) => t.changes).findLast((c) => c.status === 'open' && c.view?.current)?.id;
   const thinking = isThinking(last);
   const [, again] = useState(0);
   noticeSeen = () => again((n) => n + 1);
@@ -214,7 +215,7 @@ export function Talk({ path, menu }: { path: string; menu?: (claude?: ComponentC
           <div class="said" aria-live="polite">
             {own && <Notice talk={() => (hears && !thinking ? hear() : field.current?.focus())} />}
             {!turns.length && !own && !doing && !text && <p class="quiet">Say what you ate, what is left, or what you want instead. Claude sees the page you have open.</p>}
-            {turns.map((t) => <div key={t.id} ref={t === last ? end : undefined}><Said turn={t} busy={busy || isThinking(t)} act={act} /></div>)}
+            {turns.map((t) => <div key={t.id} ref={t === last ? end : undefined}><Said turn={t} newest={newest} busy={busy || isThinking(t)} act={act} /></div>)}
             {thinking && <p role="status">Claude is thinking… <small class="quiet">You can close this, the button shows when there is an answer.</small></p>}
           </div>
           {(problem || refused) && <p class="bad" role="alert">{problem || refused}</p>}
@@ -248,7 +249,8 @@ export function Talk({ path, menu }: { path: string; menu?: (claude?: ComponentC
   );
 }
 
-function Said({ turn, busy, act }: { turn: TalkTurn; busy: boolean; act: (c: TalkChange, what: 'accept' | 'decline' | 'undo') => void }) {
+/** `newest`: the suggestion that gets the yellow button. */
+function Said({ turn, newest, busy, act }: { turn: TalkTurn; newest?: string; busy: boolean; act: (c: TalkChange, what: 'accept' | 'decline' | 'undo') => void }) {
   return (
     <div>
       <p class="asked">{turn.said}</p>
@@ -261,7 +263,7 @@ function Said({ turn, busy, act }: { turn: TalkTurn; busy: boolean; act: (c: Tal
           {c.view.other.map((o) => <p key={o}>{o}</p>)}
           <Suggested change={c.view} />
           <div class="row">
-            {c.view.current && <button class="primary" disabled={busy} onClick={() => act(c, 'accept')}>Accept</button>}
+            {c.view.current && <button class={c.id === newest ? 'primary' : ''} disabled={busy} onClick={() => act(c, 'accept')}>Accept</button>}
             <button class="link" disabled={busy} onClick={() => act(c, 'decline')}>{c.view.current ? 'Decline' : 'Remove'}</button>
           </div>
         </section>

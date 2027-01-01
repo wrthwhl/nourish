@@ -72,17 +72,29 @@ export function howOf(parts: Part[], sources: Record<string, Source>): How {
   const words = parts.flatMap((p) => p.items.map((i) => wordOf(p, i, sources[i.key])));
   return words.includes('Cook') ? 'cook' : words.some((w) => w !== 'Add') ? 'warm' : 'nothing';
 }
-/** In a few words. A time only when the plan has one: times of steps are never added up. */
-export const howText = (how: How, start_min: number | null = null) => (how === 'nothing' ? 'nothing to cook' : start_min ? `${start_min} min` : how === 'warm' ? 'only to warm' : 'to cook');
+/** In a few words. `takes`: worked out from steps that run side by side. Without it only a time from the plan counts: times of steps are never just added up. */
+export const howText = (how: How, start_min: number | null = null, takes?: number) => (how === 'nothing' ? 'nothing to cook' : takes || start_min ? `${takes || start_min} min` : how === 'warm' ? 'only to warm' : 'to cook');
+/** When to begin, so that it is ready at its time: "18:46". null: no time in the plan, or not known how long it takes. */
+export function startAt(time: string | null | undefined, takes: number | null | undefined): string | null {
+  if (!time || !takes) return null;
+  const at = (min(time) - takes + 24 * 60) % (24 * 60);
+  return `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`;
+}
 /** "3 eaten, 1 skipped": what is folded away. */
 export function doneText(states: string[]): string {
   return (['eaten', 'done', 'skipped', 'dropped'] as const).flatMap((s) => { const n = states.filter((x) => x === s).length; return n ? [`${n} ${s === 'dropped' ? 'not needed' : s}`] : []; }).join(', ');
 }
 
-/** What is missing at home, in words. `own`: the name already stands next to it. Food that is only unknown is not named here. */
+/** What is missing at home and comes with no shopping trip in time, in words. `own`: the name already stands next to it. Food that is only unknown is not named here. */
 export const missingText = (lacks: Lack[] = [], own = ''): string[] => lacks.flatMap((l) => {
-  if (l.state !== 'missing') return [];
+  if (l.state !== 'missing' || l.trip) return [];
   const what = l.amount ? `${l.about ? 'about ' : ''}${formatAmount(l.amount.amount, l.amount.unit)} missing` : 'none left';
+  return [l.name === own ? what : `${l.name}: ${what}`];
+});
+/** What a shopping trip brings in time: "200 g to buy on Fri 2 Jan". */
+export const toBuyText = (lacks: Lack[] = [], own: string, day: (date: string) => string): string[] => lacks.flatMap((l) => {
+  if (l.state !== 'missing' || !l.trip) return [];
+  const what = `${l.amount ? `${l.about ? 'about ' : ''}${formatAmount(l.amount.amount, l.amount.unit)} ` : ''}to buy ${day(l.trip)}`;
   return [l.name === own ? what : `${l.name}: ${what}`];
 });
 /** Names of the food of a meal that was never entered or cannot be counted. */
@@ -133,6 +145,14 @@ export function inShort(meals: Changed[], other: string[]): string {
   const role = after.role === title ? '' : ` for ${after.role.toLowerCase()}`;
   if (!before) return `${title}${role}?`;
   return before.recipe.title === title ? `Change ${title}?` : `${title}${role} instead?`;
+}
+
+type Used = { ingredient_id: string | null; component_id: string | null; amount: number };
+type Planned = { recipe: { items: Used[] } } | null;
+/** Whether an open suggestion would use more of a food while it still keeps. Then the suggestion is the question about it. */
+export function asksAbout(changes: { current: boolean; meals: { date: string; before: Planned; after: Planned }[] }[], food: { item: Pick<Used, 'ingredient_id' | 'component_id'>; use_by: string }): boolean {
+  const used = (m: Planned) => (m?.recipe.items ?? []).filter((i) => i.ingredient_id === food.item.ingredient_id && i.component_id === food.item.component_id).reduce((n, i) => n + i.amount, 0);
+  return changes.some((c) => c.current && c.meals.some((m) => m.date <= food.use_by && used(m.after) > used(m.before)));
 }
 
 /** Dishes that are there on each day with meals, such as the same breakfast all week. The week names them once. */

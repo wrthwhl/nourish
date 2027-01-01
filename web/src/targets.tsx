@@ -21,10 +21,10 @@ export function TargetsPage() {
       {!data ? !error && <p class="message">Loading…</p> : (
         <>
           <Suggestions changes={data.changes} reload="planning" />
-          <ByClaude page="targets" reload="planning" />
           {DAY_TYPES.map((t) => <TargetCard key={t} type={t} all={data.targets} change={change} />)}
           <NoteCard field="rules" title="Planning rules" value={data.rules?.text ?? ''} save={(text) => change({ kind: 'rules', base_version: data.rules?.version ?? null, data: { text } })} />
           <p class="quiet">Claude reads these before planning.</p>
+          <ByClaude page="targets" reload="planning" />
         </>
       )}
     </>

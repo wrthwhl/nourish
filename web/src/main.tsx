@@ -55,7 +55,7 @@ function App() {
           : section === 'prep' && cooking ? <PrepCook />
           : section === 'prep' ? <PrepPage key={path} task={path.split('/')[3]} />
           : section === 'food' && id ? <FoodPage key={path} id={path.slice('/food/'.length)} />
-          : section === 'shopping' ? <ShoppingPage />
+          : section === 'shopping' ? <ShoppingPage key={path} list={id} />
           : section === 'log' ? <LookBack date={id} />
           : section === 'targets' ? <TargetsPage />
           : section === 'supplements' ? <SupplementsPage />

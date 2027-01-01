@@ -10,8 +10,8 @@ export type Page = {
   timer: number | null;
   /** The step that gives the page its name. null: several small jobs, "Get ready". */
   head: number | null;
-  /** When the next page is due. null: at once. `of`: the step whose timer says so, `left`: seconds left on it, 0 when it rings. */
-  then: { of: number; left: number } | null;
+  /** When the next page is due. null: at once. `of`: the steps whose timers say so, `left`: seconds left on the last of them, 0 when it rings. */
+  then: { of: number[]; left: number } | null;
   /** What to do until then, and for about how many minutes. `free`: nothing needs you, `away`: it takes hours. */
   wait: 'stay' | 'free' | 'away'; gap: number;
 };
@@ -29,24 +29,31 @@ export const withPart = (part: string, work: NonNullable<Step['work']>) => ({ ..
 /** Storing needs what was cooked, warming what was stored, and plating everything else. Nobody has to write that down. */
 const BEFORE: Partial<Record<Step['phase'], Step['phase'][]>> = { store: ['batch'], reheat: ['batch', 'store'], finish: ['batch', 'store', 'reheat', 'cook_now'] };
 
-/** The steps without those in `skip`. null: some do not say what they are, so nothing can be put in order. */
+/** Writes down what each step waits for because of its phase, for when the phases get lost, as in a prep session. */
+export const linked = (steps: Step[]): Step[] => steps.map((s) => {
+  if (!s.work) return s;
+  const part = partOf(s.work.key);
+  const first = BEFORE[s.phase] ?? [];
+  const implied = steps.flatMap((x) => (x.work && first.includes(x.phase) && (!part || partOf(x.work.key) === part) ? [x.work.key] : []));
+  return { ...s, work: { ...s.work, after: [...new Set([...s.work.after, ...implied])] } };
+});
+
+/** The steps without those in `skip` and without those for the evening before. null: some do not say what they are, so nothing can be put in order. */
 function jobs(steps: Step[], skip: number[]): Job[] | null {
-  if (!steps.length || steps.some((s) => !s.work)) return null;
-  const all = steps.map((s, i) => {
+  if (steps.some((s) => !s.work)) return null;
+  const all = linked(steps).map((s, i) => {
     const w = s.work!;
-    const part = partOf(w.key);
-    const first = BEFORE[s.phase] ?? [];
-    const implied = steps.flatMap((x) => (first.includes(x.phase) && (!part || partOf(x.work!.key) === part) ? [x.work!.key] : []));
-    return { i, key: w.key, kind: w.kind, min: w.kind === 'hands' ? w.min! : s.timer_s! / 60, place: w.place, after: [...new Set([...w.after, ...implied])], list: s.text.includes('\n') };
+    return { i, key: w.key, kind: w.kind, min: w.kind === 'hands' ? w.min! : s.timer_s! / 60, place: w.place, after: w.after, list: s.text.includes('\n') };
   });
   const by = new Map(all.map((j) => [j.key, j]));
-  const out = new Set(skip);
+  const out = new Set([...skip, ...steps.flatMap((s, i) => (s.work!.evening ? [i] : []))]);
   // What waited for a step that is left out waits for what came before that one.
   const real = (key: string, seen: string[] = []): string[] => {
     const j = by.get(key);
     return !j || seen.includes(key) ? [] : out.has(j.i) ? j.after.flatMap((k) => real(k, [...seen, key])) : [key];
   };
-  return all.filter((j) => !out.has(j.i)).map((j) => ({ ...j, after: [...new Set(j.after.flatMap((k) => real(k)))] }));
+  const list = all.filter((j) => !out.has(j.i)).map((j) => ({ ...j, after: [...new Set(j.after.flatMap((k) => real(k)))] }));
+  return list.length ? list : null;
 }
 
 const needsYou = (j: Job) => j.kind === 'hands' || j.kind === 'stay';
@@ -92,14 +99,20 @@ export function inTime(steps: Step[], skip: number[] = []): Timed[] | null {
   const list = jobs(steps, skip);
   return list && order(list);
 }
+/** The steps in the order of their times, with what belongs to the evening before in front. `from`: where each was. */
+export function sorted(steps: Step[]): { steps: Step[]; from: number[] } {
+  const list = inTime(steps);
+  const from = list ? [...steps.flatMap((s, i) => (s.work!.evening ? [i] : [])), ...list.map((j) => j.i)] : steps.map((_, i) => i);
+  return { steps: from.map((i) => steps[i]!), from };
+}
 /** How long it takes from the first step to the last, in minutes. What runs at the same time counts once. null: not known. */
 export const wholeTime = (steps: Step[], skip: number[] = []) => {
   const list = inTime(steps, skip);
   return list && Math.max(0, ...list.map((j) => j.end));
 };
 
-/** Cuts the steps into pages: a page ends when a timer starts. */
-export function pagesOf(steps: Step[], skip: number[] = []): Page[] | null {
+/** Cuts the steps into pages: a page ends when a timer starts, and after the steps in `stops`, such as one after which food goes on the scale. */
+export function pagesOf(steps: Step[], skip: number[] = [], stops: number[] = []): Page[] | null {
   const list = inTime(steps, skip);
   if (!list) return null;
   const pages: (Pick<Page, 'steps' | 'timer' | 'head'> & { jobs: Timed[] })[] = [];
@@ -121,7 +134,7 @@ export function pagesOf(steps: Step[], skip: number[] = []): Page[] | null {
   for (const j of list) {
     if (open.length && j.start > Math.max(...open.map((o) => o.end)) + 1 + EPS) close();
     open.push(j);
-    if (j.kind !== 'hands') close();
+    if (j.kind !== 'hands' || stops.includes(j.i)) close();
   }
   close();
   const timers = list.filter((j) => j.kind !== 'hands');
@@ -137,7 +150,7 @@ export function pagesOf(steps: Step[], skip: number[] = []): Page[] | null {
     const now = gap < 0.6 || (gap < SHORT && !ring) || !of;
     const busy = timers.some((j) => j.kind === 'stay' && j.start <= from + EPS && j.end > from + EPS);
     return {
-      ...page, gap, then: now ? null : { of: of.i, left: of === ring ? 0 : Math.round((of.end - to) * 60) },
+      ...page, gap, then: now ? null : ring ? { of: timers.filter((j) => j.start < to - EPS && j.end <= to + SAME).map((j) => j.i), left: 0 } : { of: [of.i], left: Math.round((of.end - to) * 60) },
       wait: mine?.kind === 'away' ? 'away' : !busy && gap >= 3 ? 'free' : 'stay',
     };
   });
