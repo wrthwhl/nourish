@@ -235,7 +235,9 @@ type Printed = Product & Omit<Match, 'text'>;
 const READING_MS = 75_000;
 
 /** Puts what was bought into the stock. The whole list is filled in, so only what was different has to be changed. `got`: what is ticked at first. */
-function BoughtForm({ lines, got: first, kitchen, ends, reload, close }: { lines: Line[]; got: string[]; kitchen: KitchenView; /** The trip that is done with this. */ ends: (everything: boolean) => string | undefined; reload: string[]; close: (done?: string[], ended?: string) => void }) {
+function BoughtForm({ lines: now, got: first, kitchen, ends, reload, close }: { lines: Line[]; got: string[]; kitchen: KitchenView; /** The trip that is done with this. */ ends: (everything: boolean) => string | undefined; reload: string[]; close: (done?: string[], ended?: string) => void }) {
+  // Stays as it was opened: saving loads the list again, and then it may be that of the next trip.
+  const [lines] = useState(now);
   const { message, busy, run } = useChange('kitchen', ...reload);
   const [wrong, setWrong] = useState('');
   const placeOf = (key: string): Place => kitchen.foods.find((f) => f.key === key)?.lots.find((x) => !x.reserve)?.place ?? 'fridge';
