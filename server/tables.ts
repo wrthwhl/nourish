@@ -30,7 +30,7 @@ export class Watched implements Sql {
   all(sql: string, ...args: any[]) {
     if (!/^\s*SELECT\b/i.test(sql)) {
       this.writes++;
-      if (/^\s*(INSERT INTO|UPDATE)\s+(recipes|components|recipe_items|steps|step_components|ingredients|shop_sections)\b/i.test(sql) || !/^\s*(INSERT INTO|UPDATE)\b/i.test(sql)) this.recipeWrites++;
+      if (/^\s*(INSERT INTO|UPDATE)\s+(recipes|components|recipe_items|steps|step_components|ingredients|shop_sections|undated_foods)\b/i.test(sql) || !/^\s*(INSERT INTO|UPDATE)\b/i.test(sql)) this.recipeWrites++;
     }
     return this.sql.all(sql, ...args);
   }

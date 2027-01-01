@@ -5,11 +5,12 @@ import { PLACES, type Place } from '../../shared/schema.ts';
 import { briefly, bySection } from '../../shared/shopping.ts';
 import type { Bought, Line } from '../../shared/stock.ts';
 import { ConfirmCard } from './confirm.tsx';
+import { MissingDates } from './dates.tsx';
 import { SECTION } from './ingredients.tsx';
 import { Link } from './nav.tsx';
 import { forget, parseNumber, useData, useLocal } from './data.ts';
 import { Suggestions, newId, useChange } from './plan.tsx';
-import { PLACE, PackDate, Pick, Tabs, amount, mealText, swissDay } from './stock.tsx';
+import { PLACE, Pick, Tabs, amount, mealText, swissDay } from './stock.tsx';
 
 export function ShoppingPage() {
   const [until, setUntil] = useState('');
@@ -25,6 +26,7 @@ export function ShoppingPage() {
   const [stored, setStored] = useState<string[]>([]);
   if (!data) return <><Tabs shopping /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
   const { lines, unsure } = data.shopping;
+  const { dates } = data;
   const chosen = lines.filter((l) => ticked.includes(l.key));
   const groups = bySection(lines.filter((l) => !ticked.includes(l.key)));
   /** Forgets ticks of what is no longer on the list. */
@@ -73,7 +75,8 @@ export function ShoppingPage() {
       <Tabs shopping />
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {message && <p class="bad" role="alert">{message}</p>}
-      {stored.length > 0 && <section class="card" role="status"><p>{stored.map((s) => <span class="note" key={s}>✓ {s}</span>)}</p><button class="link" onClick={() => setStored([])}>OK</button></section>}
+      {stored.length > 0 && <section class="card" role="status"><p>{stored.map((s) => <span class="note" key={s}>✓ {s}</span>)}</p>{!dates.length && <button class="link" onClick={() => setStored([])}>OK</button>}</section>}
+      {stored.length > 0 && dates.length > 0 && <section><h2>{dates.length === 1 ? 'One date is missing' : `${dates.length} dates are missing`}</h2><MissingDates list={dates} reload={[path]} /><p class="add-row"><button onClick={() => setStored([])}>Later</button></p></section>}
       <ConfirmCard meals={data.open} reload={[path]} folded />
       <Suggestions changes={data.changes} reload={path} />
       <label class="field">For meals until<input type="date" min={data.today} value={data.until} onChange={(e) => { forget('kitchen?'); setUntil(e.currentTarget.value); }} /></label>
@@ -97,7 +100,7 @@ export function ShoppingPage() {
   );
 }
 
-type Typed = { text: string; unit: 'g' | 'pc'; place: Place; use_by: string; best: boolean };
+type Typed = { text: string; unit: 'g' | 'pc'; place: Place };
 
 /** Puts what was bought into the stock, after a look at the amounts. */
 function BoughtForm({ lines, kitchen, path, close }: { lines: Line[]; kitchen: KitchenView; path: string; close: (done?: string[]) => void }) {
@@ -108,7 +111,7 @@ function BoughtForm({ lines, kitchen, path, close }: { lines: Line[]; kitchen: K
     const want = l.buy ?? l.if_eaten;
     // Pieces stay pieces, otherwise whole packs in grams.
     const full = l.packs && l.pack_g && want?.unit !== 'pc' ? l.packs * l.pack_g : want?.amount;
-    return { text: full ? String(+full.toFixed(1)) : '', unit: want?.unit === 'pc' ? 'pc' : 'g', place: lots.find((x) => !x.reserve)?.place ?? 'fridge', use_by: '', best: lots.some((x) => x.best_before) };
+    return { text: full ? String(+full.toFixed(1)) : '', unit: want?.unit === 'pc' ? 'pc' : 'g', place: lots.find((x) => !x.reserve)?.place ?? 'fridge' };
   };
   const [typed, setTyped] = useState<Record<string, Typed>>(() => Object.fromEntries(lines.map((l) => [l.key, start(l)])));
   const set = (key: string, t: Partial<Typed>) => setTyped({ ...typed, [key]: { ...typed[key]!, ...t } });
@@ -129,7 +132,7 @@ function BoughtForm({ lines, kitchen, path, close }: { lines: Line[]; kitchen: K
         const n = parseNumber(t.text);
         const counts = l.ingredient_id && !leveled(l);
         if (counts && !n) return setWrong(`How much ${l.name} did you buy?`);
-        items.push({ ingredient_id: l.ingredient_id, shopping_id: l.shopping_id, ...(counts && { amount: n, unit: t.unit, place: t.place, use_by: t.use_by || null, best_before: t.best }) });
+        items.push({ ingredient_id: l.ingredient_id, shopping_id: l.shopping_id, ...(counts && { amount: n, unit: t.unit, place: t.place }) });
       }
       if (await run('bought', { items })) close(told());
     }}>
@@ -147,7 +150,6 @@ function BoughtForm({ lines, kitchen, path, close }: { lines: Line[]; kitchen: K
                   <input class="number" inputMode="decimal" aria-label={`Amount of ${l.name}`} value={t.text} onInput={(e) => set(l.key, { text: e.currentTarget.value })} />
                   <select aria-label="Unit" value={t.unit} onChange={(e) => set(l.key, { unit: e.currentTarget.value as 'g' | 'pc' })}><option>g</option><option>pc</option></select></span></div>
                 <label class="field">Place<select value={t.place} onChange={(e) => set(l.key, { place: e.currentTarget.value as Place })}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select></label>
-                <PackDate date={t.use_by} best={t.best} onChange={(use_by, best) => set(l.key, { use_by, best })} />
               </>
             )}
           </section>

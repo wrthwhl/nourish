@@ -11,6 +11,7 @@ import { AtePage } from './ate.tsx';
 import { LookBack } from './log.tsx';
 import { MealPage } from './meal.tsx';
 import { MorePage } from './more.tsx';
+import { DatesPage } from './dates.tsx';
 import { FoodPage, NewFood, StockPage } from './stock.tsx';
 import { ShoppingPage } from './shopping.tsx';
 import { OfflineBar, Safe, startOffline } from './offline.tsx';
@@ -49,6 +50,7 @@ function App() {
           : section === 'meal' && id ? <MealPage key={id} id={id} cooking={cooking} />
           : section === 'stock' && id === 'new' ? <NewFood />
           : section === 'stock' && id === 'cooked' ? <WeighPage key={path} id={path.split('/')[3]} />
+          : section === 'stock' && id === 'dates' ? <DatesPage />
           : section === 'stock' ? <StockPage />
           : section === 'prep' && cooking ? <PrepCook />
           : section === 'prep' ? <PrepPage key={path} task={path.split('/')[3]} />

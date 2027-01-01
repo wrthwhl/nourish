@@ -38,12 +38,13 @@ export const ingredientSchema = z.object({
   migros_id: z.string().nullable().describe('Migros product uid'),
   pack_g: z.number().positive().nullable(),
   section: z.enum(SECTIONS).nullable().describe('where it is in the shop, for the order of the shopping list. dairy includes eggs, dry is everything on the shelf that keeps: grains, tins, nuts, oil, spices, sweets'),
+  undated: z.boolean().describe('true when its packs need no date, such as salt: then the app does not ask for one. Only when Marco said so'),
 });
 export const ingredientChange = ingredientSchema.partial().required({ id: true });
 export const INGREDIENT_DEFAULTS = {
   kcal: null, protein_g: null, fat_g: null, carbs_g: null, fibre_g: null, sodium_mg: null,
   values_state: 'as_sold', source: '', verified_on: null, loss_notes: '',
-  g_per_pc: null, g_per_tsp: null, opened_days: null, migros_id: null, pack_g: null, section: null,
+  g_per_pc: null, g_per_tsp: null, opened_days: null, migros_id: null, pack_g: null, section: null, undated: false,
 };
 
 export const itemSchema = z.object({
@@ -265,11 +266,12 @@ const stockFields = z.object({
   place: z.enum(PLACES),
   use_by: date.nullable().describe('the date on the pack'),
   best_before: z.boolean().describe('true when use_by is a best-before date ("mindestens haltbar bis"): the food still counts after it. false for a use-by date ("zu verbrauchen bis") and for cooked food: not planned after it'),
+  date_guess: z.boolean().describe('true when use_by is his own estimate and stands on no pack, as for loose vegetables. A new date sets it to false'),
   reserve: z.boolean().describe('emergency pack: the plan never uses it up. When Marco agreed to a plan that uses this pack, set it to false, or the shopping list asks for the same food again'),
   note: z.string(),
   counted_at: moment.describe('set by the app when the amount is saved'),
 });
-export const STOCK_DEFAULTS = { ingredient_id: null, component_id: null, batch_id: null, amount: null, unit: 'g', level: null, rough: false, use_by: null, best_before: false, reserve: false, note: '' };
+export const STOCK_DEFAULTS = { ingredient_id: null, component_id: null, batch_id: null, amount: null, unit: 'g', level: null, rough: false, use_by: null, best_before: false, date_guess: false, reserve: false, note: '' };
 export const stockSchema = stockFields.superRefine((s, ctx) => {
   const fail = (message: string) => ctx.addIssue({ code: 'custom', message, path: [] });
   if (!s.ingredient_id === !s.component_id) fail('set either ingredient_id or component_id');

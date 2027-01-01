@@ -30,6 +30,8 @@ export type Food = {
   component: { basis: 'dry' | 'raw'; freezer: boolean; dish: boolean } | null;
   /** Cooked grams, when every box comes from a weighed batch. */
   cooked_left: number | null;
+  /** Its packs need no date. `version` of the ingredient, to change that. */
+  undated: { id: string; version: number } | null;
   /** Without emergency packs. null when there is only a level. */
   left: Amount | null;
   /** What is left if the open meals were eaten too, when that differs. */
@@ -40,6 +42,8 @@ export type Food = {
   short: boolean;
   unclear: string[];
 };
+/** A pack without a date. */
+export type Undated = { lot_id: string; version: number; key: string; name: string; amount: Amount; rough: boolean; place: Place; /** Kind of date of the last pack of this food, null without one. */ kind: 'use' | 'best' | null; /** Put into the pantry today. */ fresh: boolean; /** To say that this food needs no date. */ ingredient: { id: string; version: number } };
 export type Line = {
   key: string; ingredient_id: string | null; shopping_id: string | null; name: string;
   /** null when there is no amount, as for oil. */
@@ -87,6 +91,8 @@ export type Kitchen = {
   fresh: Record<string, { key: string; component_id: string; g: number; all: boolean }[]>;
   /** What is or could be cooked together with a meal for later ones, by meal. */
   along: Record<string, Along[]>;
+  /** Packs whose date is missing: what came today first, then the fridge. */
+  dates: Undated[];
   /** Cooked food that planned meals need and no box covers. */
   to_cook: ToCook[];
   shopping: { lines: Line[]; unsure: Unsure[] };
@@ -100,6 +106,8 @@ type Pool = { lots: Map<string, Lot[]>; left: Map<string, number>; pots?: Pot[] 
 type Pass = { needs: Map<string, Use[]>; missing: Map<string, Use[]>; unclear: Map<string, Use & { name: string; reason: string }>; late: Map<string, Set<string>>; wanted: Set<string>; boxes: Map<string, { lot: Lot; g: number; meal: Meal }[]>; lacking: Lacking[]; lacks: Kitchen['lacks'] };
 type Batches = Map<string, Batch>;
 
+/** Where a missing date matters most. */
+const DATED: Place[] = ['fridge', 'cupboard', 'freezer'];
 const EPS = 0.01;
 /** Amounts are typed with one decimal at most, so a box that was finished can have a rounding rest. What would be shown as 0 is 0. */
 const isDust = (amount: number, unit: Unit | null) => amount < (unit === 'pc' ? 0.005 : 0.05);
@@ -495,6 +503,15 @@ export function kitchen(input: KitchenInput): Kitchen {
     const r = id ? look.recipe(id) : undefined;
     return r?.component ? { basis: r.component.basis, freezer: r.component.freezer, dish: isDish(r) } : null;
   };
+  const undatedFood = (key: string) => { const i = ingredient(key); return i?.undated ? { id: i.id, version: i.version } : null; };
+  const dates = [...byFood].flatMap(([key, mine]): Undated[] => {
+    const ing = ingredient(key);
+    if (!ing || ing.undated) return [];
+    const last = mine.filter((l) => l.use_by && !l.date_guess).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    return mine.filter((l) => !l.use_by && !l.level && pool.left.get(l.id)! > 0).map((l) => ({
+      lot_id: l.id, version: l.version, key, name: ing.name, amount: { amount: pool.left.get(l.id)!, unit: l.unit! }, rough: l.rough || pool.left.get(l.id) !== l.amount, place: l.place, kind: last ? (last.best_before ? 'best' : 'use') : null, fresh: day(l.created_at) === now, ingredient: { id: ing.id, version: ing.version },
+    }));
+  }).sort((a, b) => +b.fresh - +a.fresh || DATED.indexOf(a.place) - DATED.indexOf(b.place) || a.name.localeCompare(b.name));
   const foods = [...byFood].map(([key, mine]): Food => {
     const views = mine.map((l): LotView => ({
       ...l, left: l.amount === null ? null : pool.left.get(l.id)!, counted: l.amount === null || pool.left.get(l.id) === l.amount, too_late_for: [...(next.late.get(l.id) ?? [])],
@@ -506,6 +523,7 @@ export function kitchen(input: KitchenInput): Kitchen {
       key, ingredient_id: mine[0]!.ingredient_id, component_id: mine[0]!.component_id, component: component(mine[0]!.component_id), name: name(key),
       // An empty pack only matters when there is no other.
       lots: views.some((l) => l.left !== 0) ? views.filter((l) => l.left !== 0) : views.slice(-1),
+      undated: undatedFood(key),
       cooked_left: there.length && there.every((l) => l.cooked_left !== null) ? there.reduce((n, l) => n + l.cooked_left!, 0) : null,
       left, if_eaten: differs(left, total(key, maybe.left)), needed: sum(next.needs.get(key) ?? [], key),
       short: past.missing.has(key), unclear: [...past.unclear].filter(([k]) => k.startsWith(`${key}/`)).map(([, u]) => `${mealTitle(u.meal, look)}: ${formatFood(u.amount, u.unit, key.startsWith('c/'))}, ${u.reason}`),
@@ -554,7 +572,7 @@ export function kitchen(input: KitchenInput): Kitchen {
   const grouped = Map.groupBy(next.unclear.values(), (u) => `${u.name}/${u.reason}`);
   for (const list of grouped.values()) unsure.push({ name: list[0]!.name, need: text(sum(list, '')), reason: list[0]!.reason, why: why(list) });
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-  return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), cooked, boxes, rest, lacks: next.lacks, thaw, fresh, along, to_cook, shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
+  return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), cooked, boxes, rest, dates, lacks: next.lacks, thaw, fresh, along, to_cook, shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
 }
 
 /** Cooked with a meal and put away without a scale: a box in dry or raw weight, and what went into it comes off the pantry. Call it once the meal is ticked, so its own share is off already. */

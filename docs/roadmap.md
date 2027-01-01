@@ -360,6 +360,12 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Reminders: on a computer the page says "This computer", and blocked notifications say at once where to allow them
 - [x] Folded lists and links in lists are at least 44 px high to tap
 
+## Missing dates in one list (story 26, Jan 1)
+- [x] The pantry says how many dates are missing. The list has every pack without one: what came today first, then the fridge, then the rest. Each date is saved at once, with Undo
+- [x] "What did you buy?" no longer asks for dates, the list opens right after it
+- [x] No date on it: an own estimate (3 days, 1 week, 2 weeks), marked as one and of the same kind as the last pack, or the food never needs a date. That can be taken back on the page of the food
+- [x] Claude sees in the app and the connector which dates are estimates
+
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)
 - [x] README, demo with a made-up kitchen, license, tests on GitHub
