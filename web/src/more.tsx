@@ -25,7 +25,7 @@ export function MorePage() {
       <ul class="rows more">
         <Row to="/targets" name="Targets and rules" note={waiting ? `${waiting} suggested by Claude` : 'For gym and rest days'} />
         <Row to="/supplements" name="Supplements" note="What to take, and what is left" />
-        <Row to="/reminders" name="Reminders" note="This phone, and use without internet" />
+        <Row to="/reminders" name="Reminders" note="On this device, and use without internet" />
         <Row to="/claude" name="Claude" note={talk && !talk.ready ? 'Off' : 'What it may do, and the costs'} />
       </ul>
     </>
