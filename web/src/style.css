@@ -414,13 +414,6 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .how-much { padding: 0 14px 10px; }
 .how-much .field { flex-wrap: nowrap; }
 .how-much p { margin: 0; }
-.step-tick { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 14px; padding: 0; text-align: left; font-size: 1.15rem; }
-.step-tick small { display: block; color: var(--mute); font-weight: 400; font-size: 0.9rem; }
-.step-tick .box { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 2px solid var(--mute); border-radius: 8px; font-weight: 700; }
-.step-tick[aria-checked='true'] .box { background: var(--teal); border-color: var(--teal); color: var(--on-teal); }
-.step-tick[aria-checked='true'] b { color: var(--mute); text-decoration: line-through; }
-.steps.prep .done { padding: 8px 14px; }
-.steps.prep .card .card { padding: 0; border: 0; margin-bottom: 0; }
 
 /* Amounts to change while cooking */
 .use-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

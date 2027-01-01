@@ -1,26 +1,36 @@
-// A prep session: choose what to cook ahead, then one list for all of it. Where you are is kept on this phone only.
+// A prep session: choose what to cook ahead, then cook all of it on the same pages as a meal. Where you are is kept on this phone only.
 import { useState } from 'preact/hooks';
 import type { PrepView } from '../../server/plan.ts';
-import { formatAmount, formatFood } from '../../shared/amounts.ts';
+import { formatAmount, formatFood, tickOff } from '../../shared/amounts.ts';
 import { isDish, measure } from '../../shared/macros.ts';
-import { cookText, inOrder, mainItem, servingsFor, together, type Pick, type PrepRecipe, type ToCook } from '../../shared/prep.ts';
+import { asOne, cookText, keyOfMain, mainItem, servingsFor, together, type Pick, type PrepRecipe, type ToCook, type Together } from '../../shared/prep.ts';
 import type { Task } from '../../shared/schema.ts';
-import { Awake, CookButtons, useScreenOn } from './cook.tsx';
+import { Cook, type Line } from './cook.tsx';
 import { ApiError, load, parseNumber, useData, useDraft, useLocal } from './data.ts';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
 import { Back, newId, shortDate, useChange } from './plan.tsx';
-import { PHASE, StepText } from './recipe.tsx';
-import { clock, startTimer } from './timers.tsx';
+import { NumberInput, Storage, itemAmount, type Cookable } from './recipe.tsx';
 import { WeighCard, Weighed } from './weigh.tsx';
 
-/** `got` are ingredients and `done` steps that are ticked, `weighed` the batch of each recipe. No id: no session. */
-type Session = { id: string; task: string; picks: Pick[]; got: string[]; done: string[]; weighed: Record<string, string> };
-const NONE: Session = { id: '', task: '', picks: [], got: [], done: [], weighed: {} };
+/** `step` and `used` as when cooking a meal, `weighed` the batch of each recipe. No id: no session. */
+type Session = { id: string; task: string; picks: Pick[]; step: number; used: Record<string, number[]>; weighed: Record<string, string> };
+const NONE: Session = { id: '', task: '', picks: [], step: 0, used: {}, weighed: {} };
 const useSession = () => useLocal<Session>('prep', NONE);
 
 const g = (n: number) => formatAmount(n, 'g');
 const Message = ({ error }: { error?: string }) => <><Back to="/stock" /><p class={`message ${error ? 'bad' : ''}`}>{error ?? 'Loading…'}</p></>;
-const flip = (list: string[], key: string) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key]);
+const chosenOf = (picks: Pick[], data: PrepView) => picks.flatMap((p) => {
+  const recipe = data.components.find((c) => c.id === p.id);
+  return recipe ? [{ recipe, g: p.g }] : [];
+});
+/** What is at home of a food, if that is not enough. */
+function missing(l: Together, data: PrepView): string {
+  if (!(l.food in data.home)) return 'not in your pantry';
+  if (data.empty.includes(l.food)) return 'empty';
+  const home = data.home[l.food];
+  if (home && home.amount < 0.5) return 'none left';
+  return home && home.unit === l.unit && home.amount < l.amount - 0.5 ? `only ${formatAmount(home.amount, home.unit)} at home` : '';
+}
 
 /** On the stock page: start one, or go back to it. */
 export function PrepLink() {
@@ -95,6 +105,10 @@ function Choose({ data, task }: { data: PrepView; task?: Task }) {
   const wanted = data.components.filter((c) => suggested(c.id)).sort((a, b) => data.to_cook.indexOf(suggested(a.id)!) - data.to_cook.indexOf(suggested(b.id)!));
   const others = data.components.filter((c) => !wanted.includes(c));
   const count = Object.keys(picked).length;
+  const lacking = together(chosenOf(Object.entries(picked).map(([id, text]) => ({ id, g: parseNumber(text) ?? 0 })), data)).flatMap((l) => {
+    const lack = missing(l, data);
+    return lack ? [`${formatFood(l.amount, l.unit, l.food.startsWith('c/'))} ${l.name} (${lack})`] : [];
+  });
   return (
     <>
       <Back to={back} />
@@ -103,6 +117,7 @@ function Choose({ data, task }: { data: PrepView; task?: Task }) {
       <h2>Your plan needs</h2>
       {wanted.length ? <ul class="rows gather choose">{wanted.map(row)}</ul> : <p class="quiet">Nothing. Your boxes cover the planned meals.</p>}
       {others.length > 0 && <><h2 style={{ marginTop: '20px' }}>{wanted.length ? 'Something else' : 'Cook something anyway'}</h2><ul class="rows gather choose">{others.map(row)}</ul></>}
+      {lacking.length > 0 && <div class="ask"><p><b>Missing at home</b></p>{lacking.map((t) => <p key={t}>{t}</p>)}</div>}
       {wrong && <p class="bad" role="alert">{wrong}</p>}
       <p><button class="primary" disabled={!count} onClick={begin}>{count > 1 ? `Start with ${count} foods ▸` : 'Start ▸'}</button></p>
     </>
@@ -110,39 +125,47 @@ function Choose({ data, task }: { data: PrepView; task?: Task }) {
 }
 const amountFor = (c: PrepRecipe, need?: ToCook) => (need ? (need.g === null ? '' : String(need.g)) : String(measure(c)!.size));
 
+/** It stands below the last weighing, often off the screen. Kept outside, so that it only moves once. */
+const show = (e: HTMLElement | null) => e?.scrollIntoView({ block: 'center' });
+
 export function PrepCook() {
   const { data, error } = useData<PrepView>('prep');
   const [session, setSession] = useSession();
-  const awake = useScreenOn();
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState('');
   const { message, busy, change } = useChange('kitchen', weekPath());
   if (!session.id) return <><Back to="/stock" /><p class="message">No prep going on. <Link to="/prep">Start one</Link></p></>;
   if (!data) return <Message error={error} />;
 
-  const update = (s: Partial<Session>) => setSession({ ...session, ...s });
-  const chosen = session.picks.flatMap((p) => {
-    const recipe = data.components.find((c) => c.id === p.id);
-    return recipe ? [{ recipe, g: p.g }] : [];
-  });
-  const steps = inOrder(chosen);
-  const now = steps.find((s) => !session.done.includes(s.key));
+  const update = (s: Partial<Session>) => setSession((now) => ({ ...now, ...s }));
+  const chosen = chosenOf(session.picks, data);
+  if (!chosen.length) return <><Back to="/stock" /><p class="message">These recipes are gone. <button class="link" onClick={() => setSession(NONE)}>End this prep</button></p></>;
+  const one = chosen.length === 1;
+  const { parts, ...all } = asOne(chosen);
+  const recipe: Cookable = { ...chosen[0]!.recipe, ...all, id: 'prep', title: one ? chosen[0]!.recipe.title : 'Prep', base_servings: 1, component: null };
   const open = chosen.filter((c) => !session.weighed[c.recipe.id]);
-  const lines = together(chosen);
+  const sums = together(chosen);
   // What was weighed is already off the stock.
   const still = new Map(together(open).map((l) => [l.key, l]));
-  const missing = (key: string, food: string) => {
+  const lackOf = (key: string) => {
     const l = still.get(key);
-    if (!l || session.got.includes(key)) return '';
-    if (!(food in data.home)) return 'not in your pantry';
-    if (data.empty.includes(food)) return 'empty';
-    const home = data.home[food];
-    if (home && home.amount < 0.5) return 'none left';
-    return home && home.unit === l.unit && home.amount < l.amount - 0.5 ? `only ${formatAmount(home.amount, home.unit)} at home` : '';
+    return l ? missing(l, data) : '';
   };
-  const one = chosen.length === 1;
+
+  /** The food that decides how much is cooked can be changed until it is weighed. Whoever corrects it has it in hand, so that ticks it off. */
+  const mainOf = (key: string) => open.find((c) => !isDish(c.recipe) && all.items.find((i) => i.key === key) && keyOfMain(c.recipe, chosen.indexOf(c)) === key);
+  const scaled = (key: string, label: string, used: () => void) => {
+    const c = mainOf(key);
+    return c && <label class="scale"><NumberInput label={`Amount of ${label}`} value={+c.g.toFixed(1)} onSave={(n) => { update({ picks: session.picks.map((p) => (p.id === c.recipe.id ? { ...p, g: n } : p)) }); used(); }} /> g</label>;
+  };
+  const tick = (key: string) => () => setSession((now) => ({ ...now, used: tickOff(now.used, key) }));
+  const lines: Line[] = sums.map((l) => ({
+    key: l.key, name: l.name, items: l.items, note: one ? undefined : l.for.join(' + '), lack: lackOf(l.key),
+    amount: (l.items.length === 1 && scaled(l.items[0]!, l.name, tick(l.items[0]!))) || <b>{formatFood(l.amount, l.unit, l.food.startsWith('c/'))}</b>,
+  }));
 
   const finish = async () => {
+    if (busy) return;
     if (open.length && !asking) return setAsking(true);
     if (session.task) {
       let task: Task | null = null;
@@ -157,58 +180,31 @@ export function PrepCook() {
     setSession(NONE);
     goUp('/stock');
   };
+  const weighStep = (id: string) => parts.findIndex((p) => p.weigh && p.recipe.id === id);
 
-  return (
-    <div class="cooking">
-      <header><button class="back" onClick={() => goUp('/stock')}>‹ Close</button></header>
-      <h1>{one ? chosen[0]!.recipe.title : 'Prep'}</h1>
-      <h2>Get ready</h2>
-      <ul class="rows gather">
-        {lines.map((l) => {
-          const on = session.got.includes(l.key);
-          const lack = missing(l.key, l.food);
-          return (
-            <li key={l.key}>
-              <button role="checkbox" aria-checked={on} onClick={() => update({ got: flip(session.got, l.key) })}>
-                <span class="box">{on && '✓'}</span>
-                <span class="name">{l.name}{!one && <small class="note">{l.for.join(' + ')}</small>}{lack && <small class="note bad">{lack}</small>}</span>
-                <b>{formatAmount(l.amount, l.unit)}</b>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <h2 style={{ marginTop: '20px' }}>Steps</h2>
-      <ol class="steps prep">
-        {steps.map(({ key, recipe, g: weight, index }) => {
-          const step = recipe.steps[index]!;
-          const on = session.done.includes(key);
-          const servings = servingsFor(recipe, weight);
-          const weigh = step.phase === 'store';
-          const title = step.title || PHASE[step.phase];
-          const tick = () => update({ done: flip(session.done, key) });
-          return (
-            <li key={key} class={`card ${key === now?.key ? 'now' : ''} ${on ? 'done' : ''}`}>
-              <button class="step-tick" role="checkbox" aria-checked={on} onClick={tick}>
-                <span class="box">{on && '✓'}</span>
-                <span>{!one && <small>{recipe.title}</small>}<b>{title}</b></span>
-              </button>
-              {!on && <p class="big"><StepText text={step.text} recipe={recipe} servings={servings} /></p>}
-              {!on && step.timer_s && <button class="timer" onClick={() => startTimer(one ? title : `${recipe.title}: ${title}`, step.timer_s!)}>Start {clock(step.timer_s)} timer</button>}
-              {weigh && !on && !session.weighed[recipe.id] && <WeighCard recipe={recipe} servings={servings} open={key === now?.key} draft={session.id}
-                onSaved={(id) => update({ weighed: { ...session.weighed, [recipe.id]: id }, done: [...session.done, key] })} />}
-              {weigh && session.weighed[recipe.id] && <Weighed id={session.weighed[recipe.id]!} recipe={recipe} />}
-            </li>
-          );
-        })}
-      </ol>
-      {open.filter((c) => !steps.some((s) => s.recipe.id === c.recipe.id && s.recipe.steps[s.index]!.phase === 'store')).map((c) => (
-        <section key={c.recipe.id}><p><b>{c.recipe.title}</b></p><WeighCard recipe={c.recipe} servings={servingsFor(c.recipe, c.g)} open draft={session.id} onSaved={(id) => update({ weighed: { ...session.weighed, [c.recipe.id]: id } })} /></section>
-      ))}
-      {asking && <div class="ask" role="alert"><p><b>Not weighed yet: {open.map((c) => c.recipe.title).join(', ')}.</b> Your pantry does not know about it. Tap Finish again to end anyway.</p></div>}
-      {(message || failed) && <p class="bad" role="alert">{message || failed}</p>}
-      <Awake {...awake} />
-      <CookButtons><button class={`whole ${open.length ? '' : 'primary'}`} disabled={busy} onClick={finish}>{open.length ? 'Finish' : 'Finish ✓'}</button></CookButtons>
-    </div>
-  );
+  return <Cook recipe={recipe} home="/stock" servings={1} lines={lines} done={finish} message={message || failed}
+    progress={{ servings: 1, finishOnly: false, step: session.step, used: session.used }}
+    update={(p) => setSession((now) => {
+      const { step = now.step, used = now.used } = typeof p === 'function' ? p({ servings: 1, finishOnly: false, step: now.step, used: now.used }) : p;
+      return { ...now, step, used };
+    })}
+    amount={(i, used) => scaled(i.key, recipe.names[i.key]!, used) ?? <b>{itemAmount(recipe, i, 1)}</b>}
+    below={(i) => {
+      const lack = !session.used[i.key]?.length && lackOf(sums.find((l) => l.items.includes(i.key))?.key ?? '');
+      return lack && <small class="note bad">{lack}</small>;
+    }}
+    atStep={(index, last) => {
+      const part = parts[index]!;
+      const { recipe: r } = part;
+      const g = chosen.find((c) => c.recipe === r)!.g;
+      const id = session.weighed[r.id];
+      const others = open.filter((c) => c.recipe !== r || !part.weigh);
+      return <>
+        {part.weigh && (id ? <Weighed key={r.id} id={id} recipe={r} />
+          : <WeighCard key={`${r.id}/${g}`} recipe={r} servings={servingsFor(r, g)} open draft={session.id} onSaved={(batch) => setSession((now) => ({ ...now, weighed: { ...now.weighed, [r.id]: batch } }))} />)}
+        {part.weigh && <Storage component={r.component!} />}
+        {last && others.length > 0 && <div class="ask"><p><b>Not weighed yet</b></p>{others.map((c) => <p key={c.recipe.id}>{c.recipe.title} <button class="link" onClick={() => { update({ step: weighStep(c.recipe.id) }); scrollTo(0, 0); }}>Weigh now</button></p>)}</div>}
+        {last && asking && open.length > 0 && <p class="bad" role="alert" ref={show}>Your pantry does not know about {open.map((c) => c.recipe.title).join(' and ')} yet. Tap Done again to end without weighing.</p>}
+      </>;
+    }} />;
 }

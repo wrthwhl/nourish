@@ -112,7 +112,7 @@ function Scaling({ recipe, servings, onChange }: { recipe: RecipeView; servings:
   );
 }
 
-function NumberInput({ value, onSave, label }: { value: number; onSave: (n: number) => void; label?: string }) {
+export function NumberInput({ value, onSave, label }: { value: number; onSave: (n: number) => void; label?: string }) {
   const [draft, setDraft] = useState<string>();
   const done = () => {
     const n = parseNumber(draft ?? '');
