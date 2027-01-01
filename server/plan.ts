@@ -12,7 +12,7 @@ import { migrosChanges, type MigrosView, type OnList } from '../shared/migros.ts
 import { addDays, batchFor, checkDay, dayMacros, isAdded, mealMacros, mealRecipe, monday, offTarget, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount, formatFood, nothingLeft, scale } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
-import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
+import { isEnough, type Along, type Pantry, type PrepRecipe, type ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
 import { countedSince, kitchen, leftNow, purchase, putAway, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type Lack, type LeftNow, type LessInBox, type OpenMeal, type Portion, type Thaw, type TooLate, type Unplanned } from '../shared/stock.ts';
 import { clockNow, howOf, partsOf, type How, type Source } from '../shared/today.ts';
@@ -79,7 +79,7 @@ export type ShareView = { meals: number; text: string; over: string[] };
 /** What Today shows besides the plan, worked out from the pantry. */
 export type Ahead = { /** By meal. */ lacks: Record<string, Lack[]>; /** How much work a meal is, by meal. */ how: Record<string, How>; /** Minutes from the first step to the plate, by meal. Missing when its steps do not say what they are. */ takes: Record<string, number>; thaw: Thaw[]; /** What belongs to this evening, for meals of tomorrow. */ evening: Tonight[]; unplanned: Unplanned[]; late: TooLate[] };
 export type Tonight = { key: string; text: string; hint: string; meal: { id: string; title: string } };
-export type PrepView = { to_cook: ToCook[]; components: PrepRecipe[]; home: Record<string, Amount | null>; empty: string[] };
+export type PrepView = { to_cook: ToCook[]; components: PrepRecipe[] } & Pantry;
 
 /** `days` is what happened on the last days, newest first, only from the first day it was taken. */
 export type SupplementView = Supplement & { supply: Supply; days: { date: string; status: Intake['status'] | null; amount: number | null }[] };
@@ -192,7 +192,8 @@ export class Plan extends Tables {
     const look = this.lookup();
     const { to_cook, foods } = this.calculate(look, []);
     const components = this.store.listRecipes().filter((r) => r.is_component).map(({ id }) => this.named(id, look));
-    return { to_cook, components, home: Object.fromEntries(foods.map((f) => [f.key, f.left])), empty: foods.filter((f) => f.lots.every((l) => l.level === 'empty')).map((f) => f.key) };
+    return { to_cook, components, home: Object.fromEntries(foods.map((f) => [f.key, f.left])), empty: foods.filter((f) => f.lots.every((l) => l.level === 'empty')).map((f) => f.key), spare: Object.fromEntries(foods.map((f) => [f.key, f.lots.reduce((n, l) => n + (l.spare ?? 0), 0)])),
+      extra: Object.fromEntries(this.rows<ShoppingItem>('shopping').filter((s) => s.wanted && s.ingredient_id).map((s) => [`i/${s.ingredient_id}`, s.amount === null ? null : { amount: s.amount, unit: s.unit }])) };
   }
 
   /** For Today: what is missing for its open meals, and what comes out of the freezer for tomorrow. */

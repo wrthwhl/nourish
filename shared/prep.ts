@@ -3,6 +3,7 @@ import { formatAmount, formatFood, scale } from './amounts.ts';
 import { isDish, measure, type Lookup } from './macros.ts';
 import { addDays } from './plan.ts';
 import { linked, sorted, withPart } from './steps.ts';
+import type { Amount } from './stock.ts';
 import type { Batch, Item, Meal, Recipe, Step, Unit } from './schema.ts';
 
 /** A recipe with the names of what goes in. */
@@ -119,6 +120,48 @@ export function together(chosen: Chosen[]): Together[] {
     out.set(key, line);
   }
   return [...out.values()];
+}
+
+/** What is there by food. `spare`: what no planned meal needs. `extra`: what was put on the shopping list by hand, null without an amount. */
+export type Pantry = { home: Record<string, Amount | null>; empty: string[]; spare: Record<string, number>; extra: Record<string, Amount | null> };
+/** What is not enough at home: in words, and how much more it takes. null: enough, or nobody can tell. */
+export function lackOf(l: Together, { home, empty }: Pantry): { text: string; more: number } | null {
+  if (!(l.food in home)) return { text: 'not in your pantry', more: l.amount };
+  if (empty.includes(l.food)) return { text: 'empty', more: l.amount };
+  const there = home[l.food];
+  if (there && there.amount < 0.5) return { text: 'none left', more: l.amount };
+  return there && there.unit === l.unit && there.amount < l.amount - 0.5 ? { text: `only ${formatAmount(there.amount, there.unit)} at home`, more: l.amount - there.amount } : null;
+}
+/** As much as the food at home is enough for, only what gets less. Easy to weigh: in steps of 5 g, a dish in whole portions. */
+export function lessOf(chosen: Chosen[], pantry: Pantry): Chosen[] {
+  const part = new Map<string, number>();
+  for (const l of together(chosen)) {
+    // Of food that was never counted nobody knows how far it goes.
+    const lack = l.food in pantry.home ? lackOf(l, pantry) : null;
+    if (lack) for (const c of chosen.filter((c) => l.for.includes(c.recipe.title))) part.set(c.recipe.id, Math.min(part.get(c.recipe.id) ?? 1, 1 - lack.more / l.amount));
+  }
+  return chosen.flatMap((c) => {
+    const most = c.g * (part.get(c.recipe.id) ?? 1) + 1e-6;
+    const step = isDish(c.recipe) ? 1 : most >= 50 ? 5 : 1;
+    const g = Math.floor(most / step) * step;
+    return part.has(c.recipe.id) && g > 0 && g < c.g ? [{ ...c, g }] : [];
+  });
+}
+/**
+ * What has to go on the shopping list for the foods that are missing. The plan puts what its meals need there by itself, so only what is
+ * cooked beyond that counts. `null`: it is there already.
+ */
+export function toList(chosen: Chosen[], to_cook: { component_id: string; g: number | null }[], pantry: Pantry): Map<string, { ingredient_id: string; amount: number | null; unit: 'g' | 'pc' } | null> {
+  const own = (c: Chosen) => to_cook.find((t) => t.component_id === c.recipe.id)?.g ?? 0;
+  const beyond = new Map(together(chosen.flatMap((c) => (c.g > own(c) ? [{ ...c, g: c.g - own(c) }] : []))).map((l) => [l.key, l]));
+  return new Map(together(chosen).filter((l) => l.food.startsWith('i/') && lackOf(l, pantry)).map((l) => {
+    const more = beyond.get(l.key)?.amount ?? 0;
+    const on = pantry.extra[l.food];
+    const plain = l.unit === 'g' || l.unit === 'pc';
+    const amount = plain ? Math.ceil(more - (pantry.spare[l.food] ?? 0) - (on?.unit === l.unit ? on.amount : 0) - 0.01) : null;
+    const there = !more || on === null || (amount === null ? !!on : amount <= 0);
+    return [l.key, there ? null : { ingredient_id: l.food.slice(2), amount, unit: l.unit === 'pc' ? 'pc' : 'g' }];
+  }));
 }
 
 export type PrepStep = { key: string; recipe: PrepRecipe; g: number; index: number };

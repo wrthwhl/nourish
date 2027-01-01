@@ -67,15 +67,17 @@ export function TaskForm({ task, date }: { task?: Task; date: string }) {
   const back = `/day/${date}`;
   /** Something to start: then "Save" is not the next thing to do, until something was typed. */
   const starts = !!task && (stores || !!task.recipe_id || (task.about === 'shop' && task.status === 'open'));
-  const typed = draft.title !== start.title || draft.note !== start.note || draft.date !== date || draft.time !== start.time || draft.about !== start.about || draft.recipe_id !== start.recipe_id;
+  const typed = draft.title !== start.title || draft.note !== start.note || draft.date !== date || draft.time !== start.time || draft.about !== start.about || draft.recipe_id !== start.recipe_id || draft.cook !== (start.cook === null ? '' : String(start.cook));
+  /** One yellow button: what was typed has to be saved first. */
+  const first = typed ? 'link' : 'primary';
   return (
     <>
       <Back to={back} />
       <h1>{task ? 'Task' : `New task, ${shortDate(date)}`}</h1>
       {message && <p class="bad" role="alert">{message}</p>}
-      {task?.about === 'shop' && task.status === 'open' && <button class="primary" onClick={() => go(`/shopping/${task.id}`)}>Open its list ▸</button>}
-      {task && (stores ? <button class="primary" onClick={() => go(`/prep/task/${task.id}`)}>Start prep ▸</button>
-        : task.recipe_id ? <button class="primary" onClick={() => go(`/r/${task.recipe_id}/cook`)}>Cook ▸</button>
+      {task?.about === 'shop' && task.status === 'open' && <button class={first} onClick={() => go(`/shopping/${task.id}`)}>Open its list ▸</button>}
+      {task && (stores ? <button class={first} onClick={() => go(`/prep/task/${task.id}`)}>Start prep ▸</button>
+        : task.recipe_id ? <button class={first} onClick={() => go(`/r/${task.recipe_id}/cook`)}>Cook ▸</button>
         : task.about === 'prep' && task.status === 'open' && <button class="link" onClick={() => go(`/prep/task/${task.id}`)}>Start a prep session ▸</button>)}
       <form class="card" onSubmit={async (e) => {
         e.preventDefault();
@@ -98,7 +100,7 @@ export function TaskForm({ task, date }: { task?: Task; date: string }) {
         {stored && <CookAmount id={draft.recipe_id!} value={draft.cook} set={(v) => set({ cook: v })} />}
         {wrong && <p class="bad">Please give a number, or leave it empty.</p>}
         <label class="field wide">Note<textarea rows={2} value={draft.note} onInput={(e) => set({ note: e.currentTarget.value })} /></label>
-        <button class={starts && !typed ? '' : 'primary'} disabled={busy || !draft.title.trim()}>Save</button>
+        <button class={starts && !typed ? 'link' : 'primary'} disabled={busy || !draft.title.trim()}>Save</button>
       </form>
       {task && (
         <div class="row">

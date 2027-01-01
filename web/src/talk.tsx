@@ -70,7 +70,7 @@ const QUICK: [name: string, text: string, ask: boolean][] = [
   ['Something is missing', "I don't have ", false], ['Smaller', 'I want something smaller.', true], ['Less time', 'I have less time than this needs. Make it quicker.', true],
 ];
 
-/** `menu` draws the menu around the button. Without it, while cooking, the button floats above the page. */
+/** `menu` draws the menu around the button. Without it, while cooking, the button stands next to Back and Next. */
 export function Talk({ path, menu }: { path: string; menu?: (claude?: ComponentChildren) => ComponentChildren }) {
   const { data, error } = useData<TalkData>('talk');
   const { offline } = useNet();

@@ -434,6 +434,10 @@ What the cook flow taught, applied to all other pages: lists instead of cards, o
 - [x] Shopping and pantry: what you bought and missing dates as rows, the basket folds away, a tap on an amount in the pantry counts it there, one food without the paragraph of meals
 - [x] Recipe and prep: no tick boxes outside cooking, one wide "Start cooking", changing an amount says that it changes the recipe, and what the plan needs is already ticked in prep
 - [x] Today: food that an open suggestion would use is not asked about again, and several questions share one line that opens
+- [x] Prep says how long it takes and how much of that is work. What is missing can be put on the shopping list, or less is cooked with one tap
+- [x] While cooking and on the page of a task there is one yellow button, and Claude's button covers nothing
+- [x] A pack or box no meal uses offers what else to do with it on its own page too
+- [x] The pantry shows peppers and the like in pieces and lets you count them that way
 
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)
