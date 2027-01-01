@@ -361,6 +361,10 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Before the boxes are filled, prep shows how much of the pot each meal takes
 - [x] A step that also cooks for a later meal says the whole amount, "150 g (50 g of it for this meal)", also for what it is cooked with, such as water
 
+**Forgotten and skipped meals** (Jan 1)
+- [x] Today asks about yesterday's open meals, "Dinner yesterday", with Eaten and Skipped. From the day after on only Plan, Pantry and the shopping list ask
+- [x] Meals of coming days can be skipped, with a swipe or on their page
+
 **Timers that ring on a locked phone** (Dec 28)
 - [x] With reminders off, a running timer says so clearly and offers to turn them on right there
 - [x] When time is up it rings like an alarm, again and again until stopped, also from the notification

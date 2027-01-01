@@ -244,6 +244,8 @@ test('a late tick is refused when the meal changed, was undone since, is gone or
   assert.equal(eatenRow(), null);
   assert.throws(() => plan.ticked({ ...tapped(when), id: 'nope' }), /no longer in the plan/);
   assert.throws(() => plan.ticked({ ...tapped(when, { sure: true }), id: 'next' }), /still to come/);
+  plan.ticked({ ...tapped(when, { status: 'skipped' }), id: 'next' });
+  assert.equal(plan.meal('next').eaten!.status, 'skipped', 'that can be clear before');
 });
 
 test('the stamp moves with every kind of change and stays otherwise', async () => {
