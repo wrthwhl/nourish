@@ -425,6 +425,9 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Another dish for a planned meal in one step, and the list of dishes shows calories, protein and what is missing, with what is at home first. A new meal asks whether to replace the one that is there
 - [x] A day outside its targets offers other amounts when 10% more or less is enough and nothing has to be bought for it. Otherwise one tap asks Claude
 
+## Demo in other pages (Jan 2)
+- [x] The whole app with the made-up kitchen in a frame of another page, for blog posts, reviews and tests: one folder, no server, a fixed time and a chosen state (`demo/README.md`)
+
 ## The same rules on every page (Marco, Jan 1)
 What the cook flow taught, applied to all other pages: lists instead of cards, one yellow button, red only where something has to be done, nothing cut off.
 - [x] Small corrections: names and reasons wrap, wide tables scroll in their own place, targets are black, no button that cannot work, Undo after ticking a supplement, Claude's settings in short lines
