@@ -58,13 +58,74 @@ export const itemSchema = z.object({
   note: text,
 });
 
+export const KINDS = ['hands', 'stay', 'free', 'away'] as const;
+/** What the app needs to put steps in order and to say "Wait" or "free". */
+export const workSchema = z.object({
+  key: z.string().regex(/^[a-z0-9]+$/, 'use lowercase letters and digits').describe('short name of this step for "after", e.g. "sear"'),
+  kind: z.enum(KINDS).describe('hands: work without a timer, such as cutting, mixing or searing by color. stay: cooks on a timer (timer_s) and the cook stays at the stove. free: cooks on a timer without the cook. away: takes hours, such as chilling'),
+  min: z.number().positive().nullable().default(null).describe('minutes, only for kind hands. The others have timer_s'),
+  estimate: z.boolean().default(false).describe('true when the time is your estimate and not from the recipe or Marco'),
+  after: z.array(z.string()).default([]).describe('keys of the steps that must be done before. Plating needs none: phase finish comes after everything'),
+  place: text.describe('what it needs for itself: "pan", "pan 2", "pot", "oven". Two steps in the same place never run at once'),
+  hint: text.describe('how it looks when it is done, one short line. Everything that cooks needs one'),
+  cues: z.array(z.object({ left_s: z.number().int().positive().describe('seconds left on the timer'), text: z.string().min(1) })).default([]).describe('short checks while this timer runs, such as nudging the tray'),
+  evening: z.boolean().default(false).describe('true for what belongs to the evening before, such as soaking. It is not part of cook mode'),
+});
+/** One line on the phone, read at the stove. */
+export const LINE = 95;
+
 export const stepSchema = z.object({
   title: text,
   text: z.string().min(1).describe('use {key} or {key#} for amounts so they scale. Both already contain the unit, and {key} also the name: write "Blend {quark#} quark" or "Blend {quark}", never "{quark} quark" or "{quark#} g"'),
   phase: z.enum(PHASES),
   timer_s: z.number().int().positive().nullable().default(null),
   components: z.array(z.string()).default([]),
+  work: workSchema.optional().describe('what kind of work the step is. With it the app puts the steps in order, fills the pages and says when to wait. Either every step has it or none. One step is then one job in one place, in one line of at most 95 characters that starts with what to do. Two batches are two steps. Only a step of phase finish may be a list, one line per thing'),
 });
+
+/** What does not fit in the `work` of some steps, in words for whoever wrote them. */
+export function workProblems(steps: { text: string; phase: Phase; timer_s: number | null; work?: z.output<typeof workSchema> }[]): { step: number; message: string }[] {
+  const out: { step: number; message: string }[] = [];
+  if (!steps.some((s) => s.work)) return out;
+  const say = (step: number, message: string) => out.push({ step, message });
+  const by = new Map<string, number>();
+  steps.forEach((s, i) => {
+    if (s.work && by.has(s.work.key)) say(i, `the key "${s.work.key}" is used twice`);
+    if (s.work) by.set(s.work.key, i);
+  });
+  steps.forEach((s, i) => {
+    const w = s.work;
+    if (!w) return say(i, 'says no "work", but other steps do. Give it to all steps or to none');
+    if (w.kind === 'hands') {
+      if (s.timer_s) say(i, 'work with the hands has no timer. Make it "stay" or "free", or put the time into "min"');
+      if (!w.min) say(i, 'needs its minutes in "min"');
+      if (w.cues.length) say(i, 'checks ("cues") need a timer');
+    } else {
+      if (!s.timer_s) say(i, `kind "${w.kind}" needs a timer (timer_s)`);
+      else if (s.timer_s < 60) say(i, 'a timer under one minute is none: make it "hands"');
+      if (w.min) say(i, 'has a timer, so leave "min" out');
+      for (const c of w.cues) if (s.timer_s && c.left_s >= s.timer_s) say(i, `the check "${c.text}" is due before the timer starts`);
+    }
+    if (s.text.includes('\n') && s.phase !== 'finish') say(i, 'is several lines. One step is one job, only plating may be a list');
+    for (const k of w.after) {
+      const before = by.get(k);
+      if (before === undefined) say(i, `comes after "${k}", but no step has that key`);
+      else if (w.evening && !steps[before]!.work?.evening) say(i, `is for the evening before, but comes after "${k}", which is not`);
+    }
+  });
+  // Steps that wait for each other.
+  const done = new Set<number>();
+  const loops = (i: number, way: number[]): boolean => {
+    if (way.includes(i)) return true;
+    if (done.has(i)) return false;
+    const found = (steps[i]!.work?.after ?? []).some((k) => by.has(k) && loops(by.get(k)!, [...way, i]));
+    done.add(i);
+    return found;
+  };
+  const loop = steps.findIndex((_, i) => loops(i, []));
+  if (loop >= 0) say(loop, 'waits for a step that waits for this one');
+  return out;
+}
 
 export const componentSchema = z.object({
   basis: z.enum(['dry', 'raw']),
@@ -101,6 +162,7 @@ export const recipeSchema = recipeFields
     r.steps.forEach((s, i) => {
       for (const k of placeholderKeys(s.text)) if (!keys.has(k)) fail(`{${k}} is not an item of this recipe`, ['steps', i, 'text']);
     });
+    for (const p of workProblems(r.steps)) fail(p.message, ['steps', p.step, 'work']);
     if (r.component) {
       const main = r.items.find((it) => it.key === r.component!.main_item);
       if (!main) fail('main_item is not an item of this recipe', ['component', 'main_item']);
@@ -167,6 +229,7 @@ export const mealSchema = mealFields.superRefine((m, ctx) => {
   if (twice(m.items)) fail(`key "${twice(m.items)}" is used twice`, ['items']);
   if (new Set(m.also_cook).size !== m.also_cook.length) fail('a component is in the list twice', ['also_cook']);
   if (m.changes.length && !m.recipe_id) fail('changes need a recipe', ['changes']);
+  for (const p of workProblems(m.steps ?? [])) fail(`step ${p.step + 1}: ${p.message}`, ['steps']);
   if (m.items.some((it) => !it.ingredient_id === !it.component_id)) fail('set either ingredient_id or component_id', ['items']);
 });
 
