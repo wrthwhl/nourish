@@ -7,12 +7,12 @@ import type { ChangeView, DayView, MealView, PlanningView, WeekView } from '../.
 import { formatFood } from '../../shared/amounts.ts';
 import { TARGETS, addDays, today, type MealMacros, dayMacros } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
-import { barOf, everyDay, inShort, missingText, nextMeal, placeInDay } from '../../shared/today.ts';
+import { barOf, doneText, everyDay, howText, inShort, missingText, nextMeal, placeInDay } from '../../shared/today.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { ApiError, NEEDS, isOffline, post, useData, useDraft, useNet } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
 import { ConfirmCard, Yesterday } from './confirm.tsx';
-import { MealList, entriesOf } from './meals.tsx';
+import { MealList, entriesOf, type Entry } from './meals.tsx';
 import { LoggedLater } from './offline.tsx';
 import { withWaiting } from './waiting.ts';
 import { StepText } from './recipe.tsx';
@@ -21,7 +21,7 @@ import { TakeCard } from './supplements.tsx';
 import { Notice, type TalkData } from './talk.tsx';
 import { LateTasks } from './task.tsx';
 import { RestOf } from './along.tsx';
-import { NextMeal, SoFar, ThawRow, useAhead } from './today.tsx';
+import { NextMore, SoFar, ThawRow, useAhead } from './today.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
 
 const format = (o: Intl.DateTimeFormatOptions) => {
@@ -168,15 +168,10 @@ export function DayPage({ date }: { date: string }) {
   const byClaude = new Set(week.by_claude);
   const entries = entriesOf(day);
   const next = now ? nextMeal(day.meals) : undefined;
-  // Today shows the next meal on its own, so below it only what else is still open.
-  const rest = entries.filter((e) => e.id !== next?.id && (e.task ? e.task.status === 'open' : !e.meal.eaten));
-  const done = entries.length - rest.length - (next ? 1 : 0);
-  const part = !!next && !whole;
-  const list = part ? rest : entries;
-  const notice = talk?.notice?.change;
-  /** It is about the next meal, so it has to be seen before cooking. */
-  const urgent = [...changes, ...(noticed && notice ? [notice] : [])].some((c) => c.meals.some((m) => m.id === next?.id));
-  const suggested = <>{now && <Notice reload={[path]} />}<Suggestions changes={changes} reload={path} /></>;
+  const isDone = (e: Entry) => (e.task ? e.task.status !== 'open' : !!e.meal.eaten);
+  const done = now ? entries.filter(isDone) : [];
+  const folded = done.length > 0 && !whole;
+  const list = folded ? entries.filter((e) => !isDone(e)) : entries;
   const reorder = (from: number, to: number, time?: string) => {
     const order = entries.toSpliced(from, 1).toSpliced(to, 0, entries[from]!);
     return change(...order.flatMap((e, i): PlanChangeInput[] => {
@@ -212,9 +207,8 @@ export function DayPage({ date }: { date: string }) {
       {message && <p class="bad" role="alert">{message}</p>}
       {now && day.meals.length > 0 && <SoFar day={day} />}
       {now && <Yesterday meals={week.open} reload={[path]} />}
-      {(!next || urgent) && suggested}
-      {now && <NextMeal day={day} reload={path} />}
-      {next && !urgent && suggested}
+      {now && <Notice reload={[path]} />}
+      <Suggestions changes={changes} reload={path} />
       {now && day.meals.filter((m) => m.eaten?.status === 'eaten' && m.eaten.version > 0).map((m) => <RestOf key={m.id} id={m.id} reload={[path, 'today']} />)}
       {now && <LateTasks tasks={week.late} reload={path} />}
       <TakeCard key={date} day={day} reload={path} />
@@ -228,10 +222,10 @@ export function DayPage({ date }: { date: string }) {
             <button class="primary" disabled={busy}>Move</button><button type="button" class="link" onClick={() => setRetime(undefined)}>Leave it</button></div>
         </form>
       )}
-      {next && <div class="list-head"><h2>{whole ? 'Whole day' : 'Also today'}</h2><button class="link" onClick={() => setWhole(!whole)}>{whole ? 'Show less' : `Whole day${done ? ` (${done} done)` : ''}`}</button></div>}
-      <MealList entries={list} part={part} more={ahead?.thaw.map((t) => <ThawRow key={t.lot_id} thaw={t} reload={path} />)} reload={path} confirm={date <= today()} busy={sending}
+      {done.length > 0 && <p class="done-line"><button class="link" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole && 'Hide '}{doneText(done.map((e) => (e.task ? e.task.status : e.meal!.eaten!.status)))}</button></p>}
+      <MealList entries={list} next={now ? { id: next?.id, more: next && <NextMore meal={next} /> } : undefined} more={ahead?.thaw.map((t) => <ThawRow key={t.lot_id} thaw={t} reload={path} />)} reload={path} confirm={date <= today()} busy={sending}
         move={(from, to) => { const at = placeInDay(entries.map((e) => e.id), list.map((e) => e.id), from, to); return move(at.from, at.to); }}
-        info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'}{m.eaten.version === 0 && ', not sent yet'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}{!m.eaten && missingText(ahead?.lacks[m.id]).map((t) => <span class="note bad" key={t}>{t}</span>)}</>}
+        info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'}{m.eaten.version === 0 && ', not sent yet'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{!m.eaten && m.id !== next?.id && ahead?.how[m.id] && ` · ${howText(ahead.how[m.id]!, m.time?.start_min)}`}{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}{!m.eaten && missingText(ahead?.lacks[m.id]).map((t) => <span class="note bad" key={t}>{t}</span>)}</>}
         add={<>{date <= today() && <Link to={`/day/${date}/ate`}>+ Ate something</Link>}<Link to={`/day/${date}/new`}>+ Meal</Link><Link to={`/day/${date}/task`}>+ Task</Link></>} />
       <LoggedLater date={date} />
       {day.meals.length > 0 && <DayTotal day={saved.days.find((d) => d.date === date)!} />}
