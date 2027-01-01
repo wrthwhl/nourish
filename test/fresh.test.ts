@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+import { Store } from '../server/db.ts';
+import { Plan } from '../server/plan.ts';
+import { stepKeys } from '../shared/amounts.ts';
+import { inPot, shareText, withFresh } from '../shared/fresh.ts';
+import { addDays, today } from '../shared/plan.ts';
+import { seed } from './fixtures.ts';
+import { emptySql } from '#empty-sql';
+
+let store: Store;
+let plan: Plan;
+let T: string;
+beforeEach(() => {
+  T = today();
+  const sql = emptySql();
+  store = new Store(sql);
+  seed(store);
+  plan = new Plan(sql, store);
+});
+const dinner = (id: string, date: string, dry?: number) => ({ kind: 'meal' as const, id, data: { date, role: 'Dinner', recipe_id: 'egg-lentils', ...(dry !== undefined && { changes: [{ key: 'l', amount: dry }] }) } });
+const box = (basis_g: number, more: object = {}) => plan.weighed({ component_id: 'cooked-lentils', basis_g, cooked_g: basis_g * 2.1, ...more });
+const cooking = (id = 'm') => { const m = plan.meal(id); return { meal: m, ...withFresh(m.recipe, m.fresh ?? [], m.along ?? []) }; };
+/** All steps only name foods there are, and nothing is warmed that is not in a box. */
+function sound(id = 'm') {
+  const { meal, recipe, pots } = cooking(id);
+  for (const s of recipe.steps) for (const k of stepKeys(s.text)) assert.ok(recipe.items.some((i) => i.key === k) && recipe.names[k], `${k} in "${s.text}"`);
+  for (const i of meal.recipe.items.filter((x) => x.component_id && x.amount > 0)) {
+    if (meal.sources?.[i.key]?.place) continue;
+    assert.ok(!recipe.steps.some((s) => s.phase === 'reheat' && stepKeys(s.text).every((k) => k === i.key)), 'nothing to warm');
+    const pot = pots.find((p) => p.key === i.key)!;
+    assert.ok(pot, `${i.key} is cooked`);
+    // What goes in is for this meal and the later ones, nothing is lost.
+    const main = inPot(i.key, pot.recipe.component!.main_item);
+    assert.ok(Math.abs(recipe.items.find((x) => x.key === main)!.amount - pot.own - pot.later) < 0.01);
+    assert.ok(Math.abs(recipe.share[i.key]! * (pot.own + pot.later) - pot.own) < 0.01);
+  }
+  return { meal, recipe, pots };
+}
+
+test('food without a box is cooked in the steps of the meal, not warmed', () => {
+  plan.change([dinner('m', T)]);
+  const { recipe, pots } = sound();
+  assert.equal(recipe.steps[0]!.phase, 'cook_now');
+  assert.ok(recipe.steps[0]!.title.startsWith('Cooked lentils'));
+  assert.ok(!recipe.steps.some((s) => s.phase === 'reheat' || s.phase === 'store'));
+  assert.deepEqual([pots.length, pots[0]!.own, pots[0]!.later, recipe.share.l], [1, 60, 0, 1]);
+  box(100);
+  assert.deepEqual(cooking().pots, []);
+  assert.ok(cooking().recipe.steps.some((s) => s.phase === 'reheat'));
+});
+
+test('a box that is too small: the rest is cooked, and the box is still warmed', () => {
+  plan.change([dinner('m', T)]);
+  box(20);
+  const { recipe, pots } = cooking();
+  assert.deepEqual([pots[0]!.own, recipe.share.l], [40, undefined]);
+  assert.ok(recipe.steps.some((s) => s.phase === 'reheat'));
+});
+
+test('one pot for this meal and the later ones it keeps for', () => {
+  const keeps = store.getRecipe('cooked-lentils')!.component!.fridge_days!;
+  plan.change([dinner('m', T), dinner('next', addDays(T, 1), 90), dinner('late', addDays(T, keeps + 1), 30)]);
+  const { pots, recipe } = sound();
+  assert.deepEqual([pots[0]!.own, pots[0]!.later, recipe.share.l], [60, 90, 0.4]);
+  // Another size of the pot: the plate stays as planned.
+  const m = plan.meal('m');
+  const more = withFresh(m.recipe, m.fresh!, m.along!, { l: 200 });
+  assert.deepEqual([more.pots[0]!.own, more.pots[0]!.whole, more.recipe.share.l, more.recipe.items.find((i) => i.key === inPot('l', store.getRecipe('cooked-lentils')!.component!.main_item))!.amount], [60, 200, 0.3, 200]);
+  // The whole pot on the scale: the plate and the box add up to it.
+  box(150);
+  const portions = ['m', 'next'].map((id) => plan.meal(id).recipe.cooked!.l!.cooked_g);
+  assert.deepEqual(portions.map(Math.round), [126, 189]);
+});
+
+test('a skipped meal hands its pot to the next one that needs it', () => {
+  plan.change([{ ...dinner('m', T), data: { ...dinner('m', T).data, also_cook: ['cooked-lentils'] } }, dinner('next', addDays(T, 1), 90), dinner('third', addDays(T, 2), 50)]);
+  assert.equal(sound().pots[0]!.later, 140);
+  plan.change([{ kind: 'eaten', id: 'm', data: { status: 'skipped' } }]);
+  assert.deepEqual(sound('next').pots.map((p) => [p.own, p.later]), [[90, 50]]);
+});
+
+test('left out, eaten, and a meal without steps', () => {
+  plan.change([dinner('m', T, 0)]);
+  assert.deepEqual(plan.meal('m').fresh, []);
+  plan.change([{ kind: 'meal', id: 'plain', data: { date: T, role: 'Lunch', items: [{ key: 'e', ingredient_id: 'egg', amount: 1, unit: 'pc' }, { key: 'l', component_id: 'cooked-lentils', amount: 50, unit: 'g', state: 'dry' }] } }]);
+  const { recipe } = sound('plain');
+  assert.deepEqual(stepKeys(recipe.steps.at(-1)!.text), ['added_e', 'added_l']);
+  plan.change([{ kind: 'eaten', id: 'plain', data: { status: 'eaten' } }]);
+  assert.equal(plan.meal('plain').fresh, undefined);
+});
+
+test('made-up kitchens: every amount adds up', () => {
+  // A fixed sequence, so a failure can be repeated.
+  let n = 7;
+  const pick = (max: number) => (n = (n * 16807) % 2147483647) % max;
+  for (let round = 0; round < 25; round++) {
+    const id = `r${round}`;
+    plan.change([0, 1, 2, 3].map((d) => dinner(`${id}-${d}`, addDays(T, d), 10 + pick(15) * 10)));
+    if (pick(2)) box(10 + pick(20) * 10);
+    for (const d of [0, 1, 2, 3]) sound(`${id}-${d}`);
+    plan.change([0, 1, 2, 3].map((d) => ({ kind: 'meal', id: `${id}-${d}`, base_version: 1, data: null })));
+  }
+});
+
+test('a share in words is never a weight', () => {
+  assert.deepEqual([1, 0.5, 0.4, 0.28, 0.25, 0.72, 0.03].map(shareText), ['all', 'half', 'a bit more than a third', 'a bit more than a quarter', 'a quarter', 'a bit less than three quarters', 'less than a tenth']);
+});

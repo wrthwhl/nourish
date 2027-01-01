@@ -1,7 +1,7 @@
 // Cook once, eat twice: food that a meal cooks for later meals too.
 import type { RecipeView } from '../../server/db.ts';
 import type { MealView } from '../../server/plan.ts';
-import { formatAmount, scale } from '../../shared/amounts.ts';
+import { formatAmount, formatPortions, scale } from '../../shared/amounts.ts';
 import { cookText as howMuch, servingsFor, type Along } from '../../shared/prep.ts';
 import { useData } from './data.ts';
 import { shortDate } from './plan.tsx';
@@ -56,6 +56,23 @@ export function PutAway({ along: a }: { along: Along }) {
   const { data } = useData<RecipeView>(`recipes/${a.component_id}`);
   if (!data?.component) return null;
   return <><p class="quiet put-away">{a.title}, for {forWhom(a)}</p><WeighCard recipe={data} servings={a.g === null ? data.base_servings : servingsFor(data, a.g)} open rest draft={`/${a.meals[0]!.id}`} /></>;
+}
+
+/** A pot this meal needs anyway: big enough for later meals too, or only for this one. The choice stays on the phone, the plan only changes by weighing. */
+export function PotChoice({ along: a, only, set }: { along: Along; only: boolean; set: (only: boolean) => void }) {
+  const n = a.meals.length + 1;
+  const much = (x: number) => `${a.about ? '~' : ''}${a.dish ? formatPortions(x) : `${g(x)} ${a.basis}`}`;
+  if (!a.own || a.g === null) return null;
+  return (
+    <div class="ask">
+      <p><b>{a.title}</b></p>
+      <div class="choice pot-for" role="group" aria-label={`How much ${a.title}`}>
+        <button type="button" aria-pressed={!only} onClick={() => set(false)}>For {n} meals<small>{much(a.own + a.g)}</small></button>
+        <button type="button" aria-pressed={only} onClick={() => set(true)}>Only this meal<small>{much(a.own)}</small></button>
+      </div>
+      {!only && <p class="quiet">Also for {forWhom(a)}.</p>}
+    </div>
+  );
 }
 
 /** On the page of the meal: decide it, or put it away after eating. */

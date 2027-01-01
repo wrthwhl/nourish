@@ -137,7 +137,7 @@ function Parts({ id, version }: { id: string; version: string }) {
         const notes = [
           ...along.map((a) => inAll(meal.recipe, a, meal.servings)),
           p.what === 'take_out' || p.what === 'reheat' ? p.items.map((i) => allThatIsLeft(meal.recipe, i)).filter(Boolean).join(', ') : '',
-          p.component_id && 'no box there',
+          p.component_id && (meal.fresh?.some((f) => f.recipe.id === p.component_id) ? 'cooked in the steps of this meal' : 'no box there'),
           (p.what === 'take_out' || p.what === 'reheat') && from?.use_by && `use by ${shortDate(from.use_by)}`,
           p.what === 'take_out' && plain && from?.reheat && `to reheat: ${from.reheat}`,
           frozen.length > 0 && `${box ? 'still frozen' : 'from the freezer'}${p.items.length > 1 ? `: ${frozen.join(', ')}` : ''}`,
@@ -153,7 +153,7 @@ function Parts({ id, version }: { id: string; version: string }) {
         const min = p.min && <small class="min quiet">{p.min} min</small>;
         return (
           <li key={p.key}>
-            {p.what === 'cook' ? <Link to={p.component_id ? `/r/${p.component_id}/cook` : `/meal/${id}/cook`}>{text}{min}<span class="quiet" aria-hidden="true">›</span></Link> : <>{text}{min}{box && <Link class="fresh" to={`/r/${box.component_id}/cook`}>Cook it fresh</Link>}</>}
+            {p.what === 'cook' ? <Link to={p.component_id && !meal.fresh?.some((f) => f.recipe.id === p.component_id) ? `/r/${p.component_id}/cook` : `/meal/${id}/cook`}>{text}{min}<span class="quiet" aria-hidden="true">›</span></Link> : <>{text}{min}{box && <Link class="fresh" to={`/r/${box.component_id}/cook`}>Cook it fresh</Link>}</>}
           </li>
         );
       })}

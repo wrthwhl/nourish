@@ -83,6 +83,8 @@ export type Kitchen = {
   lacks: Record<string, Record<string, Lack[]>>;
   /** Boxes to take out of the freezer today, for tomorrow. */
   thaw: Thaw[];
+  /** Cooked food a planned meal needs and no box or task covers, by meal: it is cooked with the meal. */
+  fresh: Record<string, { key: string; component_id: string; g: number; all: boolean }[]>;
   /** What is or could be cooked together with a meal for later ones, by meal. */
   along: Record<string, Along[]>;
   /** Cooked food that planned meals need and no box covers. */
@@ -193,7 +195,7 @@ function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, batches: Batches
       /** What is not there cooked is cooked from its ingredients. */
       const cook = (g: number, cooked_g = 0, last?: Batch) => {
         const cooks = (part: number, task?: string) => {
-          if (!path.length) pass.lacking.push({ component_id: comp.id, g: part, cooked_g: (cooked_g * part) / g, about: last ?? null, meal: { id: meal.id, title: mealTitle(meal, look), date: meal.date }, task });
+          if (!path.length) pass.lacking.push({ component_id: comp.id, g: part, cooked_g: (cooked_g * part) / g, about: last ?? null, meal: { id: meal.id, title: mealTitle(meal, look), date: meal.date }, task, key: top, all: !from.length });
         };
         // Cooked by a task before this meal: what goes into that pot was taken already.
         let rest = g;
@@ -219,7 +221,7 @@ function take(meal: Meal, look: Lookup, pool: Pool, pass: Pass, batches: Batches
         const last = there ? undefined : [...batches.values()].find((b) => b.component_id === comp.id);
         const step = by.unit === 'g' ? 5 : 0.25;
         if (last) return cook(Math.ceil((rest * last.basis_g) / last.cooked_g / step) * step, rest, last);
-        if (!path.length) pass.lacking.push({ component_id: comp.id, g: null, cooked_g: rest, about: null, meal: { id: meal.id, title: mealTitle(meal, look), date: meal.date } });
+        if (!path.length) pass.lacking.push({ component_id: comp.id, g: null, cooked_g: rest, about: null, meal: { id: meal.id, title: mealTitle(meal, look), date: meal.date }, key: top, all: !from.length });
         return void unclear(key, comp.title, { amount: rest, unit: 'g' }, by.unit === 'g' ? `${by.state} weight unknown` : 'weight of a portion unknown');
       }
       if (item.state !== by.state || item.unit !== by.unit) return void unclear(key, comp.title, item, by.unit === 'g' ? `amount is not in ${by.state} weight` : 'amount is not in portions');
@@ -460,6 +462,9 @@ export function kitchen(input: KitchenInput): Kitchen {
     if ((c ?? stays) >= 0.5 && isEnough(stays, g)) (rest[meal] ??= {})[item] = { basis_g: stays, cooked_g: c };
   }
 
+  const fresh: Kitchen['fresh'] = {};
+  for (const l of next.lacking) if (!l.task && l.g) (fresh[l.meal.id] ??= []).push({ key: l.key, component_id: l.component_id, g: +l.g.toFixed(4), all: l.all });
+
   // Meals are in the order they are eaten.
   const place = new Map(meals.map((m, i) => [m.id, i]));
   const along: Kitchen['along'] = {};
@@ -469,7 +474,7 @@ export function kitchen(input: KitchenInput): Kitchen {
     if (e ? e.status === 'skipped' || !m.also_cook.length : m.date < now) continue;
     const later = next.lacking.filter((l) => (!l.task || m.also_cook.includes(l.component_id)) && place.get(l.meal.id)! > place.get(m.id)! && !(e && weighed.some((b) => b.component_id === l.component_id && day(b.cooked_at) >= m.date)));
     const items = later.length ? mealRecipe(m, m.recipe_id ? look.recipe(m.recipe_id) : undefined, e?.foods).recipe.items : [];
-    const list = cookAlong(m, items, later, look).filter((a) => a.set || !e);
+    const list = cookAlong(m, items, later, look, e ? [] : fresh[m.id]?.map((f) => f.component_id)).filter((a) => a.set || !e);
     if (list.length) along[m.id] = list;
   }
   // Decided for one meal: no longer an idea for the others.
@@ -547,7 +552,7 @@ export function kitchen(input: KitchenInput): Kitchen {
   const grouped = Map.groupBy(next.unclear.values(), (u) => `${u.name}/${u.reason}`);
   for (const list of grouped.values()) unsure.push({ name: list[0]!.name, need: text(sum(list, '')), reason: list[0]!.reason, why: why(list) });
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-  return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), cooked, boxes, rest, lacks: next.lacks, thaw, along, to_cook, shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
+  return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), cooked, boxes, rest, lacks: next.lacks, thaw, fresh, along, to_cook, shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
 }
 
 const wentIn = (id: string | null, look: Lookup, batches: Batches): string[] =>

@@ -1,6 +1,7 @@
 // Reads and changes the weekly plan. Every change goes through apply(), so Claude's can be undone.
 import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, tickedSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit } from '../shared/schema.ts';
 import { isDish, measure, type Lookup } from '../shared/macros.ts';
+import type { Fresh } from '../shared/fresh.ts';
 import { addDays, batchFor, checkDay, dayMacros, mealMacros, mealRecipe, monday, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount, formatFood } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
@@ -22,7 +23,7 @@ type Applied = { kind: Kind; id: string; before: Row | null; version: number };
 const dayText = (date: string) => new Date(`${date}T12:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
 
 /** `can_cook`: there are steps, also where the week leaves them out. */
-export type MealView = Meal & { can_cook: boolean; /** Whether the meal has its own steps, and whether they still fit its foods. If not, those of the recipe count. */ own_steps: 'used' | 'unfit' | null; /** What was eaten is in `recipe`. */ eaten: Omit<Eaten, 'foods'> | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion>; rest?: Record<string, BoxRest> }; /** Only with a single meal that is still to be eaten. */ sources?: Record<string, Source>; /** What is missing at home, by item key. Only with a single meal. */ lacks?: Record<string, Lack[]>; /** Only with a single meal. */ along?: Along[]; from_recipe: Record<string, number> };
+export type MealView = Meal & { can_cook: boolean; /** Whether the meal has its own steps, and whether they still fit its foods. If not, those of the recipe count. */ own_steps: 'used' | 'unfit' | null; /** What was eaten is in `recipe`. */ eaten: Omit<Eaten, 'foods'> | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion>; rest?: Record<string, BoxRest> }; /** Only with a single meal that is still to be eaten. */ sources?: Record<string, Source>; /** Cooked with the meal, because no box has it. Only with a single meal. */ fresh?: Fresh[]; /** What is missing at home, by item key. Only with a single meal. */ lacks?: Record<string, Lack[]>; /** Only with a single meal. */ along?: Along[]; from_recipe: Record<string, number> };
 export type DayView = { date: string; type: Day['type']; note: string; version: number | null; target: Target | null; meals: MealView[]; tasks: Task[]; take: Due[]; macros: MealMacros; checks: Check[] };
 export type ChangeView = {
   id: string; status: 'open' | 'accepted' | 'declined' | 'undone'; reason: string; created_at: string;
@@ -146,14 +147,16 @@ export class Plan extends Tables {
     return { ...this.calculate(look, items, until), items, changes: this.activeChanges(look, 'pantry') };
   }
 
+  private named(id: string, look: Look): PrepRecipe {
+    const r = look.recipe(id) as Recipe;
+    return { ...r, names: Object.fromEntries(r.items.map((i) => [i.key, (i.component_id ? look.recipe(i.component_id)?.title : look.ingredient(i.ingredient_id!)?.name) ?? i.key])) };
+  }
+
   /** For cooking ahead: what the plan needs, and everything that can be stored. */
   prep(): PrepView {
     const look = this.lookup();
     const { to_cook, foods } = this.calculate(look, []);
-    const components = this.store.listRecipes().filter((r) => r.is_component).map(({ id }): PrepRecipe => {
-      const r = look.recipe(id) as Recipe;
-      return { ...r, names: Object.fromEntries(r.items.map((i) => [i.key, (i.component_id ? look.recipe(i.component_id)?.title : look.ingredient(i.ingredient_id!)?.name) ?? i.key])) };
-    });
+    const components = this.store.listRecipes().filter((r) => r.is_component).map(({ id }) => this.named(id, look));
     return { to_cook, components, home: Object.fromEntries(foods.map((f) => [f.key, f.left])), empty: foods.filter((f) => f.lots.every((l) => l.level === 'empty')).map((f) => f.key) };
   }
 
@@ -426,6 +429,7 @@ export class Plan extends Tables {
     if (!view.recipe.items.length) return view;
     const kitchen = this.calculate(look, []);
     const { boxes, foods, rest, along, lacks } = kitchen;
+    const fresh = (kitchen.fresh[id] ?? []).map(({ component_id, ...f }): Fresh => ({ ...f, recipe: this.named(component_id, look) }));
     const cooked = this.portionsOf(meal, view.eaten ? view.recipe.items : [], look, kitchen);
     const sources = Object.fromEntries(view.recipe.items.map((i): [string, Source] => {
       const c = i.component_id ? look.recipe(i.component_id) : undefined;
@@ -434,7 +438,7 @@ export class Plan extends Tables {
       const from = i.component_id ? boxes[id]?.[i.key] : lots.find((l) => l.place !== 'freezer') ?? lots[0];
       return [i.key, { place: from?.place ?? null, use_by: from?.use_by ?? null, reheat: c?.component?.reheat ?? '', cook_min: s ? Math.ceil(s / 60) : null }];
     }));
-    return { ...view, ...(!view.eaten && { sources, lacks: lacks[id] ?? {} }), along: along[id] ?? [], recipe: { ...view.recipe, cooked, rest: rest[id] ?? {} } };
+    return { ...view, ...(!view.eaten && { sources, lacks: lacks[id] ?? {}, fresh }), along: along[id] ?? [], recipe: { ...view.recipe, cooked, rest: rest[id] ?? {} } };
   }
 
   /** What a meal takes out of weighed boxes. For `eaten` foods also when the box was counted again since: the count no longer says from which box. */
