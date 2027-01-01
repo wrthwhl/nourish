@@ -383,7 +383,7 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .countable .end small { display: block; }
 .count-here { padding: 0 14px 12px; }
 .rows > li > .item { padding: 6px 14px; }
-.rows > li > .item + .row { padding: 0 14px 12px; }
+.rows > li > .item + .row, .rows > li > .tickable + .row { padding: 0 14px 12px; }
 .undated { padding-bottom: 4px; }
 .undated > :not(.item) { margin-left: 14px; margin-right: 14px; }
 .undated .kind { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
@@ -407,7 +407,7 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .why li + li { border: 0; }
 .why p { margin: 6px 0 0; }
 .rows .why a { display: inline-flex; min-height: 44px; padding: 0; color: var(--teal); }
-.tickable.true .tick::before { background: var(--acc); border-color: var(--acc); }
+.tickable.true .tick::before, .tickable .tick.true::before { background: var(--acc); border-color: var(--acc); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0 16px; }
 .two a { display: grid; place-items: center; min-height: 48px; border-radius: 12px; font-weight: 700; color: var(--mute); text-decoration: none; }
 .two [aria-current] { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }

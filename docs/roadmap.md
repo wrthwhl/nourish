@@ -411,6 +411,10 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Pantry: a food with an old and a new pack says how much has the early date
 - [x] Shopping list: pieces where the weight of one is known, rounded up, and "No trip brings this in time" in fewer lines
 
+## Saying what was bought (story S4, Marco's answer of Jan 1)
+- [x] "Done shopping" opens "What did you buy?" with the whole list filled in, no ticking before. Untick what was not there, change an amount, add something else, confirm once
+- [x] A trip of a past day opens the same page after "Yes", with what was on its list
+
 ## The same rules on every page (Marco, Jan 1)
 What the cook flow taught, applied to all other pages: lists instead of cards, one yellow button, red only where something has to be done, nothing cut off.
 - [x] Small corrections: names and reasons wrap, wide tables scroll in their own place, targets are black, no button that cannot work, Undo after ticking a supplement, Claude's settings in short lines
