@@ -31,8 +31,13 @@ type Cooking = {
   along?: Along[];
   /** What belongs to this step besides, such as weighing a pot. */
   atStep?: (index: number, last: boolean) => ComponentChildren;
+  /** Several recipes at once: the ingredients added up, each with its keys in the recipe. */
+  lines?: Line[];
+  /** Something else than going back to the page it came from. */
+  done?: () => void;
 };
-export function Cook({ recipe, home, servings, progress, update, amount, below, message, along = [], pan = {}, atStep }: Cooking) {
+export type Line = { key: string; name: string; note?: string; lack?: string; amount: ComponentChildren; items: string[] };
+export function Cook({ recipe, home, servings, progress, update, amount, below, message, along = [], pan = {}, atStep, lines, done }: Cooking) {
   const awake = useScreenOn();
   const [view, setView] = useState<View>('step');
   const all = recipe.steps.map((_, i) => i);
@@ -77,6 +82,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
   };
   const used = (i: Item) => () => update((now) => ({ used: tickOff(now.used, i.key, index) }));
   const next = () => {
+    if (last && done) return done();
     if (last) {
       update({ step: 0, used: {}, cooked: true });
       return finished(home);
@@ -102,7 +108,8 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
       <div class="tabs" role="tablist">
         {VIEWS.map(([v, name]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => { setView(v); scrollTo(0, 0); }}>{name}</button>)}
       </div>
-      {view === 'items' && <Checklist recipe={recipe} servings={servings} progress={progress} update={update} amount={amount} below={below} along={along} />}
+      {view === 'items' && lines && <Together lines={lines} progress={progress} update={update} recipe={recipe} />}
+      {view === 'items' && !lines && <Checklist recipe={recipe} servings={servings} progress={progress} update={update} amount={amount} below={below} along={along} />}
       {message && <p class="bad" role="alert">{message}</p>}
       {view === 'steps' && (
         <ol class="steps">
@@ -171,6 +178,29 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
 type View = 'step' | 'items' | 'steps';
 const VIEWS: [View, string][] = [['step', 'Step'], ['items', 'Ingredients'], ['steps', 'All steps']];
 
+const isUsed = (recipe: Cookable, progress: Progress, key: string) => {
+  const used = progress.used[key] ?? [];
+  return used.includes(-1) || (used.length > 0 && stepsUsing(recipe, key).every((s) => used.includes(s)));
+};
+function Together({ lines, recipe, progress, update }: Pick<Cooking, 'recipe' | 'progress' | 'update'> & { lines: Line[] }) {
+  return (
+    <ul class="rows gather">
+      {lines.map((l) => {
+        const on = l.items.every((k) => isUsed(recipe, progress, k));
+        return (
+          <li key={l.key} class="with-amount">
+            <button class="tick-off" role="checkbox" aria-checked={on} onClick={() => update({ used: { ...progress.used, ...Object.fromEntries(l.items.map((k) => [k, on ? [] : [-1]])) } })}>
+              <span class="box">{on && '✓'}</span>
+              <span class="name">{l.name}{l.note && <small class="note">{l.note}</small>}{l.lack && !on && <small class="note bad">{l.lack}</small>}</span>
+            </button>
+            {l.amount}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** All ingredients with this meal's amounts, to tick off. */
 function Checklist({ recipe, servings, progress, update, amount, below, along = [] }: Omit<Cooking, 'home' | 'message'>) {
   // Food cooked in these steps stands here with what goes into its pot.
@@ -183,9 +213,7 @@ function Checklist({ recipe, servings, progress, update, amount, below, along = 
           {g && <h2>{g}</h2>}
           <ul class="rows gather">
             {items.filter((i) => i.group === g).map((i) => {
-              const used = progress.used[i.key] ?? [];
-              const steps = stepsUsing(recipe, i.key);
-              const on = used.includes(-1) || (used.length > 0 && steps.every((s) => used.includes(s)));
+              const on = isUsed(recipe, progress, i.key);
               return (
                 <li key={i.key} class={amount && 'with-amount'}>
                   <button class="tick-off" role="checkbox" aria-checked={on} onClick={() => update({ used: { ...progress.used, [i.key]: on ? [] : [-1] } })}>

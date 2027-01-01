@@ -4,7 +4,7 @@ import { Store, type Sql } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { StoreError, Watched } from '../server/tables.ts';
 import { addDays, today } from '../shared/plan.ts';
-import { inOrder, shares, together, type PrepRecipe } from '../shared/prep.ts';
+import { asOne, inOrder, keyOfMain, shares, together, type PrepRecipe } from '../shared/prep.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -86,6 +86,22 @@ test('adds up the same ingredient, keeps different units apart', () => {
 test('starts with what takes longest, and weighs what is ready first', () => {
   const steps = inOrder(chosen(['cooked-lentils', 180], ['roast', 400]));
   assert.deepEqual(steps.map((s) => s.key), ['roast/0', 'cooked-lentils/0', 'cooked-lentils/1', 'roast/1']);
+});
+
+test('several recipes become one to cook: own amounts in each step, one weighing per food', () => {
+  store.saveRecipe({ id: 'plain', title: 'Plain squash', component: { basis: 'raw', main_item: 'q', fridge_days: 3, freezer: false, thaw: '', reheat: '' }, items: [{ key: 'q', ingredient_id: 'squash', amount: 100, unit: 'g', state: 'raw' }], steps: [] }, null);
+  const all = chosen(['roast', 800], ['plain', 150]);
+  const one = asOne(all);
+  const roast = one.steps.findIndex((s) => s.title.startsWith('Roasted squash: Roast'));
+  assert.equal(one.steps[roast]!.text, `Roast {${keyOfMain(all[0]!.recipe, 0)}}.`);
+  const amount = (place: number) => one.items.find((i) => i.key === keyOfMain(all[place]!.recipe, place))!.amount;
+  assert.deepEqual([amount(0), amount(1)], [800, 150]);
+  // Added up in the list, which knows both.
+  assert.deepEqual(together(all)[0]!.items, [keyOfMain(all[0]!.recipe, 0), keyOfMain(all[1]!.recipe, 1)]);
+  assert.deepEqual(one.parts.filter((p) => p.weigh).map((p) => p.recipe.id).sort(), ['plain', 'roast']);
+  // Without a step to store it, the last one is for weighing.
+  assert.ok(one.parts[one.steps.findIndex((s) => s.title === 'Roasted squash: Box')]!.weigh);
+  assert.equal(asOne(chosen(['roast', 400])).steps[0]!.title, 'Roast');
 });
 
 test('knows what is at home', () => {

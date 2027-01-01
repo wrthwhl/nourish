@@ -373,6 +373,12 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Red in the pantry only for food past its use-by date. Meals planned after the date are one line above the list, and say it themselves
 - [x] "Plan it" recommends a meal (story W5): instead of something similar with the same kcal, when the day still fits its targets. Only for food that can be cooked ahead, the rest is a matter of taste and goes to Claude
 
+## Prep works like cooking (story P2, Jan 1)
+- [x] A prep session uses the same pages as a meal: one step at a time, ingredients, all steps, the same ticks and the same weighing, which stands at the last step of each food
+- [x] Each food has one amount, added up over all recipes, and says what is missing at home, already before starting
+- [x] The amount of the main food can be corrected until it is weighed, and is then ticked off
+- [ ] The order of the steps follows the new rules for timers (story C5), once they are decided
+
 ## Small fixes by the app (stories W3 and C3, Jan 1)
 - [x] A little more or less from a pot, or a small rest of a pack: later meals take it by themselves, by 10% at most, when every day still meets its targets. Said once, with Undo
 - [x] An undone fix is not made again. Today's meals, meals with their own steps and days without targets are left alone

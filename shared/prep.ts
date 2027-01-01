@@ -2,7 +2,7 @@
 import { formatAmount, formatFood, scale } from './amounts.ts';
 import { isDish, measure, type Lookup } from './macros.ts';
 import { addDays } from './plan.ts';
-import type { Batch, Item, Meal, Recipe, Unit } from './schema.ts';
+import type { Batch, Item, Meal, Recipe, Step, Unit } from './schema.ts';
 
 /** A recipe with the names of what goes in. */
 export type PrepRecipe = Recipe & { names: Record<string, string> };
@@ -100,17 +100,20 @@ export const mainItem = (r: Recipe) => r.items.find((i) => i.key === r.component
 export const servingsFor = (r: Recipe, g: number) => (g * r.base_servings) / measure(r)!.size;
 
 type Chosen = { recipe: PrepRecipe; g: number };
-export type Together = { key: string; food: string; name: string; amount: number; unit: Unit; state: string; for: string[] };
+/** The key of an ingredient when several recipes are cooked as one. */
+const keyIn = (place: number, key: string) => `p${place}__${key}`;
+export type Together = { key: string; food: string; name: string; amount: number; unit: Unit; state: string; for: string[]; /** Its keys in `asOne`. */ items: string[] };
 /** Adds up what several recipes need. Different units or states stay apart. */
 export function together(chosen: Chosen[]): Together[] {
   const out = new Map<string, Together>();
-  for (const { recipe, g } of chosen) for (const i of recipe.items) {
+  for (const [place, { recipe, g }] of chosen.entries()) for (const i of recipe.items) {
     const amount = scale(i.amount, recipe.base_servings, servingsFor(recipe, g));
     if (!amount) continue;
     const food = i.component_id ? `c/${i.component_id}` : `i/${i.ingredient_id}`;
     const key = `${food}/${i.unit}/${i.state}`;
-    const line = out.get(key) ?? { key, food, name: recipe.names[i.key]!, amount: 0, unit: i.unit, state: i.state, for: [] };
+    const line = out.get(key) ?? { key, food, name: recipe.names[i.key]!, amount: 0, unit: i.unit, state: i.state, for: [], items: [] };
     line.amount += amount;
+    line.items.push(keyIn(place, i.key));
     if (!line.for.includes(recipe.title)) line.for.push(recipe.title);
     out.set(key, line);
   }
@@ -135,4 +138,32 @@ export function inOrder(chosen: Chosen[]): PrepStep[] {
     });
   });
   return parts.sort((a, b) => a.ready - b.ready || b.whole - a.whole || a.place - b.place || a.step.index - b.step.index).map((p) => p.step);
+}
+
+/** The key in `asOne` of the food that says how much of a recipe is cooked. */
+export const keyOfMain = (r: PrepRecipe, place: number) => keyIn(place, r.component!.main_item);
+/** Which recipe a step belongs to. `weigh`: after it, this food goes on the scale. */
+export type PartOf = { recipe: PrepRecipe; g: number; weigh: boolean };
+/** All recipes of a prep session as one to cook, for the same pages as a meal. Amounts are for one serving, so nothing has to be scaled any more. */
+export function asOne(chosen: Chosen[]): { items: Item[]; names: Record<string, string>; steps: Step[]; parts: PartOf[] } {
+  const names: Record<string, string> = {};
+  const items = chosen.flatMap(({ recipe, g }, place) => recipe.items.map((i) => {
+    const key = keyIn(place, i.key);
+    names[key] = recipe.names[i.key] ?? i.key;
+    return { ...i, key, amount: +scale(i.amount, recipe.base_servings, servingsFor(recipe, g)).toFixed(4) };
+  }));
+  // A recipe without steps still has to go on the scale.
+  const order = inOrder(chosen.map((c) => (c.recipe.steps.length ? c : { ...c, recipe: { ...c.recipe, steps: [{ phase: 'store', title: 'Weigh', text: `${c.recipe.title}: when it is cooked, put it on the scale.`, timer_s: null, components: [] }] } })));
+  const weighAt = new Map<string, number>();
+  order.forEach((s, at) => {
+    const before = weighAt.get(s.recipe.id);
+    if (before === undefined || order[before]!.recipe.steps[order[before]!.index]!.phase !== 'store') weighAt.set(s.recipe.id, at);
+  });
+  const steps = order.map(({ recipe, index }): Step => {
+    const s = recipe.steps[index]!;
+    const place = chosen.findIndex((c) => c.recipe.id === recipe.id);
+    const title = chosen.length > 1 ? (s.title ? `${recipe.title}: ${s.title}` : recipe.title) : s.title;
+    return { ...s, title, phase: s.phase === 'store' ? 'store' : 'batch', text: s.text.replace(/\{(\w+)(#?)\}/g, (_, key: string, mark: string) => `{${keyIn(place, key)}${mark}}`) };
+  });
+  return { items, names, steps, parts: order.map((s, at) => ({ recipe: chosen.find((c) => c.recipe.id === s.recipe.id)!.recipe, g: s.g, weigh: weighAt.get(s.recipe.id) === at })) };
 }
