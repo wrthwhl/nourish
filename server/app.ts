@@ -57,6 +57,7 @@ export function createApp({ store, plan, reminders, notices, talk, purse, ear }:
     const from = c.req.param('from');
     return c.json(plan.log(from, c.req.query('to') ?? addDays(from, 6)));
   });
+  app.get('/api/today', (c) => c.json(plan.ahead()));
   app.get('/api/meals/:id', (c) => c.json(plan.meal(c.req.param('id'))));
   app.get('/api/tasks/:id', (c) => c.json(plan.task(c.req.param('id'))));
   app.get('/api/supplements', (c) => c.json(plan.supplements()));

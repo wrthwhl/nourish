@@ -82,6 +82,7 @@ Open
 - [x] Plan-food skill uses the stock in Nourish
 - [x] Day view marks eaten and skipped meals, skipped ones no longer count in the day total, all in one list: swipe or tap the circle to confirm, drag to change the order. Gym and rest day switch with a long press. Live since Dec 23
 - [ ] Marco takes one real list shopping
+- [x] A meal says before cooking what is missing for it, on Today and on its page: "Bell pepper: 120 g missing". The meals before it take their share first. From its page: change the amount, leave it out, or ask Claude what to use instead (the question is only written down, sending it stays with Marco). Food that was never entered is named as not known, not as missing. Up to a tenth too little is not named, as with boxes (Jan 1)
 
 ## 3b. Times and gentle reminders
 Plan approved Dec 23. No quiet hours: the phone's own modes decide.

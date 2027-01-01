@@ -1,13 +1,13 @@
 // Today's next meal, opened: what to do for each part of it.
-import { useEffect } from 'preact/hooks';
-import type { DayView, MealView } from '../../server/plan.ts';
+import { useEffect, useRef } from 'preact/hooks';
+import type { Ahead, DayView, MealView } from '../../server/plan.ts';
 import { drawingOf } from '../../shared/drawing.ts';
 import { dayMacros } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
-import { nextMeal, partsOf, type Part } from '../../shared/today.ts';
+import { missingText, nextMeal, partsOf, type Part } from '../../shared/today.ts';
 import { useConfirm } from './confirm.tsx';
 import { inAll } from './along.tsx';
-import { load, useData } from './data.ts';
+import { load, useData, useShared } from './data.ts';
 import { Drawing } from './drawing.tsx';
 import { makes, ticked } from './meals.tsx';
 import { Link } from './nav.tsx';
@@ -63,6 +63,17 @@ export function NextMeal({ day, reload }: { day: DayView; reload: string }) {
   );
 }
 
+/** What the pantry says about today. Loaded again whenever the day changes. */
+export function useAhead(now: boolean, week: unknown): Ahead | undefined {
+  const data = useShared<Ahead>(now ? 'today' : '');
+  const known = useRef(week);
+  useEffect(() => {
+    if (now && known.current && known.current !== week) void load('today').catch(() => {});
+    known.current = week;
+  }, [week, now]);
+  return now ? data : undefined;
+}
+
 function Parts({ id, version }: { id: string; version: string }) {
   const path = `meals/${id}`;
   const { data: meal, error } = useData<MealView>(path);
@@ -70,7 +81,8 @@ function Parts({ id, version }: { id: string; version: string }) {
   useEffect(() => { if (meal && `${meal.version}` !== version) void load(path).catch(() => {}); }, [version]);
   if (!meal) return error ? <p class="bad">{error}</p> : null;
   const parts = partsOf(meal, meal.sources ?? {});
-  if (!parts.length) return null;
+  const all = missingText(Object.values(meal.lacks ?? {}).flat());
+  if (!parts.length) return all.length ? <p class="bad">{all.join(' · ')}</p> : null;
   const plain = !meal.recipe_id;
   return (
     <ul class="parts">
@@ -89,10 +101,12 @@ function Parts({ id, version }: { id: string; version: string }) {
           p.what === 'take_out' && plain && from?.reheat && `to reheat: ${from.reheat}`,
           frozen.length > 0 && `from the freezer${p.items.length > 1 ? `: ${frozen.join(', ')}` : ''}`,
         ].filter(Boolean);
+        const missing = p.items.flatMap((i) => missingText(meal.lacks?.[i.key]));
         const text = (
           <span class="name">
             <b>{word}</b> {p.what === 'cook' && !p.component_id ? names : p.items.map((i) => namedAmount(meal.recipe, i, meal.servings)).join(', ')}
             {notes.length > 0 && <small class="note">{notes.join(' · ')}</small>}
+            {missing.length > 0 && <small class="note bad">{missing.join(' · ')}</small>}
           </span>
         );
         const min = p.min && <small class="min quiet">{p.min} min</small>;
