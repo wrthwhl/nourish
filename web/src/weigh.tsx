@@ -30,6 +30,11 @@ export function WeighCard({ recipe, servings, open = false, ...extra }: { recipe
   return <Weigh recipe={recipe} basis={isDish(recipe) ? +servings.toFixed(2) : +scale(main.amount, recipe.base_servings, servings).toFixed(0)} {...extra} />;
 }
 
+/** A weight that can hardly be right is asked about, never refused: how much water food takes up differs each time. */
+const odd = (basis: 'dry' | 'raw', before: number, after: number, rest: boolean) =>
+  basis === 'dry' ? (after < before ? `Less than the ${g(before)} that went in dry. Is that right?` : after > before * (rest ? 3 : 4) ? `That is a lot for ${g(before)} dry. Did more go in, or is the pot in it?` : '')
+    : after > before * 1.1 ? `More than the ${g(before)} that went in raw. Is the pot in it?` : '';
+
 function Weigh({ recipe, basis, draft = '', rest = false, meals, onSaved }: { recipe: PrepRecipe; basis: number | null } & Extra & Chosen) {
   const c = recipe.component!;
   const field = `weigh/${recipe.id}${draft}`;
@@ -66,6 +71,7 @@ function Weigh({ recipe, basis, draft = '', rest = false, meals, onSaved }: { re
       <p class="quiet">{rest ? 'Only the rest, not what you eat now, and without the box.' : 'Before you eat from it, and without the box.'}</p>
       <label class="field">{dish ? 'Portions' : `${name}, ${c.basis}`}{rest && ', this part'}<span><input class="number" inputMode="decimal" value={into} onInput={(e) => setInto(e.currentTarget.value)} />{!dish && ' g'}</span></label>
       <label class="field">{rest ? 'Cooked, this part' : 'Cooked, all together'}<span><input class="number" inputMode="decimal" value={cooked} onInput={(e) => setCooked(e.currentTarget.value)} /> g</span></label>
+      {!dish && !!a && !!b && odd(c.basis, a, b, rest) && <p class="note" role="status"><b>{odd(c.basis, a, b, rest)}</b></p>}
       {second !== undefined && <label class="field">Of that in the second box<span><input class="number" inputMode="decimal" value={second} onInput={(e) => setSecond(e.currentTarget.value)} /> g</span></label>}
       {!rest && <ForMeals id={recipe.id} basis={a} cooked={b} boxes={second !== undefined} meals={meals} />}
       {dish && !rest && <Pot pot={pot} recipe={recipe} portions={a || recipe.base_servings} />}

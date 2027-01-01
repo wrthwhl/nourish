@@ -383,6 +383,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Food cooked with a meal and a prep session use the same order, side by side. After the last step of a pot its page ends, for the scale
 - [x] Today says how long a meal really takes, what runs at the same time counted once, and when to start when the meal has a time. Without the kinds of steps it says nothing it doesn't know
 - [x] A step for the evening before, such as soaking, stands on Today that evening and in the evening reminder, not in cook mode
+- [x] A cooked weight that can hardly be right is asked about, such as more than four times the dry weight. It can still be saved
 - [ ] The real recipes get it, after Marco answered what is missing in them and with the new version online
 
 ## Prep works like cooking (story P2, Jan 1)
