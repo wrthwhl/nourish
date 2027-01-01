@@ -1,13 +1,14 @@
 // Supplements and medicines: what to take today, the list, and one of them with its supply and history.
 import { useState } from 'preact/hooks';
-import type { DayView, SupplementView, SupplementsView } from '../../server/plan.ts';
+import type { DayView, SupplementView, SupplementsView, WeekView } from '../../server/plan.ts';
 import { today } from '../../shared/plan.ts';
 import { SUPPLEMENT_DEFAULTS, type Supplement } from '../../shared/schema.ts';
 import { doseText, lowText, type Due } from '../../shared/supplements.ts';
-import { parseNumber, useData, useDraft } from './data.ts';
+import { load, parseNumber, post, useData, useDraft } from './data.ts';
 import { Swipe, clearNotifications } from './meals.tsx';
 import { Link, goUp } from './nav.tsx';
 import { Back, ByClaude, newId, shortDate, useChange } from './plan.tsx';
+import { offerUndo } from './undo.tsx';
 
 const clockText = (time: string) => time.replace(/^0/, '');
 const whenText = (d: Due) => [
@@ -23,7 +24,17 @@ export function TakeCard({ day, reload }: { day: DayView; reload: string }) {
   const set = (list: Due[], status: 'taken' | 'skipped' | null) => {
     const ids = list.map((d) => d.id);
     if (status) for (const d of list) if (!day.take.some((o) => o.at === d.at && o.timing === d.timing && !o.intake && !ids.includes(o.id))) void clearNotifications(`take/${day.date}/${d.timing}/${d.at}`).catch(() => {});
-    return change(...list.map((d) => ({ kind: 'intake' as const, id: `${d.id}/${day.date}`, base_version: d.intake?.version ?? null, data: status && { status } })));
+    const saved = change(...list.map((d) => ({ kind: 'intake' as const, id: `${d.id}/${day.date}`, base_version: d.intake?.version ?? null, data: status && { status } })));
+    if (status) offerUndo(`${status === 'taken' ? 'Taken' : 'Skipped'}: ${list.length > 2 ? `all ${list.length}` : list.map((d) => d.name).join(', ')}`, saved, async () => {
+      if (!(await saved)) return;
+      try {
+        const now = (await load<WeekView>(reload)).days.find((d) => d.date === day.date)?.take.filter((d) => ids.includes(d.id) && d.intake) ?? [];
+        if (now.length) await post('plan', { changes: now.map((d) => ({ kind: 'intake', id: `${d.id}/${day.date}`, base_version: d.intake!.version, data: null })) }, [reload]);
+      } catch (e) {
+        return `Not undone: ${(e as Error).message}`;
+      }
+    });
+    return saved;
   };
   const daily = day.take.filter((d) => d.at);
   const free = day.take.filter((d) => !d.at);
@@ -73,7 +84,7 @@ export function SupplementsPage() {
       <Back to="/more" />
       <h1>Supplements and medicines</h1>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
-      {!data.supplements.length && <p class="message">Nothing entered yet. Add it here, or tell Claude what you take.</p>}
+      {!data.supplements.length && <p class="message">Nothing entered yet. Add it here.</p>}
       {sections.map(([title, list]) => list.length > 0 && (
         <section key={title}>
           <h2 style={{ marginTop: '20px' }}>{title}</h2>

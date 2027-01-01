@@ -31,8 +31,8 @@ h1 { font: 700 1.6rem/1.15 var(--title); margin: 4px 0 14px; text-wrap: balance;
 .start p.late { animation: none; }
 @keyframes late { from { opacity: 0; } }
 /* The top line: title and arrows. */
-.top { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 12px; }
-.top h1 { flex: 1; min-width: 0; margin: 0; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 12px; }
+.top h1 { flex: 1; min-width: min-content; margin: 0; }
 .top h1 small { display: block; font: 400 0.9rem/1.3 'Manrope Variable', sans-serif; color: var(--mute); }
 .turn { display: flex; flex: none; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .turn button { width: 48px; min-height: 48px; font-size: 1.4rem; }
@@ -65,7 +65,6 @@ small { font-size: 0.9rem; }
 .rows li + li { border-top: 1px solid var(--line); }
 .rows a { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; min-height: 60px; padding: 10px 14px; color: inherit; text-decoration: none; font-weight: 700; }
 .rows a:active { background: var(--bg); }
-.flag { color: var(--bad); }
 .drawn a { flex-wrap: nowrap; justify-content: start; }
 /* The small drawings of dishes. */
 .drawing { flex: none; width: 44px; height: 44px; }
@@ -229,18 +228,22 @@ small { font-size: 0.9rem; }
 .pot-for button { flex: 1; min-height: 56px; border-radius: 12px; padding: 6px 10px; }
 .pot-for small { display: block; font-weight: 400; }
 .pot-meals label { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; }
+.card ul { margin: 6px 0; padding-left: 20px; }
 .pot-meals input { width: 22px; height: 22px; flex: none; }
 .use-row .fixed { padding: 0 12px; }
 .choice [aria-pressed='true'] { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
 .checks { width: 100%; border-collapse: collapse; font-size: 0.9rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A table that is too wide for a narrow phone or large text scrolls in its own place. */
+.scroll { overflow-x: auto; }
+.checks .off { font-weight: 700; }
 .checks th { text-align: left; font-weight: 400; color: var(--mute); padding: 5px 8px 5px 0; }
 .checks td { text-align: right; padding: 5px 0 5px 6px; }
 .checks td:first-of-type { font-weight: 700; }
 .checks td small { display: block; }
-.checks .gap { white-space: normal; }
+.checks td.quiet, .checks .gap { white-space: normal; }
 .effect td:first-of-type { font-weight: 400; }
-.effect + .row { margin-top: 10px; }
-.days .dish { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scroll + .row { margin-top: 10px; }
+.days .dish { display: block; overflow-wrap: anywhere; }
 .card.suggestion { border: 2px solid var(--teal); }
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 12px; font-size: 0.9rem; }
 .compare h3 { font-size: 0.9rem; font-weight: 400; color: var(--mute); margin: 0 0 4px; }
@@ -309,7 +312,7 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .meals .eaten .time, .meals .skipped .time { color: var(--mute); }
 /* Quiet way to add something, as the last line of a list */
 .add-row { display: flex; gap: 8px; margin: 0; }
-.add-row a, .add-row button, .meals .add-row a { flex: none; display: flex; align-items: center; min-height: 48px; padding: 0 14px; font-weight: 400; color: var(--mute); text-decoration: none; background: none; border: 0; }
+.add-row a, .add-row button, .meals .add-row a { flex: 0 1 auto; display: flex; align-items: center; min-height: 48px; padding: 0 14px; font-weight: 400; color: var(--mute); text-decoration: none; background: none; border: 0; }
 .items .add-row { border-top: 1px solid var(--line); }
 .items .add-row:first-child { border-top: 0; }
 .items .add-row button { padding: 0; }
@@ -377,12 +380,12 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .aisle { margin: 18px 0 6px; font-size: 1.15rem; }
 .tickable { display: flex; align-items: stretch; padding-left: 6px; }
 .tickable .tick { min-height: 60px; }
-.tickable .tick::before { inset: 15px 7px; }
+.tickable .tick::before { inset: calc(50% - 15px) 7px; }
 .tickable .line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 14px 8px 6px; text-align: left; font-size: inherit; }
 .tickable .name { flex: 1; min-width: 0; line-height: 1.3; }
 .tickable .name b, .tickable .name small { display: block; }
 .tickable .name b { overflow-wrap: anywhere; }
-.tickable .name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mute); }
+.tickable .name small { overflow-wrap: anywhere; color: var(--mute); }
 .tickable .much { flex: none; font-variant-numeric: tabular-nums; }
 .tickable.true .line { color: var(--mute); }
 .why { padding: 0 14px 6px 56px; font-size: 0.9rem; }
@@ -464,7 +467,8 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .trend path { fill: none; stroke: var(--teal); stroke-width: 2; stroke-linejoin: round; }
 .trend .dot { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
 .trend .dot.part { background: var(--card); border: 2px solid var(--teal); }
-.trend .dates { height: auto; font-size: 0.8rem; text-align: center; color: var(--mute); margin: 4px 0 12px; }
+.trend .dates { height: auto; margin: 4px 0; }
+.trend .dates button { min-height: 44px; font-size: 0.8rem; color: var(--mute); }
 .trend .dates .here { color: var(--ink); font-weight: 700; }
 .trend .checks { font-size: 0.9rem; }
 .ranking { white-space: normal; }

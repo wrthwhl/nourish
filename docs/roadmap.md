@@ -405,6 +405,10 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] A trip ends when its list is bought. One of a past day is asked about
 - [ ] The Migros list follows the next trip (story S3)
 
+## The same rules on every page (Marco, Jan 1)
+What the cook flow taught, applied to all other pages: lists instead of cards, one yellow button, red only where something has to be done, nothing cut off.
+- [x] Small corrections: names and reasons wrap, wide tables scroll in their own place, targets are black, no button that cannot work, Undo after ticking a supplement, Claude's settings in short lines
+
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)
 - [x] README, demo with a made-up kitchen, license, tests on GitHub

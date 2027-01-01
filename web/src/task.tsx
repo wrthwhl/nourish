@@ -65,6 +65,9 @@ export function TaskForm({ task, date }: { task?: Task; date: string }) {
   const cook = stored ? parseNumber(draft.cook) : null;
   const wrong = cook === undefined || (cook !== null && cook <= 0);
   const back = `/day/${date}`;
+  /** Something to start: then "Save" is not the next thing to do, until something was typed. */
+  const starts = !!task && (stores || !!task.recipe_id || (task.about === 'shop' && task.status === 'open'));
+  const typed = draft.title !== start.title || draft.note !== start.note || draft.date !== date || draft.time !== start.time || draft.about !== start.about || draft.recipe_id !== start.recipe_id;
   return (
     <>
       <Back to={back} />
@@ -95,7 +98,7 @@ export function TaskForm({ task, date }: { task?: Task; date: string }) {
         {stored && <CookAmount id={draft.recipe_id!} value={draft.cook} set={(v) => set({ cook: v })} />}
         {wrong && <p class="bad">Please give a number, or leave it empty.</p>}
         <label class="field wide">Note<textarea rows={2} value={draft.note} onInput={(e) => set({ note: e.currentTarget.value })} /></label>
-        <button class="primary" disabled={busy || !draft.title.trim()}>Save</button>
+        <button class={starts && !typed ? '' : 'primary'} disabled={busy || !draft.title.trim()}>Save</button>
       </form>
       {task && (
         <div class="row">

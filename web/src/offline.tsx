@@ -109,7 +109,7 @@ export function CopiesCard() {
       ) : (
         <>
           <p>Nothing is kept on this device, so Nourish needs internet here. A copy would open without the login, also your supplements. Only turn it on where nobody else can get in.</p>
-          <button class="primary" onClick={() => { keepAgain(); setOn(true); void refreshCopies(); }}>Keep a copy</button>
+          <button onClick={() => { keepAgain(); setOn(true); void refreshCopies(); }}>Keep a copy</button>
         </>
       )}
     </section>

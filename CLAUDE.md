@@ -13,6 +13,7 @@ This repository is public. What is private stays on the Mac and is ignored by gi
 - Data changes: show Marco first, save after his OK, never delete without asking. Use the connector or API, not SQL, so version checks apply.
 - Never invent nutrition values. Leave them empty and name the source of those you add.
 - The app refuses everyone when a login setting is missing. Keep it that way.
+- Every page: rows, not cards. At most one yellow button, the next thing to do. Red only when something has to be done, so never for targets. Nothing is cut off, also not at 320 px with text one and a half times as large. No button that cannot work.
 - Wording in the app: short, plain, metric. Phone first, big tap targets. Use the text sizes and corners named at the top of `web/src/style.css`, no others.
 
 ## Working in parallel

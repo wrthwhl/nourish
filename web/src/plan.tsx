@@ -285,7 +285,7 @@ function DayTotal({ day }: { day: DayView }) {
   return (
     <section class="card">
       <h2>Day total</h2>
-      <table class="checks">
+      <div class="scroll"><table class="checks">
         {soFar && <tr class="quiet"><td></td><td>Eaten</td><td>All day</td><td>Target</td></tr>}
         {(Object.keys(NUTRIENT) as Nutrient[]).map((n) => {
           const c = day.checks.find((x) => x.nutrient === n);
@@ -294,12 +294,12 @@ function DayTotal({ day }: { day: DayView }) {
               <th scope="row">{NUTRIENT[n][0]} <small>{NUTRIENT[n][1]}</small></th>
               {soFar && <td>{shown(soFar, n)}</td>}
               <td>{shown(m, n)}</td>
-              <td class="quiet">{c && range(c.min, c.max)}{soFar && c && c.state !== 'ok' && <small class={isOff(c) ? 'bad' : ''}>{gapText(c)}</small>}</td>
-              {!soFar && <td class={`gap ${isOff(c) ? 'bad' : 'quiet'}`}>{c && gapText(c)}</td>}
+              <td class="quiet">{c && range(c.min, c.max)}{soFar && c && c.state !== 'ok' && <small class={isOff(c) ? 'off' : ''}>{gapText(c)}</small>}</td>
+              {!soFar && <td class={`gap ${isOff(c) ? 'off' : 'quiet'}`}>{c && gapText(c)}</td>}
             </tr>
           );
         })}
-      </table>
+      </table></div>
       {day.meals.some((x) => x.eaten?.status === 'skipped') && <p class="quiet">Without skipped meals.</p>}
       {!day.type && <p class="quiet">Choose gym or rest day to see the targets.</p>}
       {day.type && !day.target && <p class="quiet">No targets for a {day.type} day yet. <Link to="/targets">Set targets</Link></p>}
@@ -464,18 +464,18 @@ function Effect({ date, before, after }: ChangeView['days'][number]) {
   if (!rows.length && before.type === after.type) return null;
   const open = [...new Set([before, after].flatMap((d) => d.macros.gaps).filter((g) => rows.some(([n]) => g.nutrients.includes(n))).map((g) => g.name))];
   return (
-    <><table class="checks effect" aria-label={`Effect on ${shortDate(date)}`}>
+    <><div class="scroll"><table class="checks effect" aria-label={`Effect on ${shortDate(date)}`}>
       <tr><th scope="col">{shortDate(date)}</th><td class="quiet">Now</td><td class="quiet">Then</td><td class="quiet">Target</td></tr>
       {rows.map(([n]) => {
         const c = after.checks.find((x) => x.nutrient === n);
         return (
           <tr key={n}>
             <th scope="row">{NUTRIENT[n][0]} <small>{NUTRIENT[n][1]}</small></th><td>{shown(before.macros, n)}</td>
-            <td class={isOff(c) ? 'bad' : ''}><b>{shown(after.macros, n)}</b></td><td class="quiet">{c && range(c.min, c.max)}</td>
+            <td><b>{shown(after.macros, n)}</b></td><td class="quiet">{c && range(c.min, c.max)}{isOff(c) && <small class="off">{gapText(c!)}</small>}</td>
           </tr>
         );
       })}
-    </table>
+    </table></div>
     {open.length > 0 && <p class="quiet">≥ means at least. Not counted: {open.join(', ')}</p>}</>
   );
 }

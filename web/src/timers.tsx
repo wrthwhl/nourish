@@ -5,7 +5,7 @@ import { isOffline, send, useNet } from './data.ts';
 import { feel } from './feel.ts';
 import { clearNotifications } from './meals.tsx';
 import { Link } from './nav.tsx';
-import { canPush, reachesHere, thisPhone, turnOnPush } from './push.ts';
+import { blocked, canPush, reachesHere, thisPhone, turnOnPush } from './push.ts';
 
 /** `known`: Nourish will send a notification. false: it knows the timer, but this phone gets no reminders. */
 type Timer = { id: string; label: string; end: number; done: boolean; url: string; known?: boolean; asked?: number; arrived?: boolean; /** The step of a cooking page it belongs to. */ step?: string; /** Something to do while another timer runs: a check, or the next page. Only shown once it is due. */ during?: string };
@@ -200,6 +200,7 @@ export const clock = (s: number) => {
 function Silent() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const denied = canPush && Notification.permission === 'denied';
   const turnOn = async () => {
     setBusy(true);
     setProblem('');
@@ -215,9 +216,9 @@ function Silent() {
   };
   return (
     <div class="silent" role="alert">
-      <p><b>You won't hear this when the phone is locked.</b> {canPush ? 'Notifications are off.' : 'This browser has no notifications. Keep Nourish open.'}</p>
-      {problem && <p class="bad">{problem}</p>}
-      {canPush && <button class="primary" disabled={busy} onClick={turnOn}>{busy ? 'One moment…' : 'Turn on'}</button>}
+      <p><b>You won't hear this when the phone is locked.</b> {canPush ? (denied ? blocked() : 'Notifications are off.') : 'This browser has no notifications. Keep Nourish open.'}</p>
+      {problem && !denied && <p class="bad">{problem}</p>}
+      {canPush && !denied && <button class="primary" disabled={busy} onClick={turnOn}>{busy ? 'One moment…' : 'Turn on'}</button>}
     </div>
   );
 }
@@ -278,7 +279,7 @@ export function AlarmTest() {
                   </ul>
                 </>
               )}
-            <button class="primary" onClick={begin}>{alarm.heard === undefined ? 'Test the alarm' : 'Test again'}</button>
+            <button class={alarm.heard ? '' : 'primary'} onClick={begin}>{alarm.heard === undefined ? 'Test the alarm' : 'Test again'}</button>
           </>
         )}
     </section>

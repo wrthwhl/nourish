@@ -70,7 +70,7 @@ export function ShoppingPage({ list: start }: { list?: string }) {
               <div class="why">
                 {l.why.length > 0 && <ul>{l.why.map((w) => <li key={w}>{mealText(w)}</li>)}</ul>}
                 {l.packs && l.buy && <p>You need {l.about && '~'}{amount(l.buy)}{l.pack_g && `, a pack has ${amount({ amount: l.pack_g, unit: 'g' })}`}</p>}
-                {l.if_eaten && l.buy && <p class="bad">{amount(l.if_eaten)} if you ate the open meals</p>}
+                {l.if_eaten && l.buy && <p>{amount(l.if_eaten)} if you ate the open meals</p>}
                 {data.foods.some((f) => f.key === l.key && f.lots.some((x) => x.reserve)) && <p>You have an emergency pack</p>}
                 {l.sent && <p>On your Migros list since {swissDay(l.sent.at)}</p>}
                 <div class="row">

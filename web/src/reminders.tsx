@@ -73,7 +73,7 @@ export function RemindersPage() {
         ) : (
           <>
             <p>{no && !problem ? blocked() : 'Reminders are off.'}</p>
-            <button class={no ? '' : 'primary'} disabled={busy || turning || here === undefined} onClick={turnOn}>Turn on</button>
+            {!no && <button class="primary" disabled={busy || turning || here === undefined} onClick={turnOn}>Turn on</button>}
           </>
         )}
       </section>
@@ -96,7 +96,7 @@ export function RemindersPage() {
         <section class="card">
           <h2>Reminder test</h2>
           <p>Arrives after 15 seconds, so you can lock the phone first. "Later" sends it again after 1 minute.</p>
-          <button class="primary" disabled={busy} onClick={() => run('reminders/test', {})}>Send a test</button>
+          <button disabled={busy} onClick={() => run('reminders/test', {})}>Send a test</button>
           {test && (
             <p class="quiet" role="status">
               {test.sent_at ? `Sent at ${time(test.sent_at)}.` : 'On its way…'}

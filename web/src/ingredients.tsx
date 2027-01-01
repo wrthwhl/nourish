@@ -33,8 +33,8 @@ export function IngredientList() {
             <li key={i.id}>
               <Link to={`/ingredients/${i.id}`}>
                 <span class="glide" style={{ viewTransitionName: `ingredient-${i.id}` }}>{i.name}</span>
-                {missing(i) === 6 ? <small class="flag">No values</small>
-                  : missing(i) > 0 ? <small class="flag">{missing(i)} missing</small>
+                {missing(i) === 6 ? <small class="quiet">no values yet</small>
+                  : missing(i) > 0 ? <small class="quiet">{missing(i)} missing</small>
                   : <small class="quiet">{i.kcal} kcal · {i.protein_g} g protein</small>}
               </Link>
             </li>
