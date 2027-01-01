@@ -257,6 +257,10 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .meals .handle { width: 52px; min-height: 60px; flex: none; display: grid; place-items: center; color: var(--mute); touch-action: none; cursor: grab; }
 .meals .dragged { z-index: 1; box-shadow: 0 4px 18px #0004; }
 .meals .giving-way { transition: transform 0.15s; }
+.thaw { display: flex; align-items: center; }
+.thaw .name { padding: 10px 14px; }
+.thaw-date { padding: 0 14px 12px; }
+.thaw .title { font-weight: 700; }
 .swipe { position: relative; overflow: hidden; }
 .swipe .behind { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 18px; font-weight: 700; background: var(--line); }
 .swipe.left .behind { justify-content: flex-end; }
@@ -346,6 +350,7 @@ summary { min-height: 32px; font-weight: 700; cursor: pointer; }
 .parts .note:not(.bad) { color: var(--mute); }
 .parts a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 48px; color: inherit; text-decoration: none; }
 .parts .min { flex: none; }
+.parts .fresh { flex: none; color: var(--teal); font-weight: 700; }
 .confirm { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .confirm .name { line-height: 1.25; }
 .confirm button:not(.link) { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 0 14px; font-weight: 700; }

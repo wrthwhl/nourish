@@ -56,6 +56,8 @@ export type Line = {
 };
 /** A food that a planned meal needs and the pantry does not cover. `unknown`: never entered or not countable, so neither missing nor there. */
 export type Lack = { name: string; state: 'missing' | 'unknown'; /** null when there is no amount: an empty pack, or unknown. */ amount: Amount | null; about: boolean };
+/** A frozen box for a meal of the next day. */
+export type Thaw = { lot_id: string; version: number; name: string; /** What is in the box: cooked grams, or as the food is measured. */ amount: Amount; cooked: boolean; use_by: string | null; meal: { id: string; title: string; date: string }; /** Later meals planned from the same box. */ also: { title: string; date: string }[] };
 export type Portion = { basis_g: number; cooked_g: number };
 /** `batch_id` only if something else than the recipe went into it. */
 type Took = Portion & { batch_id?: string };
@@ -79,6 +81,8 @@ export type Kitchen = {
   rest: Record<string, Record<string, BoxRest>>;
   /** What is missing for a planned meal, by meal and item key. For cooked food without a box: what it is cooked from. Meals before it take their share first. */
   lacks: Record<string, Record<string, Lack[]>>;
+  /** Boxes to take out of the freezer today, for tomorrow. */
+  thaw: Thaw[];
   /** What is or could be cooked together with a meal for later ones, by meal. */
   along: Record<string, Along[]>;
   /** Cooked food that planned meals need and no box covers. */
@@ -432,6 +436,19 @@ export function kitchen(input: KitchenInput): Kitchen {
     }
   }
 
+  const thaw: Thaw[] = [];
+  const tomorrow = addDays(now, 1);
+  // A box that is used today already comes out for that meal.
+  const today_too = new Set([...next.boxes.values()].flat().filter((f) => f.meal.date <= now).map((f) => f.lot.id));
+  const taken = [...next.boxes.values()].flat();
+  for (const { lot, meal } of taken) {
+    if (lot.place !== 'freezer' || meal.date !== tomorrow || today_too.has(lot.id) || thaw.some((t) => t.lot_id === lot.id)) continue;
+    const left = pool.left.get(lot.id)!;
+    const grams = inCooked(lot, left);
+    thaw.push({ lot_id: lot.id, version: lot.version, name: name(keyOf(lot)), amount: grams === null ? { amount: left, unit: lot.unit! } : { amount: grams, unit: 'g' }, cooked: grams !== null, use_by: lot.use_by, meal: { id: meal.id, title: mealTitle(meal, look), date: meal.date },
+      also: taken.filter((f) => f.lot.id === lot.id && f.meal.date > tomorrow).map((f) => ({ title: mealTitle(f.meal, look), date: f.meal.date })) });
+  }
+
   // The last meal that takes from a box, if hardly anything stays in it.
   const last_use = new Map<string, { meal: string; item: string; g: number; lot: Lot }>();
   for (const pass of [past, next]) for (const [k, from] of pass.boxes) for (const { lot, g, meal } of from) last_use.set(lot.id, { meal: meal.id, item: k.slice(meal.id.length + 1), g, lot });
@@ -530,7 +547,7 @@ export function kitchen(input: KitchenInput): Kitchen {
   const grouped = Map.groupBy(next.unclear.values(), (u) => `${u.name}/${u.reason}`);
   for (const list of grouped.values()) unsure.push({ name: list[0]!.name, need: text(sum(list, '')), reason: list[0]!.reason, why: why(list) });
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-  return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), cooked, boxes, rest, lacks: next.lacks, along, to_cook, shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
+  return { today: now, until: end, foods, open: open.map((m) => ({ id: m.id, date: m.date, role: m.role, title: mealTitle(m, look) })), cooked, boxes, rest, lacks: next.lacks, thaw, along, to_cook, shopping: { lines: lines.sort(byName), unsure: unsure.sort(byName) } };
 }
 
 const wentIn = (id: string | null, look: Lookup, batches: Batches): string[] =>

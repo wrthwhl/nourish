@@ -20,7 +20,7 @@ import { offerUndo } from './undo.tsx';
 import { TakeCard } from './supplements.tsx';
 import { Notice, type TalkData } from './talk.tsx';
 import { LateTasks } from './task.tsx';
-import { NextMeal, SoFar, useAhead } from './today.tsx';
+import { NextMeal, SoFar, ThawRow, useAhead } from './today.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
 
 const format = (o: Intl.DateTimeFormatOptions) => {
@@ -226,7 +226,7 @@ export function DayPage({ date }: { date: string }) {
         </form>
       )}
       {next && <div class="list-head"><h2>{whole ? 'Whole day' : 'Also today'}</h2><button class="link" onClick={() => setWhole(!whole)}>{whole ? 'Show less' : `Whole day${done ? ` (${done} done)` : ''}`}</button></div>}
-      <MealList entries={list} part={part} reload={path} confirm={date <= today()} busy={sending}
+      <MealList entries={list} part={part} more={ahead?.thaw.map((t) => <ThawRow key={t.lot_id} thaw={t} reload={path} />)} reload={path} confirm={date <= today()} busy={sending}
         move={(from, to) => { const at = placeInDay(entries.map((e) => e.id), list.map((e) => e.id), from, to); return move(at.from, at.to); }}
         info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'}{m.eaten.version === 0 && ', not sent yet'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}{!m.eaten && missingText(ahead?.lacks[m.id]).map((t) => <span class="note bad" key={t}>{t}</span>)}</>}
         add={<>{date <= today() && <Link to={`/day/${date}/ate`}>+ Ate something</Link>}<Link to={`/day/${date}/new`}>+ Meal</Link><Link to={`/day/${date}/task`}>+ Task</Link></>} />

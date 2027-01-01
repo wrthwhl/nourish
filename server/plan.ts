@@ -6,7 +6,7 @@ import { formatAmount, formatFood } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
 import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
-import { countedSince, kitchen, leftNow, purchase, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type Lack, type LeftNow, type LessInBox, type OpenMeal, type Portion } from '../shared/stock.ts';
+import { countedSince, kitchen, leftNow, purchase, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type Lack, type LeftNow, type LessInBox, type OpenMeal, type Portion, type Thaw } from '../shared/stock.ts';
 import { clockNow, type Source } from '../shared/today.ts';
 import { dueOn, lowText, supplyOf, takenOn, type Due, type MealFat, type Supply } from '../shared/supplements.ts';
 import { Store, type RecipeView } from './db.ts';
@@ -56,7 +56,7 @@ export type KitchenView = Kitchen & { items: ShoppingItem[]; changes: ChangeView
 
 /** `home` is what is there by food, null when only a level is known. `empty` are those. */
 /** What Today shows besides the plan, worked out from the pantry. */
-export type Ahead = { /** By meal. */ lacks: Record<string, Lack[]> };
+export type Ahead = { /** By meal. */ lacks: Record<string, Lack[]>; thaw: Thaw[] };
 export type PrepView = { to_cook: ToCook[]; components: PrepRecipe[]; home: Record<string, Amount | null>; empty: string[] };
 
 /** `days` is what happened on the last days, newest first, only from the first day it was taken. */
@@ -157,10 +157,12 @@ export class Plan extends Tables {
     return { to_cook, components, home: Object.fromEntries(foods.map((f) => [f.key, f.left])), empty: foods.filter((f) => f.lots.every((l) => l.level === 'empty')).map((f) => f.key) };
   }
 
-  /** For Today: what is missing for its open meals. */
+  /** For Today: what is missing for its open meals, and what comes out of the freezer for tomorrow. */
   ahead(): Ahead {
-    const { lacks } = this.calculate(this.lookup(), [], today());
-    return { lacks: Object.fromEntries(Object.entries(lacks).map(([id, by]) => [id, Object.values(by).flat()])) };
+    const now = today();
+    const mine = new Set(this.mealsBetween(now, now).map((m) => m.id));
+    const { lacks, thaw } = this.calculate(this.lookup(), []);
+    return { thaw, lacks: Object.fromEntries(Object.entries(lacks).filter(([id]) => mine.has(id)).map(([id, by]) => [id, Object.values(by).flat()])) };
   }
 
   /** With `before`, only what was eaten before that day comes off. */
@@ -256,12 +258,14 @@ export class Plan extends Tables {
     return { tasks: this.tasksBetween(from, '9999-12-31').filter((t) => t.status === 'open' && t.time), cooking: cooking.map((r) => flat<Cooking & { updated_at: string }>(r)) };
   }
 
-  /** For the evening check: meals to confirm, food that runs out unplanned, and what is early tomorrow. */
+  /** For the evening check: meals to confirm, food that runs out unplanned, what has to thaw and what is early tomorrow. */
   evening(date: string, food: boolean) {
     const meals = this.all(`SELECT coalesce(nullif(m.title, ''), r.title, m.role) AS title FROM meals m LEFT JOIN recipes r ON r.id = m.recipe_id LEFT JOIN meals_eaten e ON e.id = m.id AND e.deleted_at IS NULL
       WHERE m.deleted_at IS NULL AND e.id IS NULL AND m.date BETWEEN ? AND ? ORDER BY m.date, m.position`, addDays(date, -REMIND_DAYS), date).map((r) => r.title as string);
     const soon = addDays(date, 2);
-    const use_up = !food ? [] : this.calculate(this.lookup(), []).foods.flatMap((f) => {
+    const kitchen = this.calculate(this.lookup(), []);
+    const thaw = kitchen.thaw.filter((t) => t.meal.date === addDays(date, 1)).map((t) => t.name);
+    const use_up = !food ? [] : kitchen.foods.flatMap((f) => {
       const lot = f.lots.filter((l) => l.use_by && l.use_by <= soon && !l.reserve && l.left !== 0 && (!f.needed.length || l.too_late_for.length) && !(l.best_before && l.use_by < date)).sort((a, b) => a.use_by!.localeCompare(b.use_by!))[0];
       return lot ? [{ name: f.name, use_by: lot.use_by! }] : [];
     });
@@ -275,7 +279,7 @@ export class Plan extends Tables {
       const left = supplies.get(s.id);
       return left?.low && (sunday || left.doses <= 3) ? [lowText(s, left.doses)] : [];
     });
-    return { date, meals, use_up, take, low, tasks: this.tasksBetween(next, next).filter((t) => t.status === 'open' && t.time && t.time < '10:00') };
+    return { date, meals, use_up, thaw: [...new Set(thaw)], take, low, tasks: this.tasksBetween(next, next).filter((t) => t.status === 'open' && t.time && t.time < '10:00') };
   }
 
   // ---------- supplements and medicines ----------
