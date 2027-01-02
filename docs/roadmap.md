@@ -483,6 +483,7 @@ What the cook flow taught, applied to all other pages: lists instead of cards, o
 - [x] Cooked food from a box that is not warmed stands under Use on Today, not under Warm or Add. Whoever prepares a recipe is told to leave the warming tip empty for it
 - [x] Food in a box that a task turns into something else, such as a filling, is kept for that task and not reported as food without a meal. The app could do this already, but Claude wrote such tasks as plain text: now it is told to link them to a recipe of what they make (Jan 2)
 - [x] "2 slices" next to a food follows its amount: at half of it, it says "1 slice"
+- [x] Bread is planned in whole slices: a food can say so on its page ("Planned in"), with the weight of a slice. The other foods of the day make up the difference, and an amount Marco typed stays
 
 **Forgotten and skipped meals** (Jan 1)
 - [x] Today asks about yesterday's open meals, "Dinner yesterday", with Eaten and Skipped. From the day after on only Plan, Pantry and the shopping list ask

@@ -125,8 +125,8 @@ const noFoods = (eaten: Rec[] = []) => eaten.map(({ counted, ...e }): Rec => ({ 
 /** Older backups know no dishes in portions. */
 const noDish = (r: Rec): Rec => (r.component ? { ...r, component: { dish: false, ...(r.component as object) } } : r);
 
-/** Older backups know no sections of the shop, and no food without dates. */
-const noSection = (i: Rec): Rec => ({ section: null, undated: false, ...i });
+/** Older backups know no sections of the shop, and no food without dates or in slices. */
+const noSection = (i: Rec): Rec => ({ section: null, undated: false, sliced: false, ...i });
 
 /** Compares content, not versions and dates. Names every record that is missing or different. */
 export function differences(a: Records, b: Records): string[] {

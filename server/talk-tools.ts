@@ -162,7 +162,7 @@ export const TOOLS = {
         return { kind: 'day', id: date, base_version: day.version, data: { type } };
       });
       const all = [...kinds, ...result.changes, ...times, ...removing];
-      const fitted = i.asked ? { changes: all, days: [] } : plan.fit(all, i.amounts_said, true);
+      const fitted = i.asked ? { changes: all, days: [], slices: [] } : plan.fit(all, i.amounts_said, true);
       if (!i.fits_not) refuseUnfit(fitted.days);
       const c = plan.propose(fitted.changes, i.reason, now, joining(d));
       if (now) state.meals.push(...ids);
@@ -172,7 +172,7 @@ export const TOOLS = {
       ].join('. ');
       for (const id of now ? ids : []) forget(state, app, id);
       const days = now ? [...new Set([...result.meals.map((m) => m.after.date), ...named.map((m) => m.date)])].map((x) => dayNow(app, x)) : c.days.map((x) => `${x.date} would be: ${see(app).total(x.after)}`);
-      return done(d, c, now ? text : c.reason, [...fittedText(fitted.days), ...(i.asked && !now ? ['It became a suggestion because more than one meal changes.'] : []), ...result.missing.map((m) => `${m}. It is on the shopping list once this is saved.`), ...days]);
+      return done(d, c, now ? text : c.reason, [...fitted.slices, ...fittedText(fitted.days), ...(i.asked && !now ? ['It became a suggestion because more than one meal changes.'] : []), ...result.missing.map((m) => `${m}. It is on the shopping list once this is saved.`), ...days]);
     },
   }),
 

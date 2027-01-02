@@ -84,6 +84,6 @@ test('a backup restores everything into an empty app and never overwrites', asyn
 test('a backup from before the sections is not different', () => {
   const records = (more: object) => ({ ingredients: [{ id: 'egg', name: 'Egg', ...more }], recipes: [] }) as unknown as Parameters<typeof differences>[0];
   assert.deepEqual(differences(records({}), records({ section: null })), []);
-  assert.deepEqual(differences(records({}), records({ section: null, undated: false })), []);
+  assert.deepEqual(differences(records({}), records({ section: null, undated: false, sliced: false })), []);
   assert.deepEqual(differences(records({}), records({ section: 'dairy' })), ['ingredients egg: section']);
 });

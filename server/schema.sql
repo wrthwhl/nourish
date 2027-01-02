@@ -29,6 +29,12 @@ CREATE TABLE IF NOT EXISTS undated_foods (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- Food in slices, such as bread, planned in whole ones. g_per_pc of the ingredient is the weight of a slice.
+CREATE TABLE IF NOT EXISTS sliced_foods (
+  id TEXT PRIMARY KEY REFERENCES ingredients(id),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS recipes (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,

@@ -27,7 +27,7 @@ const INSTRUCTIONS = `Nourish is Marco's kitchen app: recipes, components (recip
   - What is due while a timer runs belongs to that timer, as a cue. What belongs to the evening before is marked "evening". Optional things are no steps.
   - If a time, a pan or a step is missing, ask Marco. Times for cutting and mixing may be your estimate: mark them so and tell him.
 - Acid (yuzu, lime) goes in per serving, never into a batch. Greens, spinach, avocado and quark dollops go in at reheat or serving. Sear mushrooms dry, first.
-- Amounts of a plan: you choose the dishes, Nourish works out the amounts. Suggest new dishes without amounts, a whole day or week in one suggestion. Nourish then changes as few amounts as it can, so each day meets its targets for calories, protein, fat and carbs. How far each food may change stands in the recipe ("range", in percent). Set it for every food when you prepare a recipe, and show it to Marco with the rest. Amounts Marco said stay: name those foods in amounts_said.
+- Amounts of a plan: you choose the dishes, Nourish works out the amounts. Suggest new dishes without amounts, a whole day or week in one suggestion. Nourish then changes as few amounts as it can, so each day meets its targets for calories, protein, fat and carbs. How far each food may change stands in the recipe ("range", in percent). Set it for every food when you prepare a recipe, and show it to Marco with the rest. Amounts Marco said stay: name those foods in amounts_said. Food with sliced true, such as bread, is planned in whole slices: Nourish rounds what you suggest, and keeps what Marco said.
 - Weekly plan: read get_plan first. It holds the targets for gym and rest days and Marco's planning rules. Follow them, and use only these targets, not remembered ones.
 - Marco decides about the plan. What you come up with yourself goes in as a suggestion (suggest_plan_change). Use change_plan only for what Marco asked for directly ("put dinner with friends on Thursday") or agreed to in this chat.
 ${TITLES.replace('Titles of meals', '- Titles of meals:').replaceAll('\n- ', '\n  - ')}
@@ -256,7 +256,7 @@ export function mcpHandler(store: Store, plan: Plan) {
     const fitted = plan.fit(changes, amounts_said);
     if (!fits_not) refuseUnfit(fitted.days);
     const c = plan.propose(fitted.changes, reason, false);
-    const how = fittedText(fitted.days);
+    const how = [...fitted.slices, ...fittedText(fitted.days)];
     return { ...checkSteps(change(c), c, changes), ...(how.length && { fitted: how }), ...replaced(c) };
   }));
 

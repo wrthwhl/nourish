@@ -39,12 +39,13 @@ export const ingredientSchema = z.object({
   pack_g: z.number().positive().nullable(),
   section: z.enum(SECTIONS).nullable().describe('where it is in the shop, for the order of the shopping list. dairy includes eggs, dry is everything on the shelf that keeps: grains, tins, nuts, oil, spices, sweets'),
   undated: z.boolean().describe('true when its packs need no date, such as salt: then the app does not ask for one. Only when Marco said so'),
+  sliced: z.boolean().describe('true for food in slices, such as bread: the app then plans it in whole slices only. g_per_pc is what one slice weighs and has to be known'),
 });
 export const ingredientChange = ingredientSchema.partial().required({ id: true });
 export const INGREDIENT_DEFAULTS = {
   kcal: null, protein_g: null, fat_g: null, carbs_g: null, fibre_g: null, sodium_mg: null,
   values_state: 'as_sold', source: '', verified_on: null, loss_notes: '',
-  g_per_pc: null, g_per_tsp: null, opened_days: null, migros_id: null, pack_g: null, section: null, undated: false,
+  g_per_pc: null, g_per_tsp: null, opened_days: null, migros_id: null, pack_g: null, section: null, undated: false, sliced: false,
 };
 
 export const itemSchema = z.object({

@@ -6,6 +6,7 @@ import { withFresh, type Fresh } from '../shared/fresh.ts';
 import { wholeTime } from '../shared/steps.ts';
 import { fits, type Fit } from '../shared/fits.ts';
 import { MOST, share, type Use } from '../shared/fix.ts';
+import { inSlices, sliceOf, slicesBetween } from '../shared/slices.ts';
 import { balance, foodKey } from '../shared/balance.ts';
 import { RANGE, fit, isWhole, whyOff, type Choice } from '../shared/fit.ts';
 import { hasSpare, homeFirst, lacking, type Dish } from '../shared/dishes.ts';
@@ -100,7 +101,7 @@ export type SupplementsView = { today: string; supplements: SupplementView[]; ch
 const TABLE = { meal: 'meals', day: 'plan_days', target: 'day_targets', rules: 'planning_rules', eaten: 'meals_eaten', task: 'tasks', meal_time: 'meal_times', supplement: 'supplements', intake: 'intakes', stock: 'stock', shopping: 'shopping', batch: 'batches' } as const;
 const SCHEMA = { meal: mealSchema, day: daySchema, target: targetSchema, rules: rulesSchema, eaten: eatenSchema, task: taskSchema, meal_time: mealTimeSchema, supplement: supplementSchema, intake: intakeSchema, stock: stockSchema, shopping: shoppingSchema, batch: batchSchema };
 /** Everything a phone keeps a copy of. A deleted row has a new updated_at too. */
-const COPIED = [...Object.values(TABLE), 'ingredients', 'shop_sections', 'undated_foods', 'recipes', 'components', 'dishes', 'recipe_items', 'item_ranges', 'steps', 'step_components', 'step_work', 'meal_changes', 'meal_items', 'meal_cooks', 'meal_steps', 'day_okays', 'task_cooks', 'batch_items', 'boxes', 'best_before', 'date_guesses', 'food_log', 'plan_changes', 'app_fixes'];
+const COPIED = [...Object.values(TABLE), 'ingredients', 'shop_sections', 'undated_foods', 'sliced_foods', 'recipes', 'components', 'dishes', 'recipe_items', 'item_ranges', 'steps', 'step_components', 'step_work', 'meal_changes', 'meal_items', 'meal_cooks', 'meal_steps', 'day_okays', 'task_cooks', 'batch_items', 'boxes', 'best_before', 'date_guesses', 'food_log', 'plan_changes', 'app_fixes'];
 /** SQLite has no true and false, only 1 and 0. */
 const YES_NO = ['rough', 'best_before', 'date_guess', 'reserve', 'wanted', 'exact', 'important', 'medicine', 'prescribed', 'remind'];
 /** How far back the history of a supplement is shown. */
@@ -689,7 +690,7 @@ export class Plan extends Tables {
     const k = this.calculate(look, []);
     const food = k.foods.find((f) => f.lots.some((l) => l.id === lot_id));
     const lot = food?.lots.find((l) => l.id === lot_id);
-    if (!food || !lot || lot.unit !== 'g' || lot.reserve || lot.spare === null || !lot.use_by || lot.best_before) return;
+    if (!food || !lot || lot.unit !== 'g' || lot.reserve || lot.spare === null || !lot.use_by || lot.best_before || sliceOf({ ...food, unit: 'g' }, look)) return;
     const fixed = new Set(this.all("SELECT c.changes FROM app_fixes f JOIN plan_changes c ON c.id = f.id WHERE c.status = 'accepted'").flatMap((r) => (JSON.parse(r.changes) as PlanChange[]).map((c) => c.id!)));
     const covered = (id: string) => food.lots.reduce((sum, l) => sum + l.needed_by.filter((n) => n.meal_id === id).reduce((n, x) => n + x.g, 0) * (l.batch ? l.batch.basis_g / l.batch.cooked_g : 1), 0);
     const uses = this.usesOf(food, lot.use_by, look).filter((u) => !fixed.has(u.meal.id));
@@ -753,7 +754,8 @@ export class Plan extends Tables {
     const uses = this.usesOf(food, lot.use_by, look);
     const sum = uses.reduce((n, u) => n + u.item.amount, 0);
     // Rounded down, so there is enough of it.
-    const more = uses.map((u) => ({ ...u, more: Math.floor((lot.spare! * u.item.amount) / sum) })).filter((u) => u.more > 0);
+    const step = sliceOf({ ...food, unit: 'g' }, look) ?? 1;
+    const more = uses.map((u) => ({ ...u, more: Math.floor((lot.spare! * u.item.amount) / sum / step) * step })).filter((u) => u.more > 0);
     return more.length ? { uses: more, name: food.name, grams: (g) => (lot.batch ? (g * lot.batch.cooked_g) / lot.batch.basis_g : g) } : null;
   }
   shareView(lot_id: string): ShareView | null {
@@ -830,17 +832,48 @@ export class Plan extends Tables {
     };
   }
   /**
+   * What Claude plans of bread and the like, in whole slices: the other foods make up the difference. Only amounts that are new. What Marco said,
+   * and what a meal had before, stays. `open`: rounded from the recipe, so the amount may still become another number of slices.
+   */
+  private wholeSlices(changes: PlanChangeInput[], said: string[]): { changes: PlanChangeInput[]; slices: string[]; open: Set<string> } {
+    const look = this.lookup();
+    const slices: string[] = [];
+    const open = new Set<string>();
+    const itemsOf = (m: Meal) => mealRecipe(m, m.recipe_id ? look.recipe(m.recipe_id) as Recipe | undefined : undefined).recipe;
+    const out = changes.map((c): PlanChangeInput => {
+      if (c.kind !== 'meal' || !c.data) return c;
+      const old = this.read('meal', c.id!) as Meal | undefined;
+      const meal = { ...MEAL_DEFAULTS, ...old, ...c.data } as Meal;
+      if (meal.estimate) return c;
+      const same = old?.recipe_id === meal.recipe_id ? new Map(itemsOf(old).items.map((i) => [i.key, i])) : new Map<string, Item>();
+      const recipe = itemsOf(meal);
+      let data = c.data;
+      for (const item of recipe.items) {
+        const slice = sliceOf(item, look);
+        const was = same.get(item.key);
+        if (!slice || item.amount <= 0 || said.includes(item.ingredient_id!) || (was?.ingredient_id === item.ingredient_id && was.amount === item.amount)) continue;
+        const amount = inSlices(item.amount, slice);
+        if (amount === item.amount) continue;
+        slices.push(`${look.ingredient(item.ingredient_id!)!.name} ${formatAmount(amount, 'g')} instead of ${formatAmount(item.amount, 'g')} (${recipe.title}), because it is planned in whole slices`);
+        if (!c.data.changes?.some((x) => x.key === item.key)) open.add(`${c.id}/${item.key}`);
+        data = { ...data, ...amountChange({ meal: { ...meal, ...data } as Meal, item }, amount).data as typeof data };
+      }
+      return { ...c, data };
+    });
+    return { changes: out, slices, open };
+  }
+  /**
    * Claude chooses the dishes, this works out their amounts: as few other amounts as possible, so each day meets its targets. Only in meals that
    * are new or get another recipe, and nothing is saved. `said`: ids of foods whose amount Marco gave. `home`: no more than what is at home.
    */
-  fit(input: PlanChangeInput[], said: string[] = [], home = false): { changes: PlanChangeInput[]; days: FittedDay[] } {
-    const changes = input.map((c) => (c.kind === 'meal' && !c.id ? { ...c, id: newId() } : c));
+  fit(input: PlanChangeInput[], said: string[] = [], home = false): { changes: PlanChangeInput[]; days: FittedDay[]; /** What was rounded to whole slices, in words. */ slices: string[] } {
+    const { changes, slices, open } = this.wholeSlices(input.map((c) => (c.kind === 'meal' && !c.id ? { ...c, id: newId() } : c)), said);
     const fresh = new Map(changes.flatMap((c) => {
       if (c.kind !== 'meal' || !c.data || c.data.estimate) return [];
       const old = this.read('meal', c.id!) as Meal | undefined;
       return !old || (c.data.recipe_id !== undefined && c.data.recipe_id !== old.recipe_id) ? [[c.id!, c.data] as const] : [];
     }));
-    if (!fresh.size) return { changes, days: [] };
+    if (!fresh.size) return { changes, days: [], slices };
     const { look, days, foods } = this.trial(changes, () => {
       const look = this.lookup();
       const dates = [...new Set([...fresh.keys()].map((id) => (this.read('meal', id) as Meal).date))].filter((d) => d >= today()).sort();
@@ -851,7 +884,7 @@ export class Plan extends Tables {
     const parts = days.map((day) => day.meals.flatMap((meal) => (meal.eaten || !fresh.has(meal.id) ? [] : meal.recipe.items.flatMap((item): Part[] => {
       const recipe = meal.recipe_id ? look.recipe(meal.recipe_id) as Recipe | undefined : undefined;
       const own = recipe?.items.find((i) => i.key === item.key);
-      if ((item.unit !== 'g' && item.unit !== 'ml') || item.amount <= 0 || said.includes((item.component_id ?? item.ingredient_id)!) || fresh.get(meal.id)!.changes?.some((c) => c.key === item.key)) return [];
+      if ((item.unit !== 'g' && item.unit !== 'ml') || item.amount <= 0 || said.includes((item.component_id ?? item.ingredient_id)!) || (!open.has(`${meal.id}/${item.key}`) && fresh.get(meal.id)!.changes?.some((c) => c.key === item.key))) return [];
       const { totals, gaps } = itemMacros(item, look);
       if (gaps.some((g) => TARGETS.some(([n]) => g.nutrients.includes(n)))) return [];
       const food = foods.get(foodKey(item));
@@ -859,10 +892,12 @@ export class Plan extends Tables {
       const most = item.amount * range.most / 100;
       // A box that is there keeps its amount, or is split.
       const box = item.component_id && food?.lots.some((l) => l.left !== 0 && l.level !== 'empty') ? foodKey(item) : null;
+      const least = item.amount * range.least / 100;
+      const top = home && !box && !food?.lots.some((l) => l.level === 'have') ? Math.min(most, item.amount + (food?.lots ?? []).reduce((n, l) => n + (l.unit === item.unit ? l.spare ?? 0 : 0), 0)) : most;
+      const slice = sliceOf(item, look);
       return [{ meal, item, box, choice: {
-        amount: item.amount, least: item.amount * range.least / 100, per: TARGETS.map(([n]) => totals[n] / item.amount),
-        most: home && !box && !food?.lots.some((l) => l.level === 'have') ? Math.min(most, item.amount + (food?.lots ?? []).reduce((n, l) => n + (l.unit === item.unit ? l.spare ?? 0 : 0), 0)) : most,
-        ...(box && { only: [] }),
+        amount: item.amount, least, most: top, per: TARGETS.map(([n]) => totals[n] / item.amount),
+        ...(box ? { only: [] } : slice && { only: slicesBetween(least, top, slice) }),
       } }];
     }))));
     // Equal parts of what is in the boxes, for two or three of these meals.
@@ -887,13 +922,13 @@ export class Plan extends Tables {
       if (!mine.size) return c;
       const own = [...mine].filter(([key]) => !isAdded(key)).map(([key, amount]) => ({ key, amount }));
       return { ...c, data: {
-        ...c.data, ...(own.length && { changes: [...c.data.changes ?? [], ...own] }),
+        ...c.data, ...(own.length && { changes: [...(c.data.changes ?? []).filter((x) => !mine.has(x.key)), ...own] }),
         ...(c.data.items && { items: c.data.items.map((x) => ({ ...x, amount: mine.get(`added_${x.key}`) ?? x.amount })) }),
       } };
     });
     /** Over its targets without the new dishes too, so no other dish helps. */
     const tooMuch = (day: DayView) => offTarget(checkDay(dayMacros(day.meals.filter((m) => !fresh.has(m.id)).map((m) => m.macros)), day.target)).some((c) => c.state === 'over');
-    return { changes: fitted, days: days.map((day, i): FittedDay => {
+    return { changes: fitted, slices, days: days.map((day, i): FittedDay => {
       const off = whyOff(day, !!found[i]);
       const fits = !!found[i] && !off;
       return {

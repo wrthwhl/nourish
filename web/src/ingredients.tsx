@@ -48,7 +48,7 @@ export function IngredientList() {
 const NUMBERS = [...NUTRIENTS, 'g_per_pc', 'g_per_tsp', 'opened_days', 'pack_g'] as const;
 type NumberField = (typeof NUMBERS)[number];
 const EXTRA: [NumberField, string, string][] = [
-  ['g_per_pc', 'Weight per piece', 'g'], ['g_per_tsp', 'Weight per tsp', 'g'], ['pack_g', 'Pack size', 'g'], ['opened_days', 'Keeps once opened', 'days'],
+  ['g_per_pc', 'Weight per piece or slice', 'g'], ['g_per_tsp', 'Weight per tsp', 'g'], ['pack_g', 'Pack size', 'g'], ['opened_days', 'Keeps once opened', 'days'],
 ];
 const TEXTS = { source: 'Source of the values', verified_on: 'Checked on', loss_notes: 'Cooking loss', migros_id: 'Migros product number' } as const;
 
@@ -82,6 +82,9 @@ function Form({ ing }: { ing: IngredientView }) {
     <label class="field" key={name}>{label}<span><input class="number" inputMode="decimal" placeholder="?" {...field(name)} /> {unit}</span></label>
   );
 
+  /** Without the weight of a slice there are no whole ones. */
+  const weighed = !!parseNumber(draft.g_per_pc ?? String(ing.g_per_pc ?? ''));
+
   const submit = async (e: Event) => {
     e.preventDefault();
     const change: Record<string, unknown> = {};
@@ -90,8 +93,10 @@ function Form({ ing }: { ing: IngredientView }) {
         const n = parseNumber(v);
         if (n === undefined) return setMessage({ text: `"${v}" is not a number.`, bad: true });
         change[k] = n;
-      } else change[k] = (k === 'verified_on' || k === 'migros_id' || k === 'section') && !v.trim() ? null : v.trim();
+      } else if (k === 'sliced') change[k] = v === 'true';
+      else change[k] = (k === 'verified_on' || k === 'migros_id' || k === 'section') && !v.trim() ? null : v.trim();
     }
+    if (!weighed && (ing.sliced || change.sliced)) change.sliced = false;
     try {
       await save(`ingredients/${ing.id}`, change, base);
       await load('ingredients');
@@ -130,6 +135,13 @@ function Form({ ing }: { ing: IngredientView }) {
           </select>
         </label>
         {EXTRA.map((x) => number(...x))}
+        {weighed && (
+          <label class="field">Planned in
+            <select {...field('sliced')} onChange={field('sliced').onInput}>
+              <option value="false">any amount</option><option value="true">whole slices</option>
+            </select>
+          </label>
+        )}
         <label class="field wide">{TEXTS.loss_notes}<input {...field('loss_notes')} /></label>
         <label class="field">{TEXTS.migros_id}<input {...field('migros_id')} /></label>
       </section>
