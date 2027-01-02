@@ -111,6 +111,9 @@ export const wholeTime = (steps: Step[], skip: number[] = []) => {
   return list && Math.max(0, ...list.map((j) => j.end));
 };
 
+/** How many minutes of that are work, not waiting. */
+export const handsTime = (steps: Step[], skip: number[] = []) => inTime(steps, skip)?.reduce((n, j) => n + (j.kind === 'hands' ? j.min : 0), 0) ?? null;
+
 /** Cuts the steps into pages: a page ends when a timer starts, and after the steps in `stops`, such as one after which food goes on the scale. */
 export function pagesOf(steps: Step[], skip: number[] = [], stops: number[] = []): Page[] | null {
   const list = inTime(steps, skip);

@@ -166,25 +166,33 @@ export function ConfirmCard({ meals: all, reload, folded = false }: { meals: Ope
   return folded ? <details class="card"><summary>{heading}</summary>{body}</details> : <section class="card"><h2>{heading}</h2>{body}</section>;
 }
 
-/** On Today: what was forgotten yesterday, in one line for each meal. From the day after on only Plan, Pantry and the shopping list ask. */
+/** On Today: what was forgotten yesterday, in one line. From the day after on only Plan, Pantry and the shopping list ask. */
 export function Yesterday({ meals: all, reload }: { meals: OpenMeal[]; reload: string[] }) {
   useChanges();
   const before = addDays(today(), -1);
   const meals = all.filter((m) => m.date === before && !isOnItsWay(m.id) && !waiting().some((w) => w.id === m.id && !w.refused));
   const { eat, skip, message, result } = useConfirm(reload, (id) => all.find((m) => m.id === id)!, true);
+  // Several are one line, so that the next meal stays near the top.
+  const [each, setEach] = useState(false);
+  const many = meals.length > 1 && !each;
   if (!meals.length && !result && !message) return null;
   return (
     <section class="card" aria-label="Yesterday">
       {message && <p class="bad" role="alert">{message}</p>}
       {result}
-      {meals.map((m) => (
+      {many ? (
+        <div class="confirm wrap">
+          <span class="name"><b>{meals.length} meals yesterday</b><small class="note">{meals.map((m) => m.role).join(', ')}</small></span>
+          <button onClick={() => eat(meals.map((m) => m.id))}>All eaten</button>
+          <button onClick={() => setEach(true)}>One by one</button>
+        </div>
+      ) : meals.map((m) => (
         <div class="confirm" key={m.id}>
           <span class="name"><b>{m.role} yesterday</b>{m.title !== m.role && <small class="note">{m.title}</small>}</span>
           <button aria-label={`Eaten: ${m.title}`} onClick={() => eat([m.id])}>Eaten</button>
           <button aria-label={`Skipped: ${m.title}`} onClick={() => skip(m.id)}>Skipped</button>
         </div>
       ))}
-      {meals.length > 1 && <button class="link" onClick={() => eat(meals.map((m) => m.id))}>All eaten</button>}
     </section>
   );
 }

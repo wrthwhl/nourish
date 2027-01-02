@@ -359,6 +359,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Suggestions write "Seared chicken, 180 g raw weight", not "180 g raw Seared chicken"
 - [x] Reminders: on a computer the page says "This computer", and blocked notifications say at once where to allow them
 - [x] Folded lists and links in lists are at least 44 px high to tap
+- [x] Back returns to the place in the list where you were. The page after the phone's own back swipe is no longer moved a second time (read in the code, not yet tried on a phone)
 
 ## Missing dates in one list (story 26, Jan 1)
 - [x] The pantry says how many dates are missing. The list has every pack without one: what came today first, then the fridge, then the rest. Each date is saved at once, with Undo
@@ -419,12 +420,28 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Confirmed matches are remembered, then Claude is no longer needed for them. They are not in the backup
 - [ ] Try it with a real receipt: only made-up ones were used so far
 
+## Planning the week (flow review, Jan 2)
+- [x] Undo for a few seconds after your own changes: a meal moved or removed, another amount, more servings, gym or rest day, another order of the day
+- [x] A new or moved meal goes where it belongs in the day, lunch before dinner. If that day has the same meal already, the app offers to swap the two
+- [x] Another dish for a planned meal in one step, and the list of dishes shows calories, protein and what is missing, with what is at home first. A new meal asks whether to replace the one that is there
+- [x] A day outside its targets offers other amounts when 10% more or less is enough and nothing has to be bought for it. Otherwise one tap asks Claude
+
+## Demo in other pages (Jan 2)
+- [x] The whole app with the made-up kitchen in a frame of another page, for blog posts, reviews and tests: one folder, no server, a fixed time and a chosen state (`demo/README.md`)
+
 ## The same rules on every page (Marco, Jan 1)
 What the cook flow taught, applied to all other pages: lists instead of cards, one yellow button, red only where something has to be done, nothing cut off.
 - [x] Small corrections: names and reasons wrap, wide tables scroll in their own place, targets are black, no button that cannot work, Undo after ticking a supplement, Claude's settings in short lines
 - [x] Shopping and pantry: what you bought and missing dates as rows, the basket folds away, a tap on an amount in the pantry counts it there, one food without the paragraph of meals
 - [x] Recipe and prep: no tick boxes outside cooking, one wide "Start cooking", changing an amount says that it changes the recipe, and what the plan needs is already ticked in prep
 - [x] Today: food that an open suggestion would use is not asked about again, and several questions share one line that opens
+- [x] Prep says how long it takes and how much of that is work. What is missing can be put on the shopping list, or less is cooked with one tap
+- [x] While cooking and on the page of a task there is one yellow button, and Claude's button covers nothing
+- [x] A pack or box no meal uses offers what else to do with it on its own page too
+- [x] The pantry shows peppers and the like in pieces and lets you count them that way
+- [x] Today: a day nobody ticked is one line, old tasks say what their buttons do and stand below the list in the evening, and only food that runs out today or tomorrow is asked about
+- [x] A suggestion the plan has moved on from disappears, and a skipped meal no longer offers to cook it
+- [x] New pictures for the README, always as if it were half past five. The made-up Claude of the demo reads steps with several lines again, so "I want something smaller" works there
 
 ## Public repository
 - [x] Private data taken out of the whole history, real settings and notes only on the Mac (Dec 26)

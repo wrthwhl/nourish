@@ -2,7 +2,7 @@
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { IngredientView, RecipeSummary, RecipeView } from '../../server/db.ts';
-import type { KitchenView, MealView } from '../../server/plan.ts';
+import type { KitchenView, MealView, WeekView } from '../../server/plan.ts';
 import { formatFood, stepKeys } from '../../shared/amounts.ts';
 import { drawingOf } from '../../shared/drawing.ts';
 import { isDish, measure } from '../../shared/macros.ts';
@@ -21,7 +21,7 @@ import { Link, go, goUp, weekPath } from './nav.tsx';
 import { MealConfirm } from './confirm.tsx';
 import { openTalk, type TalkData } from './talk.tsx';
 import { MealTimeCard } from './task.tsx';
-import { Back, NoteCard, longDate, onDay, useChange } from './plan.tsx';
+import { Back, Dishes, NoteCard, longDate, onDay, useChange, withArticle } from './plan.tsx';
 import { StepText, itemAmount, madeFrom, shareOf, shortName, type Progress, type Rest, type Update } from './recipe.tsx';
 import { WeighCard, Weighed } from './weigh.tsx';
 import { Fixes } from './fixes.tsx';
@@ -153,10 +153,12 @@ function CookMeal({ meal, progress, update: save }: { meal: MealView; progress: 
 /** `cooked`: just cooked, so the question whether it was eaten comes first. `later` puts it back to its place. */
 function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { rest: Rest[]; setRest: (rest: Rest[]) => void; meal: MealView; error?: string; cooked: boolean; later: () => void; choices: Record<string, PotFor>; choose: (choices: Record<string, PotFor>) => void }) {
   const week = weekPath(meal.date);
-  const { message, busy, set, setFoods, setAmount, eaten } = useMealEdit(meal);
-  const removing = useChange(week);
+  const { message, busy, set, setUndo, setFoods, setAmount, eaten } = useMealEdit(meal);
+  const removing = useChange(`meals/${meal.id}`, week);
+  const [taken, setTaken] = useState<{ date: string; other: MealView }>();
   const [adding, setAdding] = useState(false);
   const [sure, setSure] = useState(false);
+  const [other, setOther] = useState(false);
   const { recipe } = meal;
   const drawn = drawingOf(recipe);
   const unknown = unknownFood(meal.lacks);
@@ -164,13 +166,27 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
   const own = eaten ? [] : (meal.along ?? []).flatMap((a) => { const f = meal.fresh?.find((x) => x.recipe.id === a.component_id); return f ? [{ ...a, own: f.g }] : []; });
   const lost = meal.changes.filter((c) => !recipe.items.some((i) => i.key === c.key));
 
+  const moveTo = async (date: string) => { if (await setUndo(`Moved to ${longDate(date)}`, { date })) setTaken(undefined); };
+  /** A day with the same meal already: two dinners are seldom meant. */
+  const move = async (date: string) => {
+    if (date === meal.date) return setTaken(undefined);
+    const there = (await load<WeekView>(weekPath(date)).catch(() => undefined))?.days.find((d) => d.date === date)?.meals;
+    const other = eaten ? undefined : there?.find((m) => !m.eaten && m.role.toLowerCase() === meal.role.toLowerCase());
+    return other ? setTaken({ date, other }) : moveTo(date);
+  };
+  const swapWith = async () => {
+    const { date, other } = taken!;
+    if (await removing.changeUndo(`Swapped with ${other.recipe.title}`,
+      { kind: 'meal', id: meal.id, base_version: meal.version, data: { date, position: other.position } },
+      { kind: 'meal', id: other.id, base_version: other.version, data: { date: meal.date, position: meal.position } })) setTaken(undefined);
+  };
   const remove = async () => {
-    if (await removing.run('plan', { changes: [{ kind: 'meal', id: meal.id, base_version: meal.version, data: null }] })) goUp(`/day/${meal.date}`);
+    if (await removing.changeUndo(`Removed: ${meal.recipe.title}`, { kind: 'meal', id: meal.id, base_version: meal.version, data: null })) goUp(`/day/${meal.date}`);
   };
   // What was added comes first: it is often there instead of something the recipe has and this meal leaves out.
   const groups = [...new Set([...recipe.items.filter((i) => isAdded(i.key)), ...recipe.items].map((i) => i.group))];
   const note = <NoteCard field={`meal/${meal.id}`} title="Note for this meal" value={meal.note} save={(note) => set({ note })} />;
-  const start = !eaten && (recipe.items.length > 0 || (meal.recipe_id && recipe.steps.length > 0)) && <button class={cooked ? 'link' : 'primary start-cooking'} onClick={() => go(`/meal/${meal.id}/cook`)}>{cooked ? 'Show the steps again' : meal.can_cook ? 'Start cooking' : 'Make it'}</button>;
+  const start = !meal.eaten && (recipe.items.length > 0 || (meal.recipe_id && recipe.steps.length > 0)) && <button class={cooked ? 'link' : 'primary start-cooking'} onClick={() => go(`/meal/${meal.id}/cook`)}>{cooked ? 'Show the steps again' : meal.can_cook ? 'Start cooking' : 'Make it'}</button>;
   const add = !adding && <div class="add-row"><button onClick={() => setAdding(true)}>+ Ingredient</button></div>;
 
   return (
@@ -180,22 +196,24 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
         <div>
           <h1>{recipe.title}</h1>
           <p class="quiet">{meal.role}, {longDate(meal.date)}{meal.recipe_id && <> · <Link to={`/r/${meal.recipe_id}`}>Recipe</Link></>}</p>
+          {!meal.eaten && !cooked && <button class="link" aria-expanded={other} onClick={() => setOther(!other)}>{other ? 'Keep this dish' : meal.recipe_id ? 'Another dish' : 'Pick a dish'}</button>}
         </div>
         {drawn.length > 0 && <Drawing foods={drawn} large />}
       </div>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
+      {other && <section><p class="quiet">What you changed for this meal goes with the old dish.</p><Dishes date={meal.date} instead={meal.id} now={meal.recipe_id} busy={busy} pick={async (d) => { if (await setUndo(`Now ${d.title}`, { recipe_id: d.id, title: '', changes: [], items: [], estimate: null, also_cook: [], steps: null })) setOther(false); }} /></section>}
       {(message || removing.message) && <p class="bad" role="alert">{message || removing.message}</p>}
       {meal.recipe_id && !eaten && !cooked && (
         <div class="scaling">
-          <button aria-label="Fewer servings" disabled={busy || meal.servings <= 0.5} onClick={() => set({ servings: meal.servings - 0.5 })}>−</button>
+          <button aria-label="Fewer servings" disabled={busy || meal.servings <= 0.5} onClick={() => setUndo('Fewer servings', { servings: meal.servings - 0.5 })}>−</button>
           <output>{meal.servings} {meal.servings === 1 ? 'serving' : 'servings'}</output>
-          <button aria-label="More servings" disabled={busy} onClick={() => set({ servings: meal.servings + 0.5 })}>+</button>
+          <button aria-label="More servings" disabled={busy} onClick={() => setUndo('More servings', { servings: meal.servings + 0.5 })}>+</button>
         </div>
       )}
       {!cooked && start}
       {meal.own_steps && !eaten && (
         <p class="quiet">{meal.own_steps === 'unfit' ? `The steps made for this meal no longer fit its foods${meal.recipe_id ? ', so those of the recipe count' : ''}.` : meal.recipe_id ? 'Steps changed for this meal.' : 'This meal has its own steps.'}{' '}
-          <button class="link" disabled={busy} onClick={() => set({ steps: null })}>{meal.own_steps === 'unfit' ? 'Forget them' : meal.recipe_id ? "Use the recipe's steps" : 'Remove them'}</button></p>
+          <button class="link" disabled={busy} onClick={() => setUndo('Own steps removed', { steps: null })}>{meal.own_steps === 'unfit' ? 'Forget them' : meal.recipe_id ? "Use the recipe's steps" : 'Remove them'}</button></p>
       )}
       {meal.note && note}
       <MealConfirm meal={meal} reload={[`meals/${meal.id}`, week]} later={cooked ? later : undefined} />
@@ -227,7 +245,17 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
         {!meal.note && note}
       </div>
       <section class="card">
-        <label class="field">Day<input type="date" value={meal.date} onChange={(e) => e.currentTarget.value && set({ date: e.currentTarget.value })} /></label>
+        <label class="field">Day<input type="date" value={taken?.date ?? meal.date} onChange={(e) => e.currentTarget.value && move(e.currentTarget.value)} /></label>
+        {taken && (
+          <div class="ask">
+            <p><b>{longDate(taken.date)} already has {withArticle(taken.other.role)}:</b> {taken.other.recipe.title}</p>
+            <div class="confirm">
+              <button disabled={busy} onClick={swapWith}>Swap the two</button>
+              <button disabled={busy} onClick={() => moveTo(taken.date)}>Have both</button>
+              <button class="link" onClick={() => setTaken(undefined)}>Cancel</button>
+            </div>
+          </div>
+        )}
         <div class="row">
           {sure ? <><span>Remove this meal?</span><button class="danger" onClick={remove}>Remove</button><button class="link" onClick={() => setSure(false)}>Keep</button></>
             : <button class="danger" onClick={() => setSure(true)}>Remove from the plan</button>}

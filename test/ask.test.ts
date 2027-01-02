@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { INSTRUCTIONS, ask, check, costOf, type Answer, type Client } from '../server/ask.ts';
 import { askContext, withoutSupplements, type App } from '../server/ask-context.ts';
+import { half } from '../scripts/made-up-claude.ts';
 import { open } from '../server/plan.ts';
 import { addDays, sameStep, today } from '../shared/plan.ts';
 import { seed } from './fixtures.ts';
@@ -160,4 +161,9 @@ test('cooking goes on at the same step, or at the first new one', () => {
   assert.equal(sameStep(s('a', 'b', 'c'), s('a', 'x', 'b'), 1), 2);
   assert.equal(sameStep(s('a', 'b', 'c'), s('a', 'x', 'c'), 1), 1);
   assert.equal(sameStep([], s('x'), 0), 0);
+});
+
+test('the made-up Claude of the demo keeps every line of a step', () => {
+  const { meals } = half('# The meal the user has open: Lunch [meal lunch] on 2026-03-04\nFoods, by key:\nr: 80 g dry, Rice [rice]\no: 2 g, Oil [oil]\nSteps:\n- Rice (cook_now, timer 720 s): Boil {r}\n- Plate (finish): Rice on a plate\n{o} on top\n\n# Pantry');
+  assert.deepEqual(meals[0]!.steps!.map((s) => s.text), ['Boil {r}', 'Rice on a plate\n{o} on top Serve it on a small plate.']);
 });

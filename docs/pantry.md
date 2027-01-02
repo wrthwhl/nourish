@@ -57,6 +57,7 @@ Simplified on Dec 23, as Marco decided: 18 rules became 15. Two were added the s
 | 26. If no trip comes in time, the list and the meal say so. Without any trip there is one list, as before | Bell pepper for today, the trip is tomorrow | new, Jan 1 |
 | 27. A trip is done when everything on its list is bought, or when Marco says so. One of a past day is asked about, and its food counts as missing until then | "Did you go shopping on Tue 29 Dec?" | new, Jan 1 |
 | 28. Food without a pack is bought in whole pieces where the weight of one is known, rounded up. The tenth part of a piece too little is still enough | 240 g bell pepper, one weighs 160 g: 2 pc | new, Jan 1 |
+| 29. Such food is also shown in pieces at home, and can be counted in pieces or grams | 320 g bell pepper, one weighs 160 g: 2 pc | new, Jan 2 |
 
 ## Computing time
 From a cold start on the Mac, middle of 21 runs with real data, before and after Claude's old changes are only read when somebody opens the list:

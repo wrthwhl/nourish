@@ -49,7 +49,8 @@ export const UseUp = ({ of: { shown, later, title }, reload }: { of: ReturnType<
   </Fold>
 ));
 
-function One({ of: u, reload, later }: { of: Unplanned; reload: string[]; later: () => void }) {
+/** `own`: on the page of the food, which already names it. There a box has its own buttons for freezing. */
+export function One({ of: u, reload, later, own }: { of: Unplanned; reload: string[]; later: () => void; own?: boolean }) {
   const { message, busy, change } = useChange('kitchen', ...reload);
   const [planning, setPlanning] = useState(false);
   const [wrong, setWrong] = useState('');
@@ -61,11 +62,11 @@ function One({ of: u, reload, later }: { of: Unplanned; reload: string[]; later:
   };
   return (
     <div class="unplanned">
-      <p><b>{nameOf(u)}</b> <span class="quiet">use by {until(u.use_by)}</span></p>
+      {own ? <p><b>No meal uses {formatFood(u.amount.amount, u.amount.unit, !!u.item.component_id && !u.cooked)} of it in time</b></p> : <p><b>{nameOf(u)}</b> <span class="quiet">use by {until(u.use_by)}</span></p>}
       {(message || wrong) && <p class="bad" role="alert">{message || wrong}</p>}
       <div class="row">
         <button aria-expanded={planning} onClick={() => setPlanning(!planning)}>Plan it</button>
-        {u.freezer && <button disabled={busy} onClick={freezeIt}>Freeze it</button>}
+        {!(own && u.item.component_id) && u.freezer && <button disabled={busy} onClick={freezeIt}>Freeze it</button>}
         <button class="link" onClick={later}>Decide later</button>
       </div>
       {planning && <PlanIt of={u} reload={reload} done={() => setPlanning(false)} />}

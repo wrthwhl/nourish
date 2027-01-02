@@ -4,7 +4,7 @@ import { Store, type Sql } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { StoreError, Watched } from '../server/tables.ts';
 import { addDays, today } from '../shared/plan.ts';
-import { asOne, inOrder, keyOfMain, shares, together, type PrepRecipe } from '../shared/prep.ts';
+import { asOne, inOrder, keyOfMain, lackOf, lessOf, shares, together, toList, type Pantry, type PrepRecipe } from '../shared/prep.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -155,4 +155,19 @@ test('says what each meal takes once the pot is weighed', () => {
   // Planned in cooked grams: that is what it takes, whatever the pot gives.
   plan.change([meal('c', 1, 'roast', 150, 'cooked')]);
   assert.deepEqual(shares(need('roast')!.meals, 800, 500).map((m) => m.g), [150]);
+});
+
+test('food that is missing: cook less, or put the rest on the list', () => {
+  const c = (id: string, dish: boolean, items: [string, number][]) => ({ id, title: id, base_servings: 2, component: { main_item: items[0]![0], basis: 'dry', dish }, items: items.map(([key, amount]) => ({ key, group: '', note: '', ingredient_id: key, component_id: null, amount, unit: 'g', state: 'dry' })), steps: [], names: Object.fromEntries(items.map(([key]) => [key, key])) }) as unknown as PrepRecipe;
+  const chosen = [{ recipe: c('beans', false, [['bean', 100], ['salt', 2]]), g: 300 }, { recipe: c('stew', true, [['meat', 200], ['bean', 100]]), g: 4 }];
+  const pantry: Pantry = { home: { 'i/bean': { amount: 250, unit: 'g' }, 'i/meat': { amount: 900, unit: 'g' } }, empty: [], spare: { 'i/bean': 50, 'i/meat': 900 }, extra: {} };
+  const lines = together(chosen);
+  assert.deepEqual(lines.map((l) => [l.food, l.amount, lackOf(l, pantry)?.text ?? null]), [['i/bean', 500, 'only 250 g at home'], ['i/salt', 6, 'not in your pantry'], ['i/meat', 400, null]]);
+  assert.deepEqual(lessOf(chosen, pantry).map((x) => [x.recipe.id, x.g]), [['beans', 150], ['stew', 2]], 'nobody knows about the salt');
+  assert.deepEqual(lessOf(chosen, { ...pantry, empty: ['i/salt'] , home: { ...pantry.home, 'i/salt': null } }).map((x) => x.recipe.id), ['stew'], 'no salt, no beans');
+  const add = (to_cook: { component_id: string; g: number }[], extra: Pantry['extra'] = {}) => [...toList(chosen, to_cook, { ...pantry, extra })].map(([key, x]) => [key.split('/')[1], x && x.amount]);
+  assert.deepEqual(add([]), [['bean', 450], ['salt', 6]], 'the other 200 g of beans are for planned meals');
+  // The plan needs these beans and has put them on the list itself.
+  assert.deepEqual(add([{ component_id: 'beans', g: 300 }]), [['bean', 150], ['salt', null]]);
+  assert.deepEqual(add([], { 'i/bean': { amount: 450, unit: 'g' } })[0], ['bean', null], 'it is there already');
 });

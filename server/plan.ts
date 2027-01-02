@@ -1,16 +1,18 @@
 // Reads and changes the weekly plan. Every change goes through apply(), so Claude's can be undone.
 import * as z from 'zod';
 import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, tickedSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit, type Step } from '../shared/schema.ts';
-import { isDish, measure, type Lookup } from '../shared/macros.ts';
+import { isDish, measure, servingMacros, type Lookup } from '../shared/macros.ts';
 import { withFresh, type Fresh } from '../shared/fresh.ts';
 import { wholeTime } from '../shared/steps.ts';
 import { fits, type Fit } from '../shared/fits.ts';
-import { share, type Use } from '../shared/fix.ts';
+import { MOST, share, type Use } from '../shared/fix.ts';
+import { balance, foodKey } from '../shared/balance.ts';
+import { hasSpare, homeFirst, lacking, type Dish } from '../shared/dishes.ts';
 import { migrosChanges, type MigrosView, type OnList } from '../shared/migros.ts';
-import { addDays, batchFor, checkDay, dayMacros, isAdded, mealMacros, mealRecipe, monday, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
+import { addDays, batchFor, checkDay, dayMacros, isAdded, mealMacros, mealRecipe, monday, offTarget, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount, formatFood, nothingLeft, scale } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
-import { isEnough, type Along, type PrepRecipe, type ToCook } from '../shared/prep.ts';
+import { isEnough, type Along, type Pantry, type PrepRecipe, type ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
 import { countedSince, kitchen, leftNow, purchase, putAway, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type Lack, type LeftNow, type LessInBox, type OpenMeal, type Portion, type Thaw, type TooLate, type Unplanned } from '../shared/stock.ts';
 import { clockNow, howOf, partsOf, type How, type Source } from '../shared/today.ts';
@@ -30,6 +32,8 @@ const dayText = (date: string) => new Date(`${date}T12:00Z`).toLocaleDateString(
 /** `can_cook`: there are steps, also where the week leaves them out. */
 export type MealView = Meal & { can_cook: boolean; /** Whether the meal has its own steps, and whether they still fit its foods. If not, those of the recipe count. */ own_steps: 'used' | 'unfit' | null; /** What was eaten is in `recipe`. */ eaten: Omit<Eaten, 'foods'> | null; time: MealTime | null; macros: MealMacros; recipe: RecipeView & { cooked?: Record<string, Portion>; rest?: Record<string, BoxRest> }; /** Only with a single meal that is still to be eaten. */ sources?: Record<string, Source>; /** Cooked with the meal, because no box has it. Only with a single meal. */ fresh?: Fresh[]; /** Food at home that is past its use-by date by then. Only with a single meal. */ late?: TooLate; /** What is missing at home, by item key. Only with a single meal. */ lacks?: Record<string, Lack[]>; /** Only with a single meal. */ along?: Along[]; from_recipe: Record<string, number> };
 export type DayView = { date: string; type: Day['type']; note: string; version: number | null; target: Target | null; meals: MealView[]; tasks: Task[]; take: Due[]; macros: MealMacros; checks: Check[] };
+/** Amounts that bring a day into its targets, and what they change in words. */
+export type Balance = { changes: PlanChangeInput[]; lines: { key: string; meal: string; food: string; was: string; now: string }[] };
 export type ChangeView = {
   id: string; status: 'open' | 'accepted' | 'declined' | 'undone'; reason: string; created_at: string;
   /** False once something it touches was changed afterwards. */
@@ -75,7 +79,7 @@ export type ShareView = { meals: number; text: string; over: string[] };
 /** What Today shows besides the plan, worked out from the pantry. */
 export type Ahead = { /** By meal. */ lacks: Record<string, Lack[]>; /** How much work a meal is, by meal. */ how: Record<string, How>; /** Minutes from the first step to the plate, by meal. Missing when its steps do not say what they are. */ takes: Record<string, number>; thaw: Thaw[]; /** What belongs to this evening, for meals of tomorrow. */ evening: Tonight[]; unplanned: Unplanned[]; late: TooLate[] };
 export type Tonight = { key: string; text: string; hint: string; meal: { id: string; title: string } };
-export type PrepView = { to_cook: ToCook[]; components: PrepRecipe[]; home: Record<string, Amount | null>; empty: string[] };
+export type PrepView = { to_cook: ToCook[]; components: PrepRecipe[] } & Pantry;
 
 /** `days` is what happened on the last days, newest first, only from the first day it was taken. */
 export type SupplementView = Supplement & { supply: Supply; days: { date: string; status: Intake['status'] | null; amount: number | null }[] };
@@ -169,12 +173,27 @@ export class Plan extends Tables {
     return { ...r, names: Object.fromEntries(r.items.map((i) => [i.key, (i.component_id ? look.recipe(i.component_id)?.title : look.ingredient(i.ingredient_id!)?.name) ?? i.key])) };
   }
 
+  /** Dishes to choose from for a day, what is at home first. `instead`: the meal that would go, so its food is free again. */
+  dishes(date: string, instead?: string): Dish[] {
+    needDate(date);
+    const look = this.lookup();
+    const old = instead ? this.meal(instead) : undefined;
+    const read = () => this.calculate(this.lookup(), []).foods;
+    const foods = new Map((old && !old.eaten ? this.trial([{ kind: 'meal', id: old.id, base_version: old.version, data: null }], read) : read()).map((f) => [f.key, f]));
+    const list = this.store.listRecipes().filter((r) => !r.is_component).map(({ id, title, foods: drawn }): Dish => {
+      const recipe = look.recipe(id) as Recipe;
+      return { id, title, foods: drawn, macros: servingMacros(recipe, look), ...lacking(recipe, foods, look, date) };
+    });
+    return homeFirst(list);
+  }
+
   /** For cooking ahead: what the plan needs, and everything that can be stored. */
   prep(): PrepView {
     const look = this.lookup();
     const { to_cook, foods } = this.calculate(look, []);
     const components = this.store.listRecipes().filter((r) => r.is_component).map(({ id }) => this.named(id, look));
-    return { to_cook, components, home: Object.fromEntries(foods.map((f) => [f.key, f.left])), empty: foods.filter((f) => f.lots.every((l) => l.level === 'empty')).map((f) => f.key) };
+    return { to_cook, components, home: Object.fromEntries(foods.map((f) => [f.key, f.left])), empty: foods.filter((f) => f.lots.every((l) => l.level === 'empty')).map((f) => f.key), spare: Object.fromEntries(foods.map((f) => [f.key, f.lots.reduce((n, l) => n + (l.spare ?? 0), 0)])),
+      extra: Object.fromEntries(this.rows<ShoppingItem>('shopping').filter((s) => s.wanted && s.ingredient_id).map((s) => [`i/${s.ingredient_id}`, s.amount === null ? null : { amount: s.amount, unit: s.unit }])) };
   }
 
   /** For Today: what is missing for its open meals, and what comes out of the freezer for tomorrow. */
@@ -192,8 +211,8 @@ export class Plan extends Tables {
         const min = wholeTime(r.steps, r.steps.flatMap((s, i) => (nothingLeft(s.text, r.items) ? [i] : [])));
         return min ? Math.ceil(min) : undefined;
       }),
-      // Only what has a day or two left.
-      unplanned: kitchen.unplanned.filter((u) => u.use_by <= addDays(now, 2)),
+      // Only what runs out today or tomorrow. The rest has time and stands in the pantry.
+      unplanned: kitchen.unplanned.filter((u) => u.use_by <= addDays(now, 1)),
       late: kitchen.late,
       lacks: by((m) => kitchen.lacks[m.id] && Object.values(kitchen.lacks[m.id]!).flat()),
       how: by((m) => {
@@ -579,15 +598,17 @@ export class Plan extends Tables {
 
   // ---------- changing ----------
 
-  /** Marco's own change, made in the app. */
-  change(input: unknown): void {
-    this.tx(() => {
+  /** Marco's own change, made in the app. Gives back what undoes it, as long as nothing was changed again since. */
+  change(input: unknown): PlanChangeInput[] {
+    return this.tx(() => {
       const changes = this.checked(input);
-      this.apply(changes);
+      const applied = this.apply(changes);
       const kinds = changes.map((c) => c.kind);
       if (kinds.some((k) => FOOD.includes(k))) this.onChange?.('change');
       // Other targets are wanted, not a problem that came up.
       else if (kinds.includes('target')) this.onChange?.('claude');
+      // A record that is gone starts anew, so it has no version to name.
+      return applied.toReversed().map((a) => ({ kind: a.kind, id: a.id, base_version: this.read(a.kind, a.id) ? a.version : null, data: a.before }) as PlanChangeInput);
     });
   }
   /** Told about every change that can lead to a problem with food, see notices.ts. */
@@ -761,6 +782,41 @@ export class Plan extends Tables {
     const known = new Map(k.unplanned.map((x) => [x.lot_id, x.item.amount]));
     return fits(u, days, look, this.store.everyRecipe().values(), (g) => (batch ? (g * batch.cooked_g) / batch.basis_g : g)).slice(0, 5)
       .filter((f) => this.trial([f.change], () => this.calculate(this.lookup(), []).unplanned.every((x) => x.item.amount <= (known.get(x.lot_id) ?? 0) + 0.1))).slice(0, 3);
+  }
+  /** Small changes that bring a day into its targets, with nothing new to buy, thaw or cook. null: there are none. Nothing is saved. */
+  balance(date: string): Balance | null {
+    needDate(date);
+    const look = this.lookup();
+    const day = this.week(date, look).days.find((d) => d.date === date)!;
+    if (date < today() || !day.target) return null;
+    const parts = day.meals.filter((m) => !m.eaten && !m.estimate).flatMap((meal) => meal.recipe.items.map((item) => ({ meal, item })));
+    if (!offTarget(day.checks).length) return null;
+    const k = this.calculate(this.lookup(), []);
+    const foods = new Map(k.foods.map((f) => [f.key, f]));
+    // More only of what is there to spare, or is bought or cooked anyway.
+    const coming = new Set([...k.shopping.lines.filter((l) => l.buy).map((l) => l.key), ...k.to_cook.map((t) => `c/${t.component_id}`)]);
+    const noMore = new Set(parts.map((p) => p.item).filter((i) => !coming.has(foodKey(i)) && !hasSpare(foods.get(foodKey(i)), i.amount * MOST, i.unit, date)).map(foodKey));
+    const found = balance(day.macros, day.target, parts, look, noMore);
+    if (!found) return null;
+    const changes = [...Map.groupBy(found, (f) => f.meal)].map(([meal, list]): PlanChangeInput => ({
+      kind: 'meal', id: meal.id, base_version: meal.version,
+      // One after another, because several foods can be in the same meal.
+      data: list.reduce((data, f) => ({ ...data, ...amountChange({ meal: { ...meal, ...data }, item: f.item }, f.amount).data }), {}),
+    }));
+    const lacks = (x: Kitchen) => [...x.thaw.map((t) => `${t.lot_id}/${t.meal.id}`), ...x.shopping.lines.filter((l) => l.buy).map((l) => l.key), ...x.to_cook.map((t) => `c/${t.component_id}`)];
+    const before = new Set(lacks(k));
+    const fits = this.trial(changes, () => !offTarget(this.week(date, this.lookup()).days.find((d) => d.date === date)!.checks).length && lacks(this.calculate(this.lookup(), [])).every((key) => before.has(key)));
+    if (!fits) return null;
+    return {
+      changes,
+      lines: found.map(({ meal, item, amount }) => {
+        const box = meal.recipe.cooked?.[item.key];
+        // As on the scale: cooked grams, if all of it comes from a box.
+        const factor = box && isEnough(item.amount - box.basis_g, item.amount) ? box.cooked_g / box.basis_g : 1;
+        const [was, now] = [item.amount, amount].map((g) => formatAmount(Math.round(g * factor), item.unit)) as [string, string];
+        return { key: `${meal.id}/${item.key}`, meal: meal.role, food: meal.recipe.names[item.key] ?? item.key, was, now };
+      }),
+    };
   }
   /** What the app changed by itself on the last two days and can still be undone. */
   fixes(): { id: string; text: string; meals: string[] }[] {
@@ -1054,7 +1110,49 @@ export class Plan extends Tables {
     });
   }
 
-  private apply(changes: PlanChange[]): Applied[] {
+  /**
+   * A new meal, or one on another day, goes where its time or its role belongs: lunch before dinner. Meals have whole numbers as places,
+   * so what comes after it may have to make room. Done when it is saved, so a suggestion does not name meals that only move up.
+   */
+  private inPlace(changes: PlanChange[]): PlanChange[] {
+    const out = [...changes];
+    for (const [i, c] of changes.entries()) {
+      if (c.kind !== 'meal' || !c.data || c.data.position !== undefined) continue;
+      const old = this.read('meal', c.id!) as Meal | undefined;
+      const date = c.data.date ?? old?.date;
+      if (!date || old?.date === date) continue;
+      const clock = out.find((x) => x.kind === 'meal_time' && x.id === c.id)?.data as { time?: string | null } | null | undefined;
+      // A snack has no usual place: it goes last, as anything without a time.
+      const role = /snack/i.test(c.data.role ?? old?.role ?? '') ? '' : c.data.role ?? old?.role ?? '';
+      const time = clock?.time ?? (this.read('meal_time', c.id!) as MealTime | undefined)?.time ?? usualTime(role);
+      if (!time) continue;
+      // The day as it will be: without what leaves it, with what came before in this list.
+      const day = new Map(this.placed(date, c.id).map((p) => [p.id, p]));
+      for (const x of out) {
+        if ((x.kind !== 'meal' && x.kind !== 'task') || x === c) continue;
+        const d = x.data as { date?: string; position?: number; role?: string } | null;
+        const there = day.get(x.id!);
+        if (!d || (d.date && d.date !== date)) day.delete(x.id!);
+        else if (d.position !== undefined && (there || d.date === date)) day.set(x.id!, { time: null, role: d.role, ...there, id: x.id!, kind: x.kind, position: d.position });
+      }
+      const others = [...day.values()];
+      const at = placeFor(time, others);
+      const next = Math.min(...others.filter((o) => o.position > at).map((o) => o.position));
+      const position = Number.isInteger(at) ? at : Math.floor(at) + 1;
+      if (position >= next) for (const o of others) {
+        if (o.position < next) continue;
+        const n = out.findIndex((x) => x.kind === o.kind && x.id === o.id);
+        const moved = { position: o.position + 1 };
+        if (n >= 0) out[n] = { ...out[n]!, data: { ...out[n]!.data, ...moved } } as PlanChange;
+        else out.push({ kind: o.kind, id: o.id, base_version: this.read(o.kind, o.id)!.version, data: moved } as PlanChange);
+      }
+      out[i] = { ...c, data: { ...c.data, position } };
+    }
+    return out;
+  }
+
+  private apply(wanted: PlanChange[]): Applied[] {
+    const changes = this.inPlace(wanted);
     // A batch entered by mistake goes together with its boxes.
     const wrong = changes.filter((c) => c.kind === 'batch' && c.data === null).map((c) => c.id);
     const boxes = this.rows<Lot>('stock').filter((l) => wrong.includes(l.batch_id!) && !changes.some((c) => c.id === l.id)).map((l): PlanChange => ({ kind: 'stock', id: l.id, base_version: l.version, data: null }));
@@ -1250,10 +1348,10 @@ export class Plan extends Tables {
   }
 
   /** What already has a place on a day. */
-  private placed(date: string, except?: string): Placed[] {
+  private placed(date: string, except?: string): (Placed & { id: string; kind: 'meal' | 'task' })[] {
     // A snack has no usual place, so the time it was eaten counts.
-    return this.all(`SELECT m.id, m.position, m.role, t.time, CASE WHEN m.role LIKE '%snack%' THEN e.at END AS at FROM meals m LEFT JOIN meal_times t ON t.id = m.id AND t.deleted_at IS NULL LEFT JOIN meals_eaten e ON e.id = m.id AND e.deleted_at IS NULL WHERE m.date = ? AND m.deleted_at IS NULL
-      UNION ALL SELECT id, position, NULL, time, NULL FROM tasks WHERE date = ? AND deleted_at IS NULL`, date, date).filter((r) => r.id !== except).map(({ at, ...r }) => ({ ...r, time: r.time ?? (at && clockNow(new Date(at))) }) as Placed);
+    return this.all(`SELECT m.id, 'meal' AS kind, m.position, m.role, t.time, CASE WHEN m.role LIKE '%snack%' THEN e.at END AS at FROM meals m LEFT JOIN meal_times t ON t.id = m.id AND t.deleted_at IS NULL LEFT JOIN meals_eaten e ON e.id = m.id AND e.deleted_at IS NULL WHERE m.date = ? AND m.deleted_at IS NULL
+      UNION ALL SELECT id, 'task', position, NULL, time, NULL FROM tasks WHERE date = ? AND deleted_at IS NULL`, date, date).filter((r) => r.id !== except).map(({ at, ...r }) => ({ ...r, time: r.time ?? (at && clockNow(new Date(at))) }) as Placed & { id: string; kind: 'meal' | 'task' });
   }
 
   private checkMeal(m: MealData) {

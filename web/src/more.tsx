@@ -3,6 +3,7 @@ import type { PlanningView } from '../../server/plan.ts';
 import { useData } from './data.ts';
 import type { TalkData } from './talk.tsx';
 import { Link } from './nav.tsx';
+import { fitting } from './plan.tsx';
 import { Title } from './top.tsx';
 
 const Row = ({ to, name, note }: { to: string; name: string; note: string }) => (
@@ -12,7 +13,7 @@ const Row = ({ to, name, note }: { to: string; name: string; note: string }) => 
 export function MorePage() {
   const { data: planning } = useData<PlanningView>('planning');
   const { data: talk } = useData<TalkData>('talk');
-  const waiting = planning?.changes.length ?? 0;
+  const waiting = fitting(planning?.changes).length;
   return (
     <>
       <Title>More</Title>

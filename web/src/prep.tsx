@@ -3,8 +3,9 @@ import { useState } from 'preact/hooks';
 import type { PrepView } from '../../server/plan.ts';
 import { formatAmount, formatFood, tickOff } from '../../shared/amounts.ts';
 import { isDish, measure } from '../../shared/macros.ts';
-import { asOne, cookText, keyOfMain, mainItem, servingsFor, together, type Pick, type PrepRecipe, type ToCook, type Together } from '../../shared/prep.ts';
+import { asOne, cookText, lackOf, lessOf, toList, keyOfMain, mainItem, servingsFor, together, type Pick, type PrepRecipe, type ToCook } from '../../shared/prep.ts';
 import type { Task } from '../../shared/schema.ts';
+import { handsTime, wholeTime } from '../../shared/steps.ts';
 import { Cook, type Line } from './cook.tsx';
 import { ApiError, load, parseNumber, useData, useDraft, useLocal } from './data.ts';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
@@ -23,13 +24,12 @@ const chosenOf = (picks: Pick[], data: PrepView) => picks.flatMap((p) => {
   const recipe = data.components.find((c) => c.id === p.id);
   return recipe ? [{ recipe, g: p.g }] : [];
 });
-/** What is at home of a food, if that is not enough. */
-function missing(l: Together, data: PrepView): string {
-  if (!(l.food in data.home)) return 'not in your pantry';
-  if (data.empty.includes(l.food)) return 'empty';
-  const home = data.home[l.food];
-  if (home && home.amount < 0.5) return 'none left';
-  return home && home.unit === l.unit && home.amount < l.amount - 0.5 ? `only ${formatAmount(home.amount, home.unit)} at home` : '';
+/** "Takes about 45 min, 15 min of it work" */
+function Takes({ chosen }: { chosen: ReturnType<typeof chosenOf> }) {
+  const { steps } = asOne(chosen);
+  const [all, hands] = [wholeTime(steps), handsTime(steps)];
+  if (!all || hands === null) return <p class="quiet">How long it takes is not known: not every step says so.</p>;
+  return <p>Takes about <b>{Math.ceil(all)} min</b>{Math.ceil(hands) < Math.ceil(all) ? `, ${Math.ceil(hands)} min of it work` : ', all of it work'}</p>;
 }
 
 /** On the stock page: start one, or go back to it. */
@@ -59,6 +59,7 @@ function Choose({ data, task }: { data: PrepView; task?: Task }) {
   const [wrong, setWrong] = useState('');
   const [sure, setSure] = useState(false);
   const [starting, setStarting] = useState(false);
+  const { message, busy, changeUndo } = useChange('prep', 'kitchen');
   const back = task ? `/task/${task.id}` : '/stock';
 
   if (session.id && !starting) return (
@@ -107,10 +108,11 @@ function Choose({ data, task }: { data: PrepView; task?: Task }) {
   const wanted = data.components.filter((c) => suggested(c.id)).sort((a, b) => data.to_cook.indexOf(suggested(a.id)!) - data.to_cook.indexOf(suggested(b.id)!));
   const others = data.components.filter((c) => !wanted.includes(c));
   const count = Object.keys(picked).length;
-  const lacking = together(chosenOf(Object.entries(picked).map(([id, text]) => ({ id, g: parseNumber(text) ?? 0 })), data)).flatMap((l) => {
-    const lack = missing(l, data);
-    return lack ? [`${formatFood(l.amount, l.unit, l.food.startsWith('c/'))} ${l.name} (${lack})`] : [];
-  });
+  const chosen = chosenOf(Object.entries(picked).flatMap(([id, text]) => { const g = parseNumber(text); return g ? [{ id, g }] : []; }), data);
+  const list = toList(chosen, data.to_cook, data);
+  const lacking = together(chosen).flatMap((l) => { const lack = lackOf(l, data); return lack ? [{ l, lack, add: list.get(l.key) }] : []; });
+  const less = lessOf(chosen, data);
+  const onList = lacking.flatMap(({ add }) => add ?? []);
   return (
     <>
       <Back to={back} />
@@ -119,7 +121,15 @@ function Choose({ data, task }: { data: PrepView; task?: Task }) {
       <h2>Your plan needs</h2>
       {wanted.length ? <ul class="rows gather choose">{wanted.map(row)}</ul> : <p class="quiet">Nothing. Your boxes cover the planned meals.</p>}
       {others.length > 0 && <><h2 style={{ marginTop: '20px' }}>{wanted.length ? 'Something else' : 'Cook something anyway'}</h2><ul class="rows gather choose">{others.map(row)}</ul></>}
-      {lacking.length > 0 && <div class="ask"><p><b>Missing at home</b></p>{lacking.map((t) => <p key={t}>{t}</p>)}</div>}
+      {lacking.length > 0 && <div class="ask"><p><b>Missing at home</b></p>
+        {lacking.map(({ l, lack, add }) => <p key={l.key}>{formatFood(l.amount, l.unit, l.food.startsWith('c/'))} {l.name} ({lack.text}{!add && l.food.startsWith('i/') && ', on your list'})</p>)}
+        {message && <p class="bad" role="alert">{message}</p>}
+        <div class="confirm">
+          {less.length > 0 && <button onClick={() => setPicked({ ...picked, ...Object.fromEntries(less.map((c) => [c.recipe.id, String(c.g)])) })}>Cook less: {less.map((c) => `${formatFood(c.g, isDish(c.recipe) ? 'pc' : 'g', true)} ${isDish(c.recipe) ? c.recipe.title : c.recipe.names[mainItem(c.recipe).key]}`).join(', ')}</button>}
+          {onList.length > 0 && <button disabled={busy} onClick={() => changeUndo('On your shopping list', ...onList.map((add) => ({ kind: 'shopping' as const, id: newId(), data: { ...add, wanted: true, note: 'for cooking ahead' } })))}>Put on the list</button>}
+        </div>
+      </div>}
+      {chosen.length > 0 && <Takes chosen={chosen} />}
       {wrong && <p class="bad" role="alert">{wrong}</p>}
       {count > 0 ? <p><button class="primary start-cooking" onClick={begin}>{count > 1 ? `Start with ${count} foods` : 'Start cooking'}</button></p> : <p class="quiet">Tick what you want to cook.</p>}
     </>
@@ -149,9 +159,9 @@ export function PrepCook() {
   const sums = together(chosen);
   // What was weighed is already off the stock.
   const still = new Map(together(open).map((l) => [l.key, l]));
-  const lackOf = (key: string) => {
+  const lackAt = (key: string) => {
     const l = still.get(key);
-    return l ? missing(l, data) : '';
+    return (l && lackOf(l, data)?.text) ?? '';
   };
 
   /** The food that decides how much is cooked can be changed until it is weighed. Whoever corrects it has it in hand, so that ticks it off. */
@@ -162,7 +172,7 @@ export function PrepCook() {
   };
   const tick = (key: string) => () => setSession((now) => ({ ...now, used: tickOff(now.used, key) }));
   const lines: Line[] = sums.map((l) => ({
-    key: l.key, name: l.name, items: l.items, note: one ? undefined : l.for.join(' + '), lack: lackOf(l.key),
+    key: l.key, name: l.name, items: l.items, note: one ? undefined : l.for.join(' + '), lack: lackAt(l.key),
     amount: (l.items.length === 1 && scaled(l.items[0]!, l.name, tick(l.items[0]!))) || <b>{formatFood(l.amount, l.unit, l.food.startsWith('c/'))}</b>,
   }));
 
@@ -192,8 +202,8 @@ export function PrepCook() {
     })}
     amount={(i, used) => scaled(i.key, recipe.names[i.key]!, used) ?? <b>{itemAmount(recipe, i, 1)}</b>}
     below={(i) => {
-      const lack = !session.used[i.key]?.length && lackOf(sums.find((l) => l.items.includes(i.key))?.key ?? '');
-      return lack && <small class="note bad">{lack}</small>;
+      const lack = !session.used[i.key]?.length && lackAt(sums.find((l) => l.items.includes(i.key))?.key ?? '');
+      return lack && <small class="note bad">{recipe.names[i.key]}: {lack}</small>;
     }}
     stops={parts.flatMap((p, i) => (p.weigh ? [i] : []))}
     atStep={(index, last) => {

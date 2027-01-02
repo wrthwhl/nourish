@@ -11,8 +11,6 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.45 'Manrope Variable', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
 main { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px 130px; }
-/* While cooking the round button floats above the dock. */
-main:has(.cooking) { padding-bottom: 190px; }
 h1 { font: 700 1.6rem/1.15 var(--title); margin: 4px 0 14px; text-wrap: balance; }
 /* The opening screen, first the same as the one of Android: icon 192 px wide, in the middle. The text only comes when it takes long. */
 .start { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; }
@@ -202,6 +200,13 @@ small { font-size: 0.9rem; }
 .undo button, .undo a { flex: none; display: flex; align-items: center; min-height: 48px; padding: 0 8px; font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) { .undo { animation: none; } }
+/* While cooking Claude stands next to the buttons: floating above, it covered what was to be typed. */
+.dock:has(.cook-buttons) { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
+.dock:has(.cook-buttons) > * { flex-basis: 100%; }
+.dock:has(.cook-buttons) > #dock-slot { order: 1; flex: 1 1 0; min-width: 0; }
+.dock:has(.cook-buttons) > .claude { order: 2; flex: none; }
+/* One yellow button: what was weighed or typed has to be saved first. */
+body:has(.cooking form button.primary) .cook-buttons .primary { background: var(--card); color: inherit; border: 1px solid var(--line); }
 .cook-buttons { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
 .cook-buttons button { min-height: 68px; border-radius: 16px; font-weight: 700; font-size: 1.15rem; }
 .cook-buttons button:not(.primary) { background: var(--card); border: 1px solid var(--line); }
@@ -256,6 +261,7 @@ small { font-size: 0.9rem; }
 .danger { color: var(--bad); font-weight: 700; padding: 0 8px; }
 
 .pick button { width: 100%; min-height: 56px; padding: 8px 14px; text-align: left; font-weight: 700; }
+.dishes small { display: block; font-weight: 400; color: var(--mute); overflow-wrap: anywhere; }
 .center { display: grid; place-items: center; text-decoration: none; }
 a.link { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .days + .row { margin-top: 10px; justify-content: space-between; }
@@ -371,8 +377,9 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .confirm { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .confirm .name { line-height: 1.25; }
 .which { padding: 10px 14px; }
-.which .confirm { flex-wrap: wrap; }
+.which .confirm, .ask .confirm, .confirm.wrap { flex-wrap: wrap; }
 .confirm button:not(.link) { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 0 14px; font-weight: 700; }
+.confirm.wrap button:not(.link) { padding: 0 10px; }
 .confirm button[aria-pressed='true'] { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
 .ask { border-left: 3px solid var(--acc); padding-left: 12px; margin: 8px 0; }
 .end { text-align: right; }
@@ -437,8 +444,7 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 /* Cooked food: weighing and boxes */
 .ask .name small, .amount small { font-weight: 400; color: var(--mute); }
 .add-row { flex-wrap: wrap; }
-.weigh .field { flex-wrap: nowrap; }
-.weigh .field > span { flex: none; }
+.weigh .field > span { flex: none; min-width: 0; margin-left: auto; }
 .pot .field > span:first-child:not(:only-child) { flex: 1; min-width: 0; }
 .pot .field .link { display: block; padding: 0; min-height: 44px; }
 .pot summary { min-height: 44px; display: list-item; align-content: center; font-weight: 700; }
@@ -500,7 +506,7 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .new-steps li { margin-bottom: 6px; }
 
 /* Talking to Claude: the button in the menu, round while cooking, and the sheet. */
-.claude { position: absolute; right: max(14px, calc(50vw - 306px)); bottom: calc(100% + 14px); width: 56px; height: 56px; border-radius: 50%; background: var(--teal); color: var(--on-teal); box-shadow: 0 3px 12px rgb(0 0 0 / 0.28); display: grid; place-items: center; }
+.claude { position: relative; flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--teal); color: var(--on-teal); display: grid; place-items: center; }
 .claude svg { width: 30px; }
 .claude i { position: absolute; top: 1px; right: 1px; width: 16px; height: 16px; border-radius: 50%; background: var(--acc); border: 2px solid var(--bg); }
 .claude.thinking svg, .talk.thinking svg, .mic.listening { animation: breathe 1.4s ease-in-out infinite; }
@@ -528,3 +534,6 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .going i { display: block; height: 4px; margin-bottom: 4px; border-radius: 4px; background: var(--acc); transform-origin: 0 50%; animation: going linear both; }
 @keyframes going { to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .claude.thinking svg, .talk.thinking svg, .mic.listening { animation: none; } }
+
+.into .rows li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 10px 14px; }
+.into .name small { display: block; }

@@ -180,3 +180,87 @@ test('planned food cannot be deleted, past meals still calculate with deleted fo
   const { deleted } = plan.export();
   assert.deepEqual([deleted.recipes.map((r) => r.id), deleted.ingredients.map((i) => i.id)], [['cooked-lentils', 'egg-lentils'], ['egg']]);
 });
+
+test("what undoes Marco's own change comes back with it", () => {
+  const M = addDays(today(), 3);
+  plan.change([{ kind: 'meal', id: 'undo', data: { date: M, role: 'Lunch', recipe_id: 'egg-lentils', note: 'mine' } }, { kind: 'meal_time', id: 'undo', data: { time: '12:00' } }]);
+  const before = plan.meal('undo');
+  const same = () => { const m = plan.meal('undo'); return [m.date, m.position, m.servings, m.note, m.changes, m.time?.time]; };
+  const was = same();
+  plan.change(plan.change([{ kind: 'meal', id: 'undo', base_version: before.version, data: { date: addDays(M, 1), servings: 2, changes: [{ key: 'e', amount: 0 }] } }]));
+  assert.deepEqual(same(), was);
+  plan.change(plan.change([{ kind: 'meal', id: 'undo', base_version: plan.meal('undo').version, data: null }]));
+  assert.deepEqual(same(), was, 'a removed meal is back, with its time');
+  const late = plan.change([{ kind: 'meal', id: 'undo', base_version: plan.meal('undo').version, data: { note: 'other' } }]);
+  plan.change([{ kind: 'meal', id: 'undo', base_version: plan.meal('undo').version, data: { note: 'newer' } }]);
+  assert.throws(() => plan.change(late), /changed meanwhile/);
+  plan.change(plan.change([{ kind: 'day', id: M, data: { type: 'gym' } }]));
+  assert.equal(plan.week(M).days.find((d) => d.date === M)!.type, null);
+});
+
+test('a meal goes where it belongs in the day', () => {
+  const [A, B] = [addDays(today(), 10), addDays(today(), 11)];
+  const names = (date: string) => { const d = plan.week(date).days.find((x) => x.date === date)!; return [...d.meals.map((m) => ({ n: m.role, p: m.position })), ...d.tasks.map((t) => ({ n: t.title, p: t.position }))].sort((a, b) => a.p - b.p).map((x) => x.n); };
+  const meal = (id: string, date: string, role: string, more = {}) => ({ kind: 'meal', id, data: { date, role, ...more } });
+  plan.change([meal('p1', A, 'Breakfast'), meal('p2', A, 'Dinner')]);
+  plan.change([meal('p3', A, 'Lunch')]);
+  assert.deepEqual(names(A), ['Breakfast', 'Lunch', 'Dinner']);
+  plan.change([{ kind: 'task', id: 'pt', data: { date: A, title: 'Thaw', time: '13:00' } }]);
+  plan.change([meal('p4', B, 'Lunch'), meal('p5', B, 'Dinner')]);
+  const back = plan.change([{ kind: 'meal', id: 'p4', base_version: 1, data: { date: A } }]);
+  assert.deepEqual(names(A), ['Breakfast', 'Lunch', 'Lunch', 'Thaw', 'Dinner']);
+  plan.change(back);
+  assert.deepEqual([names(A), names(B)], [['Breakfast', 'Lunch', 'Thaw', 'Dinner'], ['Lunch', 'Dinner']]);
+  plan.change([meal('p6', A, 'Something')]);
+  assert.equal(names(A).at(-1), 'Something', 'a name that says no time goes last');
+  plan.change([meal('p7', B, 'Something'), { kind: 'meal_time', id: 'p7', data: { time: '15:00' } }]);
+  assert.deepEqual(names(B), ['Lunch', 'Something', 'Dinner'], 'its own time counts');
+  const c = plan.propose([meal('p8', B, 'Breakfast')], 'More to eat', false);
+  assert.deepEqual(c.meals.map((m) => m.id), ['p8'], 'a suggestion only names the new meal');
+  plan.resolve(c.id, 'accept');
+  assert.deepEqual(names(B), ['Breakfast', 'Lunch', 'Something', 'Dinner']);
+});
+
+test('dishes say what they bring and whether their food is free', () => {
+  const M = addDays(today(), 2);
+  const at = `${addDays(today(), -1)}T08:00:00.000Z`;
+  const find = (date: string, instead?: string) => plan.dishes(date, instead).find((d) => d.id === 'egg-lentils')!;
+  assert.deepEqual(plan.dishes(M).map((d) => d.id), ['egg-lentils'], 'components are no dish');
+  const nothing = find(M);
+  assert.deepEqual([nothing.missing, nothing.unsure], [[], ['Egg', 'Beluga lentils']], 'never counted is not the same as missing');
+  assert.equal(Math.round(nothing.macros.totals.kcal), 330);
+  plan.change([
+    { kind: 'stock', id: 'de', data: { ingredient_id: 'egg', amount: 3, unit: 'pc', place: 'fridge', counted_at: at } },
+    { kind: 'stock', id: 'dl', data: { ingredient_id: 'lentils', amount: 500, unit: 'g', place: 'cupboard', counted_at: at } },
+  ]);
+  assert.deepEqual([find(M).missing, find(M).unsure], [[], []], 'dry lentils are enough, they can be cooked');
+  plan.change([{ kind: 'meal', id: 'taken', data: { date: M, role: 'Dinner', recipe_id: 'egg-lentils' } }]);
+  assert.deepEqual(find(M).missing, ['Egg'], 'two of three eggs are for the other meal');
+  assert.deepEqual(find(M, 'taken').missing, [], 'unless it goes');
+  assert.equal(plan.meal('taken').date, M, 'asking changes nothing');
+  plan.change([{ kind: 'stock', id: 'de', base_version: 1, data: { amount: 10, use_by: addDays(today(), 1) } }]);
+  assert.deepEqual(find(M, 'taken').missing, ['Egg'], 'past their date by then');
+});
+
+test('small changes bring a day into its targets, but nothing has to be bought for them', () => {
+  const M = addDays(today(), 2);
+  const at = `${addDays(today(), -1)}T08:00:00.000Z`;
+  const of = () => plan.week(M).days.find((d) => d.date === M)!;
+  plan.change([
+    { kind: 'meal', id: 'l', data: { date: M, role: 'Lunch', items: [item('l', 'lentils', 100, 'g', 'dry')] } },
+    { kind: 'day', id: M, data: { type: 'rest' } },
+    { kind: 'stock', id: 'dl', data: { ingredient_id: 'lentils', amount: 100, unit: 'g', place: 'cupboard', counted_at: at } },
+  ]);
+  const has = of().macros.totals.kcal;
+  const aim = (kcal_min: number | null, kcal_max: number | null) => plan.change([{ kind: 'target', id: `rest/${today()}`, ...(plan.targets().length && { base_version: plan.targets()[0]!.version }), data: { kcal_min, kcal_max } }]);
+  aim(Math.round(has * 1.04), null);
+  assert.equal(plan.balance(M), null, 'only 100 g are there');
+  plan.change([{ kind: 'stock', id: 'dl', base_version: 1, data: { amount: 500 } }]);
+  const more = plan.balance(M)!;
+  assert.deepEqual(more.lines.map((l) => [l.meal, l.food, l.was, l.now]), [['Lunch', 'Beluga lentils', '100 g', '105 g']]);
+  assert.equal(of().meals[0]!.version, 1, 'asking changes nothing');
+  plan.change(more.changes);
+  assert.deepEqual([of().checks[0]!.state, plan.balance(M)], ['ok', null]);
+  aim(null, Math.round(has * 0.5));
+  assert.equal(plan.balance(M), null, 'too far off for small changes');
+});

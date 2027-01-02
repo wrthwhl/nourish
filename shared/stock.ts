@@ -31,6 +31,8 @@ export type Food = {
   component: { basis: 'dry' | 'raw'; freezer: boolean; dish: boolean } | null;
   /** Cooked grams, when every box comes from a weighed batch. */
   cooked_left: number | null;
+  /** What one weighs, for food bought by the piece. Then it is shown in pieces, as on the shopping list. */
+  piece_g: number | null;
   /** Its packs need no date. `version` of the ingredient, to change that. */
   undated: { id: string; version: number } | null;
   /** Without emergency packs. null when there is only a level. */
@@ -574,7 +576,7 @@ export function kitchen(input: KitchenInput): Kitchen {
       key, ingredient_id: mine[0]!.ingredient_id, component_id: mine[0]!.component_id, component: component(mine[0]!.component_id), name: name(key),
       // An empty pack only matters when there is no other.
       lots: views.some((l) => l.left !== 0) ? views.filter((l) => l.left !== 0) : views.slice(-1),
-      undated: undatedFood(key),
+      undated: undatedFood(key), piece_g: ingredient(key)?.pack_g ? null : ingredient(key)?.g_per_pc ?? null,
       cooked_left: there.length && there.every((l) => l.cooked_left !== null) ? there.reduce((n, l) => n + l.cooked_left!, 0) : null,
       left, if_eaten: differs(left, total(key, maybe.left)), needed: sum(next.needs.get(key) ?? [], key),
       short: past.missing.has(key), unclear: [...past.unclear].filter(([k]) => k.startsWith(`${key}/`)).map(([, u]) => `${mealTitle(u.meal, look)}: ${formatFood(u.amount, u.unit, key.startsWith('c/'))}, ${u.reason}`),
