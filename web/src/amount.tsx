@@ -1,5 +1,5 @@
 // The amounts of one planned meal: changed the same way on its page and while cooking. They never change the recipe.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import type { MealView } from '../../server/plan.ts';
 import { formatAmount } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
@@ -9,6 +9,7 @@ import { parseNumber, useDraft } from './data.ts';
 import { weekPath } from './nav.tsx';
 import { amountText, useChange } from './plan.tsx';
 import { itemAmount } from './recipe.tsx';
+import { typeHere } from './typing.ts';
 
 export const plainKey = (key: string) => key.replace(/^added_/, '');
 
@@ -38,9 +39,6 @@ type Save = (key: string, amount: number | null) => Promise<boolean>;
 /** Shows the amount. A tap opens it for typing. `used`: an amount was typed and saved, so the food is in the pan. */
 export function MealAmount({ meal, item, pan, save, used }: { meal: MealView; item: Item; /** More than that is in the pan. */ pan?: number; save: Save; used?: () => void }) {
   const [draft, setDraft] = useDraft<string | undefined>(`meal/${meal.id}/${item.key}`, undefined);
-  const input = useRef<HTMLInputElement>(null);
-  const editing = draft !== undefined;
-  useEffect(() => input.current?.select(), [editing]);
   const original = meal.from_recipe[item.key];
   const out = item.amount === 0;
   // Typed as it is on the scale: cooked grams, if all of it comes from a weighed box.
@@ -60,7 +58,7 @@ export function MealAmount({ meal, item, pan, save, used }: { meal: MealView; it
       const n = parseNumber(draft);
       if (n !== null && n !== undefined) void done(factor !== 1 && n === +(item.amount * factor).toFixed(0) ? item.amount : +(n / factor).toFixed(2)).then((ok) => ok && n > 0 && used?.());
     }}>
-      <input class="number" inputMode="decimal" ref={input} aria-label={`Amount in ${unit}${factor === 1 ? '' : ' cooked'}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {unit}{factor === 1 ? '' : ' cooked'}
+      <input class="number" inputMode="decimal" ref={typeHere} aria-label={`Amount in ${unit}${factor === 1 ? '' : ' cooked'}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {unit}{factor === 1 ? '' : ' cooked'}
       <button class="primary">Save</button>
       {!out && <button type="button" class="link" onClick={() => done(0)}>{isAdded(item.key) ? 'Remove' : 'Leave out'}</button>}
       {original !== undefined && <button type="button" class="link" onClick={() => done(null)}>As in recipe</button>}
@@ -72,8 +70,6 @@ export function MealAmount({ meal, item, pan, save, used }: { meal: MealView; it
 /** How much goes into a pot that is for later meals too. Grams of its main ingredient, the rest follows. */
 export function PotAmount({ name, text, amount, used, save }: { name: string; text: string; amount: number; used: () => void; save: (g: number) => void }) {
   const [draft, setDraft] = useState<string>();
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.select(), [draft === undefined]);
   if (draft === undefined) return <button class="amount" aria-label={`Change amount of ${name}`} onClick={() => setDraft(String(+amount.toFixed(1)))}>{text}</button>;
   return (
     <form class="amount-form" onSubmit={(e) => {
@@ -84,7 +80,7 @@ export function PotAmount({ name, text, amount, used, save }: { name: string; te
       used();
       setDraft(undefined);
     }}>
-      <input class="number" inputMode="decimal" ref={input} aria-label="Amount in g, for the whole pot" value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> g
+      <input class="number" inputMode="decimal" ref={typeHere} aria-label="Amount in g, for the whole pot" value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> g
       <button class="primary">Save</button>
       <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
     </form>

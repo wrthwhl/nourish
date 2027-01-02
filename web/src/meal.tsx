@@ -21,6 +21,7 @@ import { openTalk, type TalkData } from './talk.tsx';
 import { MealTimeCard } from './task.tsx';
 import { Back, Dishes, NoteCard, longDate, onDay, useChange, withArticle } from './plan.tsx';
 import { StepText, itemAmount, madeFrom, shareOf, shortName, type Progress, type Rest, type Update } from './recipe.tsx';
+import { typeHere } from './typing.ts';
 import { WeighCard, Weighed } from './weigh.tsx';
 import { Boxes } from './boxes.tsx';
 import { Fixes } from './fixes.tsx';
@@ -343,7 +344,7 @@ function AddFood({ meal, save, close }: { meal: MealView; save: (item: MealData[
           <p><b>{food.name}</b>{food.component && by && !dish && !inBox(food) && <span class="quiet"> · {by.state} weight</span>} <button type="button" class="link" onClick={() => setFood(undefined)}>Other</button></p>
           {inBox(food) && by && !dish && <div class="choice" role="group" aria-label="Weighed"><button type="button" aria-pressed={cooked} onClick={() => setCooked(true)}>Cooked weight</button><button type="button" aria-pressed={!cooked} onClick={() => setCooked(false)}>{by.state === 'dry' ? 'Dry' : 'Raw'} weight</button></div>}
           <div class="row">
-            <input class="number" inputMode="decimal" aria-label="Amount" autoFocus value={amount} onInput={(e) => setAmount(e.currentTarget.value)} />
+            <input class="number" inputMode="decimal" aria-label="Amount" ref={typeHere} value={amount} onInput={(e) => setAmount(e.currentTarget.value)} />
             {dish ? 'portions' : <select aria-label="Unit" value={unit} onChange={(e) => setUnit(e.currentTarget.value as Unit)}>{food.units.map((u) => <option key={u}>{u}</option>)}</select>}
             <button class="primary">Add</button><button type="button" class="link" onClick={close}>Cancel</button>
           </div>
@@ -351,7 +352,7 @@ function AddFood({ meal, save, close }: { meal: MealView; save: (item: MealData[
         </form>
       ) : (
         <>
-          <input class="search" type="search" placeholder="Search" aria-label="Search ingredients" autoFocus value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
+          <input class="search" type="search" placeholder="Search" aria-label="Search ingredients" ref={typeHere} value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
           {found.length > 0 && <ul class="rows pick">{found.map((f) => <li key={f.id}><button onClick={() => pick(f)}>{f.name}{f.component && <small class="quiet"> component</small>}</button></li>)}</ul>}
           {q && !found.length && <p class="quiet">Nothing found. You can add it with its values in a chat with Claude.</p>}
           <button class="link" onClick={close}>Cancel</button>

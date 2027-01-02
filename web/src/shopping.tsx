@@ -1,5 +1,5 @@
 // What to buy: what planned meals need minus the stock, staples running low, and extras.
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { IngredientView } from '../../server/db.ts';
 import type { KitchenView } from '../../server/plan.ts';
 import { PLACES, type Place } from '../../shared/schema.ts';
@@ -16,6 +16,7 @@ import { openTalk, type TalkData } from './talk.tsx';
 import { forget, parseNumber, send, useData, useLocal } from './data.ts';
 import { Suggestions, newId, onDay, shortDate, useChange } from './plan.tsx';
 import { Fixes } from './fixes.tsx';
+import { typeHere } from './typing.ts';
 import { NoMealYet, useLater } from './unplanned.tsx';
 import { PLACE, Pick, Tabs, amount, mealText, swissDay } from './stock.tsx';
 
@@ -258,6 +259,8 @@ function BoughtForm({ lines: now, got: first, kitchen, ends, reload, close }: { 
   const [note, setNote] = useState('');
   /** Rows that are being changed. */
   const [open, setOpen] = useState<string[]>([]);
+  /** The amount that was just tapped. Fields that are open by themselves do not bring up the keyboard. */
+  const tapped = useRef<string | undefined>(undefined);
   const set = (key: string, t: Partial<Typed>) => setTyped({ ...typed, [key]: { ...typed[key]!, ...t } });
   const rows: Row[] = [...lines, ...more];
   const bought = rows.filter((r) => got.includes(r.key));
@@ -338,12 +341,12 @@ function BoughtForm({ lines: now, got: first, kitchen, ends, reload, close }: { 
               <button type="button" class={`tick ${on}`} role="checkbox" aria-checked={on} aria-label={`Bought: ${r.name}`} onClick={() => setGot(on ? got.filter((k) => k !== r.key) : [...got, r.key])}>{on && '✓'}</button>
               <div class="line">
                 <span class={`name ${on ? '' : 'quiet'}`}><b>{r.name}</b><small>{!on ? 'Not bought' : !r.ingredient_id ? 'Comes off the list' : leveled(r) ? 'Marked as “have it”' : PLACE[t.place]}{on && from.length > 0 && ` · ${from.map((p) => p.text).join(', ')}`}</small></span>
-                {on && counts && !shown && <button type="button" class="amount" aria-label={`Change ${r.name}, ${amount({ amount: n!, unit: t.unit })}`} onClick={() => setOpen([...open, r.key])}>{amount({ amount: n!, unit: t.unit })}</button>}
+                {on && counts && !shown && <button type="button" class="amount" aria-label={`Change ${r.name}, ${amount({ amount: n!, unit: t.unit })}`} onClick={() => { tapped.current = r.key; setOpen([...open, r.key]); }}>{amount({ amount: n!, unit: t.unit })}</button>}
               </div>
             </div>
             {shown && (
               <div class="row">
-                <input class="number" inputMode="decimal" placeholder="?" aria-label={`Amount of ${r.name}`} value={t.text} onFocus={(e) => { setOpen([...open, r.key]); e.currentTarget.select(); }} onInput={(e) => set(r.key, { text: e.currentTarget.value })} />
+                <input class="number" inputMode="decimal" placeholder="?" aria-label={`Amount of ${r.name}`} value={t.text} ref={(el) => { if (el && tapped.current === r.key) { tapped.current = undefined; typeHere(el); } }} onFocus={(e) => { setOpen([...open, r.key]); e.currentTarget.select(); }} onInput={(e) => set(r.key, { text: e.currentTarget.value })} />
                 <select aria-label="Unit" value={t.unit} onChange={(e) => set(r.key, { unit: e.currentTarget.value as 'g' | 'pc' })}><option>g</option><option>pc</option></select>
                 <select aria-label="Place" value={t.place} onChange={(e) => set(r.key, { place: e.currentTarget.value as Place })}>{PLACES.map((p) => <option key={p} value={p}>{PLACE[p]}</option>)}</select>
                 {from.length === 1 && <button type="button" class="link" onClick={() => say(from[0]!, undefined)}>Wrong food</button>}
@@ -402,7 +405,7 @@ function PasteReceipt({ read, busy, close }: { read: (text: string) => Promise<v
   const [reading, setReading] = useState(false);
   return (
     <section class="card">
-      <label class="field wide">Text of the receipt<textarea rows={6} value={text} autoFocus onInput={(e) => setText(e.currentTarget.value)} /></label>
+      <label class="field wide">Text of the receipt<textarea rows={6} value={text} ref={typeHere} onInput={(e) => setText(e.currentTarget.value)} /></label>
       <p class="quiet">Only the names of products leave your phone. Shop, card, customer number and prices stay here.</p>
       <div class="row">
         <button type="button" class="primary" disabled={busy || reading || !text.trim()} onClick={async () => { setReading(true); await read(text); setReading(false); }}>{reading ? 'Reading…' : 'Read receipt'}</button>

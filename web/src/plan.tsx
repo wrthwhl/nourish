@@ -16,6 +16,7 @@ import { NUTRIENT, NotCounted } from './macros.tsx';
 import { ConfirmCard, Yesterday } from './confirm.tsx';
 import { MealList, entriesOf, type Entry } from './meals.tsx';
 import { LoggedLater } from './offline.tsx';
+import { typeHere } from './typing.ts';
 import { withWaiting } from './waiting.ts';
 import { StepText } from './recipe.tsx';
 import { offerUndo } from './undo.tsx';
@@ -293,7 +294,7 @@ export function NoteCard({ field, title, value, save }: { field: string; title: 
           e.preventDefault();
           if (draft === value || (await save(draft))) setDraft(undefined);
         }}>
-          <textarea aria-label={title} rows={Math.max(3, Math.ceil(draft.length / 38))} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} />
+          <textarea ref={typeHere} aria-label={title} rows={Math.max(3, Math.ceil(draft.length / 38))} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} />
           <button class="primary">Save</button> <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
         </form>
       )}
