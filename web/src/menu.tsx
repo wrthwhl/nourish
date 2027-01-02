@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { WeekView } from '../../server/plan.ts';
 import { fullness } from '../../shared/bowl.ts';
 import { dayMacros, today } from '../../shared/plan.ts';
+import { takenByKind } from '../../shared/supplements.ts';
 import { Bowl } from './bowl.tsx';
 import { useShared } from './data.ts';
 import { Link, weekPath } from './nav.tsx';
@@ -33,6 +34,8 @@ export function Menu({ path, claude }: { path: string; claude?: ComponentChildre
   const data = useShared<WeekView>(weekPath(date));
   const day = data && withWaiting(data).days.find((d) => d.date === date);
   const level = day && fullness(dayMacros(day.meals.filter((m) => m.eaten?.status === 'eaten').map((m) => m.macros)), day.target);
+  const leaves = takenByKind(day?.take ?? []);
+  const toTake = [...new Set((day?.take ?? []).filter((d) => d.at && !d.intake).map((d) => (d.medicine ? 'medicines' : 'supplements')))];
   // The first level is just there. Only what is eaten from then on moves it.
   const before = useRef<number | null>(null);
   useEffect(() => { before.current = level ?? null; }, [level]);
@@ -47,7 +50,7 @@ export function Menu({ path, claude }: { path: string; claude?: ComponentChildre
     <nav>
       <Link to="/plan" aria-current={current('plan')}>{CALENDAR}Plan{waiting > 0 && section !== 'plan' && section !== 'suggestions' && <span class="dot" role="img" aria-label={`, ${waiting} suggested`}>{waiting}</span>}</Link>
       <Link to="/stock" aria-current={current('pantry')}>{JAR}Pantry</Link>
-      <Link class="today" to={`/day/${date}`} aria-current={current('today')}>{/* Full like its picture as long as nothing is known. */}<Bowl level={level ?? 1} moves={moves} />Today</Link>
+      <Link class="today" to={`/day/${date}`} aria-label={toTake.length ? `Today, ${toTake.join(' and ')} still to take` : undefined} aria-current={current('today')}>{/* Full like its picture as long as nothing is known. */}<Bowl level={level ?? 1} moves={moves} leaves={leaves} />Today</Link>
       {claude ?? <Link to="/recipes" aria-current={current('recipes')}>{BOOK}Recipes</Link>}
       <Link to="/more" aria-current={current('more')}>{DOTS}More</Link>
     </nav>

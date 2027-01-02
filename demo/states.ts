@@ -104,12 +104,20 @@ const planned = (plan: Plan, d: Day) => {
   plan.propose(plan.fit(day).changes, 'A gym day with chicken and rice after training', false);
 };
 
+/** Made up, no real products. */
+const toTake = (plan: Plan, d: Day) => {
+  const made = (id: string, name: string, medicine: boolean, time: string): PlanChangeInput => ({ kind: 'supplement', id, data: { name, medicine, amount: 1, unit: 'tablet', timing: 'time', time, from_date: d(0) } });
+  plan.change([made('example-medicine', 'Example medicine', true, '09:00'), made('example-vitamin', 'Example vitamin', false, '20:00')]);
+  plan.change([{ kind: 'intake', id: `example-medicine/${d(0)}`, data: { status: 'taken' } }]);
+};
+
 export const STATES: Record<string, State> = {
   today: { about: 'The evening of a day, dinner is still to come', path: '/' },
   week: { about: 'The plan of a week, with two suggestions', path: '/plan', fill: suggested },
   suggestions: { about: 'All suggestions on their own page', path: '/suggestions', fill: suggested },
   day: { about: 'One day of the plan', path: (d) => `/day/${d(1)}` },
   planned: { about: 'A whole day suggested by Claude, with amounts that fit the targets', path: (d) => `/day/${d(7)}`, fill: planned, then: async () => (await until(() => document.querySelector<HTMLElement>('.days-beside > :not([inert]) .day-line summary'))).click() },
+  leaves: { about: 'One of two things to take is ticked, so one leaf of the bowl is pale', path: '/', fill: toTake },
   add: { about: 'Choosing a dish for a new meal', path: (d) => `/day/${d(1)}/new` },
   amount: { about: 'Changing an amount of a meal', path: (d) => `/meal/${d(1)}-lunch`, then: () => tap('80 g') },
   targets: { about: 'Targets and planning rules', path: '/targets' },
