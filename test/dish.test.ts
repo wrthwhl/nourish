@@ -200,3 +200,32 @@ test('an amount needs a food that can be stored, goes with its recipe and surviv
   plan.change([{ kind: 'task', id: 'pot', base_version: plan.task('pot').version, data: { recipe_id: 'cooked-lentils' } }]);
   assert.equal(plan.task('pot').cook, null);
 });
+
+test('a task that turns cooked food from a box into something else keeps it for itself', () => {
+  have('chicken', 300);
+  have('beans', 80);
+  cook(2, 1000);
+  food('dough', 300, 'as_sold');
+  have('dough', 400);
+  store.saveRecipe({
+    id: 'pies', title: 'Pies', base_servings: 8, component: { basis: 'raw', main_item: 'd', dish: true, fridge_days: 2, freezer: true, thaw: '', reheat: '' },
+    items: [{ key: 'd', ingredient_id: 'dough', amount: 400, unit: 'g' }, portion(2)], steps: [{ title: 'Fill', text: 'Fill {d} with {chili}', phase: 'batch' }],
+  }, null);
+  const asked = () => plan.kitchen().unplanned.filter((u) => u.item.component_id === 'chili').length;
+  const fill = (data: object | null) => plan.change([{ kind: 'task', id: 'fill', base_version: plan.task('fill').version, data }]);
+  plan.change([{ kind: 'task', id: 'fill', data: { date: T, title: 'Fill and freeze 8 pies' } }]);
+  assert.equal(asked(), 1, 'a task that is only text says nothing about food');
+  fill({ recipe_id: 'pies', cook: 8 });
+  assert.deepEqual([asked(), plan.ahead().unplanned.some((u) => u.item.component_id === 'chili'), buy()], [0, false, {}]);
+  fill({ status: 'dropped' });
+  assert.equal(asked(), 1, 'not needed');
+  fill({ status: 'open', date: addDays(T, -1) });
+  assert.equal(asked(), 1, 'its day is over');
+  fill({ date: addDays(T, 4) });
+  assert.equal(asked(), 1, 'too late for the box');
+  fill({ date: T });
+  assert.equal(asked(), 0);
+  plan.weighed({ component_id: 'pies', basis_g: 8, cooked_g: 1400, boxes: [{ cooked_g: 1400, place: 'freezer' }] });
+  fill({ status: 'done' });
+  assert.deepEqual([left('c/chili') ?? 0, left('i/dough') ?? 0, left('c/pies'), found('c/pies')!.lots[0]!.place, asked()], [0, 0, 8, 'freezer', 0]);
+});
