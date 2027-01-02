@@ -367,6 +367,10 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 ## What came out of the planning review (Marco, Jan 2)
 - [x] The week is one view: the two main meals of each day with a sign for lunch or dinner, all four values below (grey up to 5% off, orange up to 10%, red above), gym or rest as a sign. Days that are over are one line. A swipe turns the week (tried with simulated touches)
 - [x] With the phone turned sideways the week is a table with breakfast, lunch and dinner
+- [x] On a day signs stand for breakfast, lunch, dinner, snack and the like, and for kcal and protein. Breakfast, lunch and dinner change hands when a meal is moved
+- [x] Gym or rest is a button with a sign next to the title. A tap offers the other kind, no more holding
+- [x] Hold a meal to move it, the handle is gone. It is still there for the keyboard and screen readers (tried with simulated touches)
+- [x] The day total shows in the same colors as the week how far a value is off
 
 ## Missing dates in one list (story 26, Jan 1)
 - [x] The pantry says how many dates are missing. The list has every pack without one: what came today first, then the fridge, then the rest. Each date is saved at once, with Undo

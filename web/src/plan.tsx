@@ -1,5 +1,6 @@
 // The week and the day: what is planned, how it adds up, and what Claude suggests.
 import { whyOff } from '../../shared/fit.ts';
+import { levelOf } from '../../shared/week.ts';
 import { Title, Turn } from './top.tsx';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -8,7 +9,7 @@ import type { Dish } from '../../shared/dishes.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { TARGETS, addDays, today, type MealMacros, dayMacros, offTarget } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
-import { barOf, clockNow, doneText, howText, inShort, missingText, nextMeal, placeInDay, toBuyText } from '../../shared/today.ts';
+import { barOf, clockNow, doneText, howText, inShort, missingText, nextMeal, placeInDay, rolesInOrder, toBuyText } from '../../shared/today.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { ApiError, NEEDS, isOffline, post, reloadShown, send, useData, useDraft, useNet } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
@@ -24,6 +25,7 @@ import { LateTasks } from './task.tsx';
 import { RestOf } from './along.tsx';
 import { NextMore, SoFar, ThawRow, TonightRow, useAhead } from './today.tsx';
 import { WeekList, WeekTable, useTurned } from './week.tsx';
+import { KindSign, ValueSign } from './signs.tsx';
 import { Fixes } from './fixes.tsx';
 import { UseUp, useToUse } from './unplanned.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
@@ -175,12 +177,16 @@ export function DayPage({ date, turn }: { date: string; turn?: (by: 1 | -1) => v
   const list = folded ? entries.filter((e) => !isDone(e)) : entries;
   const reorder = (from: number, to: number, time?: string) => {
     const order = entries.toSpliced(from, 1).toSpliced(to, 0, entries[from]!);
-    return changeUndo(`Moved: ${entries[from]!.title}`, ...order.flatMap((e, i): PlanChangeInput[] => {
+    const meals = order.flatMap((e) => e.meal ?? []);
+    const roles = new Map(rolesInOrder(meals).map((role, i) => [meals[i]!.id, role]));
+    const renamed = entries[from]!.meal && roles.get(entries[from]!.id) !== entries[from]!.meal!.role;
+    return changeUndo(`Moved: ${entries[from]!.title}${renamed ? `, now ${roles.get(entries[from]!.id)!.toLowerCase()}` : ''}`, ...order.flatMap((e, i): PlanChangeInput[] => {
       const position = i + 1;
+      const role = roles.get(e.id);
       const timed = e === entries[from] ? time : undefined;
       if (e.task) return e.position === position && !timed ? [] : [{ kind: 'task', id: e.id, base_version: e.task.version, data: { position, ...(timed && { time: timed }) } }];
       return [
-        ...(e.position === position ? [] : [{ kind: 'meal' as const, id: e.id, base_version: e.meal.version, data: { position } }]),
+        ...(e.position === position && role === e.meal.role ? [] : [{ kind: 'meal' as const, id: e.id, base_version: e.meal.version, data: { position, ...(role !== e.meal.role && { role }) } }]),
         ...(timed ? [{ kind: 'meal_time' as const, id: e.id, base_version: e.meal.time!.version, data: { time: timed } }] : []),
       ];
     }));
@@ -202,9 +208,9 @@ export function DayPage({ date, turn }: { date: string; turn?: (by: 1 | -1) => v
   return (
     <>
       {!now && <Back to={`/plan/${week.from}`} />}
-      <Turn what="Day" turn={turn} before={`/day/${addDays(date, -1)}`} after={`/day/${addDays(date, 1)}`} title={now ? 'Today' : longDate(date)} small={now ? shortDate(date) : undefined}>{now && day.type && type}</Turn>
+      <Turn what="Day" turn={turn} before={`/day/${addDays(date, -1)}`} after={`/day/${addDays(date, 1)}`} title={now ? 'Today' : longDate(date)} small={now ? shortDate(date) : undefined}>{day.type && type}</Turn>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
-      {!(now && day.type) && type}
+      {!day.type && type}
       {message && <p class="bad" role="alert">{message}</p>}
       {now && day.meals.length > 0 && <SoFar day={day} />}
       {now && <Yesterday meals={week.open} reload={[path]} />}
@@ -227,7 +233,7 @@ export function DayPage({ date, turn }: { date: string; turn?: (by: 1 | -1) => v
       {done.length > 0 && <p class="done-line"><button class="link" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole && 'Hide '}{doneText(done.map((e) => (e.task ? e.task.status : e.meal!.eaten!.status)))}</button></p>}
       <MealList entries={list} next={now ? { id: next?.id, more: next && <NextMore meal={next} takes={ahead?.takes?.[next.id]} /> } : undefined} more={[...(ahead?.evening ?? []).map((t) => <TonightRow key={t.key} tonight={t} />), ...(ahead?.thaw ?? []).map((t) => <ThawRow key={t.lot_id} thaw={t} reload={path} />)]} reload={path} confirm={date <= today()} busy={sending}
         move={(from, to) => { const at = placeInDay(entries.map((e) => e.id), list.map((e) => e.id), from, to); return move(at.from, at.to); }}
-        info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'}{m.eaten.version === 0 && ', not sent yet'} · </b>}{shown(m.macros, 'kcal')} kcal · {shown(m.macros, 'protein_g')} g protein{!m.eaten && m.id !== next?.id && ahead?.how[m.id] && ` · ${howText(ahead.how[m.id]!, m.time?.start_min, ahead.takes?.[m.id])}`}{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}{!m.eaten && missingText(ahead?.lacks[m.id]).map((t) => <span class="note bad" key={t}>{t}</span>)}{!m.eaten && toBuyText(ahead?.lacks[m.id], '', onDay).map((t) => <span class="note" key={t}>{t}</span>)}{!m.eaten && ahead?.late.find((l) => l.meal_id === m.id)?.foods.map((f) => <span class="note" key={f.name}>{f.name} is past its date by then</span>)}</>}
+        info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'}{m.eaten.version === 0 && ', not sent yet'} · </b>}<span class="of-value"><ValueSign n="kcal" /> {shown(m.macros, 'kcal')}</span> · <span class="of-value"><ValueSign n="protein_g" /> {shown(m.macros, 'protein_g')} g</span>{!m.eaten && m.id !== next?.id && ahead?.how[m.id] && ` · ${howText(ahead.how[m.id]!, m.time?.start_min, ahead.takes?.[m.id])}`}{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}{!m.eaten && missingText(ahead?.lacks[m.id]).map((t) => <span class="note bad" key={t}>{t}</span>)}{!m.eaten && toBuyText(ahead?.lacks[m.id], '', onDay).map((t) => <span class="note" key={t}>{t}</span>)}{!m.eaten && ahead?.late.find((l) => l.meal_id === m.id)?.foods.map((f) => <span class="note" key={f.name}>{f.name} is past its date by then</span>)}</>}
         add={<>{date <= today() && <Link to={`/day/${date}/ate`}>+ Ate something</Link>}<Link to={`/day/${date}/new`}>+ Meal</Link><Link to={`/day/${date}/task`}>+ Task</Link></>} />
       {evening && old}
       <LoggedLater date={date} />
@@ -239,36 +245,21 @@ export function DayPage({ date, turn }: { date: string; turn?: (by: 1 | -1) => v
   );
 }
 
-const HOLD = 600; // ms
-
-/** Changes the targets of the day, so a set type only switches after a long press. */
+/** Gym or rest. A tap offers the other kind, because the targets of the day change with it. */
 function DayType({ type, busy, set }: { type: DayView['type']; busy: boolean; set: (type: 'gym' | 'rest') => unknown }) {
-  const timer = useRef<number | undefined>(undefined);
-  const switched = useRef(false);
-  const [holding, setHolding] = useState(false);
-  const [hint, setHint] = useState(false);
-  const stop = () => { clearTimeout(timer.current); setHolding(false); };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const [asked, setAsked] = useState(false);
   if (!type) return (
     <div class="choice" role="group" aria-label="Kind of day">
-      <button disabled={busy} onClick={() => set('gym')}>Gym day</button>
-      <button disabled={busy} onClick={() => set('rest')}>Rest day</button>
+      <button disabled={busy} onClick={() => set('gym')}><KindSign type="gym" silent />Gym day</button>
+      <button disabled={busy} onClick={() => set('rest')}><KindSign type="rest" silent />Rest day</button>
     </div>
   );
   const other = type === 'gym' ? 'rest' : 'gym';
-  const change = () => { stop(); setHint(false); switched.current = true; set(other); };
   return (
-    <div class="choice">
-      <button class={`hold ${holding ? 'holding' : ''}`} style={{ '--hold': `${HOLD}ms` }} disabled={busy} aria-label={`${type === 'gym' ? 'Gym' : 'Rest'} day. Change to ${other} day`}
-        onPointerDown={(e) => { if (e.button) return; switched.current = false; setHolding(true); timer.current = window.setTimeout(change, HOLD); }}
-        onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}
-        onClick={(e) => {
-          // Keyboard and screen reader: no accidental taps there, so switch at once.
-          if (e.detail === 0) change();
-          else if (!switched.current) setHint(true);
-        }}><span>{type === 'gym' ? 'Gym day' : 'Rest day'}</span></button>
-      {hint && <small class="quiet" role="status">Hold to change to {other} day</small>}
-    </div>
+    <>
+      <button class={`kind-button ${type}`} aria-expanded={asked} aria-label={`${type === 'gym' ? 'Gym' : 'Rest'} day. Change`} onClick={() => setAsked(!asked)}><KindSign type={type} silent />{type === 'gym' ? 'Gym' : 'Rest'}</button>
+      {asked && <div class="kind-ask"><span><b>{type === 'gym' ? 'Gym day' : 'Rest day'}</b><small class="quiet">The targets follow</small></span><button disabled={busy} onClick={() => { setAsked(false); set(other); }}>Make it a {other} day</button></div>}
+    </>
   );
 }
 
@@ -291,8 +282,8 @@ function DayTotal({ day }: { day: DayView }) {
               <th scope="row">{NUTRIENT[n][0]} <small>{NUTRIENT[n][1]}</small></th>
               {soFar && <td>{shown(soFar, n)}</td>}
               <td>{shown(m, n)}</td>
-              <td class="quiet">{c && range(c.min, c.max)}{soFar && c && c.state !== 'ok' && <small class={isOff(c) ? 'off' : ''}>{gapText(c)}</small>}</td>
-              {!soFar && <td class={`gap ${isOff(c) ? 'off' : 'quiet'}`}>{c && gapText(c)}</td>}
+              <td class="quiet">{c && range(c.min, c.max)}{soFar && c && c.state !== 'ok' && <small class={levelOf(c)}>{gapText(c)}</small>}</td>
+              {!soFar && <td class={`gap ${(c && levelOf(c)) || 'quiet'}`}>{c && gapText(c)}</td>}
             </tr>
           );
         })}
@@ -496,7 +487,7 @@ function Effect({ date, before, after }: ChangeView['days'][number]) {
         return (
           <tr key={n}>
             <th scope="row">{NUTRIENT[n][0]} <small>{NUTRIENT[n][1]}</small></th><td>{shown(before.macros, n)}</td>
-            <td><b>{shown(after.macros, n)}</b></td><td class="quiet">{c && range(c.min, c.max)}{isOff(c) && <small class="off">{gapText(c!)}</small>}</td>
+            <td><b>{shown(after.macros, n)}</b></td><td class="quiet">{c && range(c.min, c.max)}{isOff(c) && <small class={levelOf(c!)}>{gapText(c!)}</small>}</td>
           </tr>
         );
       })}

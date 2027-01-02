@@ -117,6 +117,14 @@ export function nextMeal<M extends { role: string; eaten: object | null; time: {
   });
 }
 
+const MAIN = [/breakfast/i, /brunch/i, /lunch/i, /dinner/i];
+const placeOf = (role: string) => MAIN.findIndex((r) => r.test(role));
+/** What each meal is called in its new order: breakfast, lunch and dinner change hands, so lunch stays before dinner. Everything else keeps its name, and so does what is eaten. */
+export function rolesInOrder(meals: { role: string; eaten: unknown }[]): string[] {
+  const roles = meals.filter((m) => !m.eaten && placeOf(m.role) >= 0).map((m) => m.role).sort((a, b) => placeOf(a) - placeOf(b));
+  return meals.map((m) => (!m.eaten && placeOf(m.role) >= 0 ? roles.shift()! : m.role));
+}
+
 /** How far a day is, for a bar: all in percent of its length. The target zone always fits, and so does more than that. */
 export function barOf(value: number, min: number | null, max: number | null): { value: number; from: number; to: number } | null {
   const top = Math.max(max ?? 0, min ?? 0);

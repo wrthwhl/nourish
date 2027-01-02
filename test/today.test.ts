@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { Store } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { addDays, today } from '../shared/plan.ts';
-import { asksAbout, barOf, clockNow, doneText, everyDay, howText, inShort, nextMeal, partsOf, placeInDay, startAt, wordOf } from '../shared/today.ts';
+import { asksAbout, barOf, clockNow, doneText, everyDay, howText, inShort, nextMeal, partsOf, placeInDay, startAt, wordOf, rolesInOrder } from '../shared/today.ts';
 import { eveningCheck } from '../shared/reminders.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
@@ -178,4 +178,11 @@ test('food that an open suggestion would use is not asked about again', () => {
   assert.ok(!asksAbout(change(0, 150, '2026-03-06'), salmon)); // too late for it
   assert.ok(!asksAbout(change(0, 150, '2026-03-04', false), salmon)); // can no longer be accepted
   assert.ok(!asksAbout(change(0, 150), { ...salmon, item: { ingredient_id: 'trout', component_id: null } }));
+});
+
+test('breakfast, lunch and dinner change hands when meals change places', () => {
+  const at = (...roles: string[]) => rolesInOrder(roles.map((r) => ({ role: r.replace('!', ''), eaten: r.endsWith('!') ? {} : null })));
+  assert.deepEqual(at('Breakfast', 'Dinner', 'Snack', 'Lunch'), ['Breakfast', 'Lunch', 'Snack', 'Dinner']);
+  assert.deepEqual(at('Coffee', 'Dinner', 'Smoothie'), ['Coffee', 'Dinner', 'Smoothie'], 'the rest keeps its name');
+  assert.deepEqual(at('Lunch!', 'Dinner', 'Breakfast'), ['Lunch', 'Breakfast', 'Dinner'], 'so does what is eaten');
 });

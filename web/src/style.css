@@ -289,7 +289,6 @@ body:has(.cooking form button.primary) .cook-buttons .primary { background: var(
 .days-beside .swipe.off .front { touch-action: auto; }
 /* A table that is too wide for a narrow phone or large text scrolls in its own place. */
 .scroll { overflow-x: auto; }
-.checks .off { font-weight: 700; }
 .checks th { text-align: left; font-weight: 400; color: var(--mute); padding: 5px 8px 5px 0; }
 .checks td { text-align: right; padding: 5px 0 5px 6px; }
 .checks td:first-of-type { font-weight: 700; }
@@ -317,16 +316,17 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 /* Links within text stay in their line, but are as easy to tap as a button. */
 .item .name > a, .quiet > a, .card > p > a { padding: 11px 0; }
 
-/* Gym or rest day: fills up while held */
-.choice:has(.hold) { align-items: center; }
-.choice .hold { position: relative; overflow: hidden; background: var(--teal); color: var(--on-teal); border-color: var(--teal); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.hold span { position: relative; }
-.hold::before { content: ''; position: absolute; inset: 0; background: #0005; transform: scaleX(0); transform-origin: left; transition: transform 0.15s; }
-.hold.holding::before { transform: scaleX(1); transition: transform var(--hold) linear; }
+/* Gym or rest day */
+.choice button:has(.sign) { display: inline-flex; align-items: center; gap: 6px; }
+.kind-button { flex: none; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px 0 11px; border: 1px solid var(--teal); border-radius: 999px; font-weight: 700; background: var(--card); color: var(--teal); }
+.kind-button.gym { background: var(--teal); color: var(--on-teal); }
+.kind-ask { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.kind-ask small { display: block; }
+.kind-ask button { padding: 0 14px; border: 1px solid var(--teal); border-radius: 12px; color: var(--teal); font-weight: 700; }
 
 /* Meals of a day */
 .meals li { position: relative; background: var(--card); }
-.meals .front { display: flex; align-items: center; background: var(--card); touch-action: pan-y; transition: transform 0.2s; }
+.meals .front { display: flex; align-items: center; background: var(--card); touch-action: pan-y; transition: transform 0.2s; user-select: none; -webkit-user-select: none; }
 .meals a { flex: 1; min-width: 0; padding: 10px 0 10px 14px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .meals .mark { width: 54px; min-height: 60px; flex: none; display: grid; place-items: center; margin-right: -14px; }
 .meals .mark span { width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid var(--mute); border-radius: 50%; font-weight: 700; }
@@ -335,7 +335,14 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .meals .eaten .title, .meals .skipped .title { color: var(--mute); }
 .meals .skipped .title { text-decoration: line-through; }
 .meals .eaten .sum b { color: var(--teal); }
-.meals .handle { width: 52px; min-height: 60px; flex: none; display: grid; place-items: center; color: var(--mute); touch-action: none; cursor: grab; }
+.meals .front:has(> .cook-now:last-of-type) { padding-right: 12px; }
+.meals .handle { width: 52px; min-height: 60px; flex: none; display: grid; place-items: center; color: var(--mute); }
+.meals a:has(> .role) { display: flex; flex-wrap: nowrap; justify-content: start; gap: 10px; }
+.meals .role { flex: none; }
+.meals .name { overflow-wrap: anywhere; }
+.of-value { white-space: nowrap; }
+.meals .role svg { width: 1.4rem; height: 1.4rem; }
+.eaten .role, .skipped .role { color: var(--mute); }
 .meals .dragged { z-index: 1; box-shadow: 0 4px 18px #0004; }
 .meals .giving-way { transition: transform 0.15s; }
 .thaw { display: flex; align-items: center; }
@@ -387,8 +394,6 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 
 /* Stock and shopping */
 /* Today: how far the day is */
-.top .choice { margin: 0; position: relative; }
-.top .choice small { position: absolute; z-index: 2; top: calc(100% + 4px); right: 0; white-space: nowrap; padding: 4px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .so-far { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .so-far p { margin: 0; font-variant-numeric: tabular-nums; }
 .so-far p b { font: 700 1.4rem/1.2 var(--title); }
@@ -412,12 +417,12 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .fold .card.fold { margin: 0; padding: 12px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
 /* The next meal, in its place in the list */
 .meals .next { border-left: 4px solid var(--teal); }
-.next-more:not(:empty) { padding: 0 14px 14px; }
+.next-more:not(:empty) { padding: 12px 14px 14px; }
 .next-more > .drawing { float: right; margin: 0 0 4px 12px; }
 .meals .next-more .button { clear: both; display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 12px; color: var(--on-acc); font-weight: 700; text-decoration: none; }
 .parts { margin: 0 0 12px; }
 .parts > div { display: flex; gap: 12px; }
-.parts dt { flex: none; width: 52px; padding: 4px 0; font-weight: 700; }
+.parts dt { flex: none; width: 3.4rem; padding: 4px 0; font-weight: 700; }
 .parts dd { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .parts p { margin: 0; padding: 4px 0; line-height: 1.35; }
 .meals .parts .link { padding: 0; color: var(--teal); font-weight: 700; }
@@ -525,7 +530,7 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 
 /* Look back */
 /* Only for screen readers, and for the keyboard once it gets there. */
-h1.unseen, .turn.unseen:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+h1.unseen, .handle.unseen:not(:focus-visible), .turn.unseen:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .turn button:disabled { opacity: 0.3; }
 .left-out a { color: var(--teal); font-weight: 700; white-space: nowrap; text-decoration: none; }
 .since { margin: 24px 0 0; }
