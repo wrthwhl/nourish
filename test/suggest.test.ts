@@ -93,3 +93,26 @@ test('an open suggestion names the food it uses up, and an answer can be taken b
   plan.change([{ kind: 'meal', id: 'm', base_version: plan.meal('m').version, data: { note: 'x' } }]);
   assert.throws(() => plan.resolve(c.id, 'reopen'), /changed since/);
 });
+
+test('what a suggestion brings with it, and a no that is remembered', () => {
+  const { store, plan } = createStore();
+  const T = today();
+  const D = addDays(T, 2);
+  for (const id of ['quark', 'rice']) store.saveIngredient({ id, name: id, kcal: 100, protein_g: 10, fat_g: 0, carbs_g: 10 }, null);
+  const item = (id: string) => [{ key: id, ingredient_id: id, amount: 200, unit: 'g', state: 'as_sold' }];
+  plan.change([{ kind: 'stock', id: 's', data: { ingredient_id: 'quark', amount: 200, unit: 'g', place: 'fridge', use_by: D } }, { kind: 'stock', id: 'e', data: { ingredient_id: 'rice', amount: 0, unit: 'g', place: 'cupboard' } },
+    { kind: 'meal', id: 'm', data: { date: D, role: 'Dinner', title: 'Quark bowl', items: item('quark') } }]);
+  const c = plan.propose([{ kind: 'meal', id: 'm', base_version: 1, data: { title: 'Rice bowl', items: item('rice') } }], 'For a change', false);
+  const m = plan.meaning(c.id)!;
+  assert.deepEqual([m.by, m.buy, m.left.map((l) => l.name)], [{ date: addDays(T, 1), time: null, why: 'buy' }, ['rice'], ['quark']]);
+  assert.equal(plan.meal('m').recipe.title, 'Quark bowl', 'nothing is saved');
+  plan.resolve(c.id, 'decline');
+  assert.deepEqual(plan.noes(), [{ date: D, dish: 'Rice bowl', why: null }]);
+  plan.declinedWhy(c.id, 'dish');
+  assert.equal(plan.noes()[0]!.why, 'dish');
+  // Taken back, or withdrawn by the app: that is no "no".
+  plan.resolve(c.id, 'reopen');
+  assert.deepEqual(plan.noes(), []);
+  plan.withdraw(c.id);
+  assert.deepEqual([plan.noes(), plan.toDecide()], [[], []]);
+});

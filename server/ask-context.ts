@@ -96,7 +96,9 @@ export function see({ store, plan }: App, versions: Context['versions'] = {}) {
       ...c.meals.map((m) => `  ${m.date} ${clean((m.after ?? m.before)!.recipe.title)}: ${m.after ? foods(m.after).join('; ') || 'estimated' : 'taken out'}`),
       ...c.other.filter(clean).map((o) => `  ${o}`),
     ].join('\n'));
-    return list.length ? [`# Open suggestions, not accepted yet\n${list.join('\n')}`] : [];
+    const why = { day: 'not on that day', dish: 'not this dish for now, on any day', none: 'no reason given' };
+    const noes = plan.noes().filter((n) => clean(n.dish)).map((n) => `- "${clean(n.dish)}" on ${n.date}: ${why[n.why ?? 'none']}`);
+    return [...(list.length ? [`# Open suggestions, not accepted yet\n${list.join('\n')}`] : []), ...(noes.length ? [`# The user said no to this. Do not suggest it again, unless they ask for it\n${noes.join('\n')}`] : [])];
   };
 
   const perAmount = (i: Ingredient) => {

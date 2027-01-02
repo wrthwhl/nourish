@@ -67,7 +67,10 @@ export class Notices extends Tables {
     this.tx(() => this.end(row, 'closed'));
   }
   private end(row: Row, state: 'closed' | 'gone') {
-    if (row.change_id && this.app.plan.suggestion(row.change_id)) this.app.plan.resolve(row.change_id, 'decline');
+    if (row.change_id && this.app.plan.suggestion(row.change_id)) {
+      if (state === 'closed') this.app.plan.resolve(row.change_id, 'decline');
+      else this.app.plan.withdraw(row.change_id);
+    }
     this.put('notices', { id: row.id, state });
   }
 

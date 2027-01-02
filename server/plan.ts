@@ -16,7 +16,7 @@ import { lookBack, type Log } from '../shared/log.ts';
 import { isEnough, type Along, type Pantry, type PrepRecipe, type ToCook } from '../shared/prep.ts';
 import { swissTime, timeText, type Cooking } from '../shared/reminders.ts';
 import { countedSince, kitchen, leftNow, purchase, putAway, tookFrom, type BoxRest, type Bought, type Amount, type Kitchen, type KitchenInput, type Lack, type LeftNow, type LessInBox, type OpenMeal, type Portion, type Thaw, type TooLate, type Unplanned } from '../shared/stock.ts';
-import { clockNow, howOf, partsOf, type How, type Source } from '../shared/today.ts';
+import { clockNow, howOf, partsOf, startAt, type How, type Source } from '../shared/today.ts';
 import { dueOn, lowText, supplyOf, takenOn, type Due, type MealFat, type Supply } from '../shared/supplements.ts';
 import { Store, type RecipeView } from './db.ts';
 import { isOkay, usesUp, type Uses } from '../shared/suggest.ts';
@@ -51,6 +51,12 @@ export type ChangeView = {
 };
 /** An open suggestion with the food it uses up. */
 export type Suggestion = ChangeView & { uses: Uses[] };
+/** What accepting a suggestion means beyond the numbers of its days. `by`: when it has to be decided at the latest. `buy`, `thaw` and `cook`: what then comes on top. `left`: food that no meal uses any more. `min`: from the first step to the plate, for one dish instead of another. */
+export type Meaning = { by: { date: string; time: string | null; why: 'start' | 'thaw' | 'buy' } | null; buy: string[]; thaw: string[]; cook: string[]; left: { name: string; amount: Amount; use_by: string }[]; min: { was: number; now: number } | null };
+/** Something Marco said no to. `why`: not on that day, or not this dish. null: no reason given. */
+export type No = { date: string; dish: string; why: 'day' | 'dish' | null };
+/** How long a dish is not suggested again. */
+const NO_DAYS = 28;
 /** `replaced`: suggestions that were open until now. `lost`: something in them is not in the new one. */
 export type Proposed = ChangeView & { replaced: { id: string; reason: string; lost: boolean }[] };
 /** Pages with changes by Claude. All pages load open suggestions, `Plan.done` lists the rest. */
@@ -1149,6 +1155,67 @@ export class Plan extends Tables {
     return open.map((c) => ({ ...c, uses: usesUp(c, foods, today()) }));
   }
 
+  /** What an open suggestion brings with it. Tried out, nothing is saved. null: it does not fit the plan any more. */
+  meaning(id: string): Meaning | null {
+    const c = this.suggestion(id);
+    if (!c) throw new StoreError(404, 'This suggestion is no longer open');
+    if (!c.current) return null;
+    const look = () => {
+      const l = this.lookup();
+      const k = this.calculate(l, []);
+      const meal = (m: string) => this.read('meal', m) as Meal | undefined;
+      const takes = (m: string) => { const x = meal(m); if (!x) return 0; const s = this.allSteps(this.mealView(x, l, true), l, k); return Math.ceil(wholeTime(s.steps, s.steps.flatMap((t, i) => (nothingLeft(t.text, s.items) ? [i] : []))) || 0); };
+      return { k, takes: new Map(c.meals.map((m) => [m.id, takes(m.id)])) };
+    };
+    const was = look();
+    const changes = (JSON.parse(this.changeRow(id).changes) as PlanChange[]);
+    const now = this.trial(changes, look);
+    const added = <T>(list: (k: Kitchen) => T[], key: (x: T) => string) => { const before = new Set(list(was.k).map(key)); return list(now.k).filter((x) => !before.has(key(x))); };
+    const buy = added((k) => k.shopping.lines.filter((l) => l.buy), (l) => l.key);
+    const thaw = added((k) => k.thaw, (t) => `${t.lot_id}/${t.meal.id}`);
+    const cook = added((k) => k.to_cook, (t) => t.component_id);
+    const left = added((k) => k.unplanned, (u) => u.lot_id);
+    const times = c.meals.flatMap(({ id, before, after }) => {
+      const m = after ?? before;
+      const time = m && (m.time?.time ?? usualTime(m.role));
+      return m && time ? [{ date: [before?.date, after?.date].filter((d) => d !== undefined).sort()[0]!, time: startAt(time, now.takes.get(id)) ?? time }] : [];
+    }).sort((a, b) => `${a.date} ${a.time.padStart(5, '0')}`.localeCompare(`${b.date} ${b.time.padStart(5, '0')}`));
+    const first = times[0];
+    // What is frozen or not there yet needs the day before.
+    const early = first && first.date > today() && (thaw.length ? 'thaw' as const : buy.length ? 'buy' as const : null);
+    const one = c.meals.length === 1 && c.meals[0]!.before && c.meals[0]!.after ? c.meals[0]! : null;
+    const min = one && { was: was.takes.get(one.id)!, now: now.takes.get(one.id)! };
+    return {
+      by: !first ? null : early ? { date: addDays(first.date, -1), time: null, why: early } : { ...first, why: 'start' },
+      buy: buy.map((l) => l.name), thaw: [...new Set(thaw.map((t) => t.name))], cook: cook.map((t) => this.lookup().recipe(t.component_id)?.title ?? t.component_id),
+      left: left.map((u) => ({ name: u.name, amount: u.amount, use_by: u.use_by })), min: min && min.was && min.now && min.was !== min.now ? min : null,
+    };
+  }
+  /** No longer needed, and not because of a no. */
+  withdraw(id: string) {
+    this.tx(() => {
+      this.put('plan_changes', { id, status: 'declined' });
+      this.markDeleted('plan_changes', id);
+    });
+  }
+  /** Why it was a no. */
+  declinedWhy(id: string, why: unknown) {
+    const row = this.changeRow(id);
+    if (row.status !== 'declined' || row.deleted_at) throw new StoreError(409, 'You did not say no to this');
+    this.put('declined_why', { id, why: parse(z.enum(['day', 'dish']), why) });
+  }
+  /** What Claude should not come up with again: a dish on a day until that day is over, or a dish on any day for a while. */
+  noes(): No[] {
+    const look = this.lookup();
+    const all = this.all("SELECT c.changes, w.why FROM plan_changes c LEFT JOIN declined_why w ON w.id = c.id AND w.deleted_at IS NULL WHERE c.status = 'declined' AND c.deleted_at IS NULL AND c.updated_at >= ? ORDER BY c.updated_at DESC", addDays(today(), -NO_DAYS)).flatMap((r) => (JSON.parse(r.changes) as PlanChange[]).flatMap((c): No[] => {
+      if (c.kind !== 'meal' || !c.data) return [];
+      const dish = c.data.title || (c.data.recipe_id && look.recipe(c.data.recipe_id)?.title);
+      const date = c.data.date ?? (this.stored('meal', c.id!)?.date as string | undefined);
+      return dish && date && (r.why === 'dish' || date >= today()) ? [{ date, dish, why: r.why ?? null }] : [];
+    }));
+    return [...new Map(all.map((n) => [n.why === 'dish' ? n.dish : `${n.dish}/${n.date}`, n])).values()];
+  }
+
   /** What became of a change, and whether it can still be undone. */
   outcome(id: string): { status: ChangeView['status'] | 'replaced'; current: boolean } | null {
     const row = this.one('SELECT * FROM plan_changes WHERE id = ?', id);
@@ -1166,6 +1233,7 @@ export class Plan extends Tables {
       if (action === 'reopen') {
         const dates = this.datesOf(row);
         if (row.deleted_at || this.all("SELECT * FROM plan_changes WHERE status = 'open'").some((r) => overlap(this.datesOf(r), dates))) throw new StoreError(409, 'There is a newer suggestion for these days');
+        this.markDeleted('declined_why', id);
         const mine = (row.status === 'undone' ? JSON.parse(row.applied) : []) as Applied[];
         if (mine.some((a) => this.version(a.kind, a.id) !== a.version + 1)) throw new StoreError(409, 'The plan has changed since');
         const changes = (JSON.parse(row.changes) as PlanChange[]).map((c) => (mine.length && c.base_version !== null ? { ...c, base_version: this.version(c.kind, c.id!) } : c));
