@@ -375,6 +375,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] No more small drawings of dishes, only the bowl in the menu stays
 - [x] The day total shows in the same colors as the week how far a value is off
 - [x] Suggestions have their own page. The week shows how many there are and marks the days and meals in violet
+- [x] Forgotten on Today and the day, added after Marco's look at the published version: the rows of meals show all four values (calories, protein, fat, carbs), "Eaten so far" too, without bars. The line on top names food no meal needs three days ahead, not only the day before (Jan 2)
 - [x] A day and Today have one line on top for what waits for an answer: food that has to be used comes first, otherwise what is furthest off. A tap shows what would change, with Accept, "OK as is" and the details. Without a suggestion it says why
 - [x] "OK as is" is kept with the day, and nobody asks again unless it gets further off. Every answer can be taken back
 - [x] A suggestion on its page says until when to decide, what it brings and what it costs. "Another idea" asks Claude, a no can have a reason and is remembered, and all can be accepted at once (not confirmed yet)
@@ -459,7 +460,7 @@ What the cook flow taught, applied to all other pages: lists instead of cards, o
 - [x] While cooking and on the page of a task there is one yellow button, and Claude's button covers nothing
 - [x] A pack or box no meal uses offers what else to do with it on its own page too
 - [x] The pantry shows peppers and the like in pieces and lets you count them that way
-- [x] Today: a day nobody ticked is one line, old tasks say what their buttons do and stand below the list in the evening, and only food that runs out today or tomorrow is asked about
+- [x] Today: a day nobody ticked is one line, old tasks say what their buttons do and stand below the list in the evening, and only food that runs out today or tomorrow is asked about (since Jan 2: without any, what runs out next within three days)
 - [x] A suggestion the plan has moved on from disappears, and a skipped meal no longer offers to cook it
 - [x] Cooking: a page for the boxes after the plate, with fridge or freezer for each meal. Food cooked just now is not warmed again with the rest, so dinner is ready earlier
 - [x] Cooking: a pot that was weighed up to two hours before is not asked about after eating, the later meals of a pot open with a tap, and the page for weighing is named after what is weighed

@@ -3,7 +3,7 @@ import { beforeEach, test } from 'node:test';
 import { Store } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { addDays, today } from '../shared/plan.ts';
-import { asksAbout, barOf, clockNow, doneText, everyDay, howText, inShort, nextMeal, partsOf, placeInDay, startAt, wordOf, rolesInOrder } from '../shared/today.ts';
+import { asksAbout, clockNow, doneText, everyDay, howText, inShort, nextMeal, partsOf, placeInDay, startAt, wordOf, rolesInOrder } from '../shared/today.ts';
 import { eveningCheck } from '../shared/reminders.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
@@ -115,13 +115,6 @@ test('the next meal is the first open one that is not long past', () => {
   assert.equal(at('21:00', [m('Dinner', undefined, '17:30')]), undefined);
   assert.equal(at('23:00', [m('Party')]), 'Party', 'without a usual time it stays');
   assert.match(clockNow(new Date('2026-12-23T23:05:00Z')), /^00:05$/);
-});
-
-test('the bar of the day keeps the target in sight', () => {
-  assert.deepEqual(barOf(0, 2000, 2300), { value: 0, from: 79.1, to: 90.9 });
-  assert.deepEqual(barOf(5000, 2000, 2500), { value: 100, from: 40, to: 50 });
-  assert.deepEqual(barOf(50, 100, null), { value: 45.5, from: 90.9, to: 100 });
-  assert.equal(barOf(500, null, null), null);
 });
 
 test('a row moved in the short list lands next to the row above it', () => {

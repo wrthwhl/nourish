@@ -9,7 +9,7 @@ import type { Dish } from '../../shared/dishes.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { TARGETS, addDays, today, type MealMacros, dayMacros } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
-import { barOf, clockNow, doneText, howText, inShort, missingText, nextMeal, placeInDay, rolesInOrder, toBuyText } from '../../shared/today.ts';
+import { clockNow, doneText, howText, inShort, missingText, nextMeal, placeInDay, rolesInOrder, toBuyText } from '../../shared/today.ts';
 import type { Nutrient, PlanChangeInput } from '../../shared/schema.ts';
 import { ApiError, NEEDS, isOffline, post, reloadShown, send, useData, useDraft, useNet } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
@@ -25,7 +25,7 @@ import { LateTasks } from './task.tsx';
 import { RestOf } from './along.tsx';
 import { NextMore, SoFar, ThawRow, TonightRow, useAhead } from './today.tsx';
 import { WeekList, WeekTable, useTurned } from './week.tsx';
-import { KindSign, ValueSign } from './signs.tsx';
+import { KindSign, VALUES, ValueSign } from './signs.tsx';
 import { Fixes } from './fixes.tsx';
 import { useToUse } from './unplanned.tsx';
 import { Link, goUp, swap, weekPath } from './nav.tsx';
@@ -124,11 +124,6 @@ export function PlanPage({ date, turn }: { date: string; turn?: (by: 1 | -1) => 
   );
 }
 
-/** How far a value is on its way to the target zone. Decoration: the numbers say the same. */
-export function Bar({ value, min, max }: { value: number; min: number | null; max: number | null }) {
-  const bar = barOf(value, min, max);
-  return bar && <span class="bar" aria-hidden="true"><i class="zone" style={{ left: `${bar.from}%`, width: `${bar.to - bar.from}%` }} /><i style={{ width: `${bar.value}%` }} /></span>;
-}
 type Check = DayView['checks'][number];
 export const gapText = (c: Check) => (c.state === 'over' ? `${c.value - c.max!} over` : c.state === 'under' ? `${c.at_least ? 'up to ' : ''}${c.min! - c.value} under` : 'ok');
 /** Known to be off. With something not counted, too little may still be enough. */
@@ -219,7 +214,7 @@ export function DayPage({ date, turn }: { date: string; turn?: (by: 1 | -1) => v
       {done.length > 0 && <p class="done-line"><button class="link" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole && 'Hide '}{doneText(done.map((e) => (e.task ? e.task.status : e.meal!.eaten!.status)))}</button></p>}
       <MealList entries={list} next={now ? { id: next?.id, more: next && <NextMore meal={next} takes={ahead?.takes?.[next.id]} /> } : undefined} more={[...(ahead?.evening ?? []).map((t) => <TonightRow key={t.key} tonight={t} />), ...(ahead?.thaw ?? []).map((t) => <ThawRow key={t.lot_id} thaw={t} reload={path} />)]} reload={path} suggested={suggested.flatMap((c) => c.meals.map((m) => m.id))} confirm={date <= today()} busy={sending}
         move={(from, to) => { const at = placeInDay(entries.map((e) => e.id), list.map((e) => e.id), from, to); return move(at.from, at.to); }}
-        info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'}{m.eaten.version === 0 && ', not sent yet'} · </b>}<span class="of-value"><ValueSign n="kcal" /> {shown(m.macros, 'kcal')}</span> · <span class="of-value"><ValueSign n="protein_g" /> {shown(m.macros, 'protein_g')} g</span>{!m.eaten && m.id !== next?.id && ahead?.how[m.id] && ` · ${howText(ahead.how[m.id]!, m.time?.start_min, ahead.takes?.[m.id])}`}{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}{!m.eaten && missingText(ahead?.lacks[m.id]).map((t) => <span class="note bad" key={t}>{t}</span>)}{!m.eaten && toBuyText(ahead?.lacks[m.id], '', onDay).map((t) => <span class="note" key={t}>{t}</span>)}{!m.eaten && ahead?.late.find((l) => l.meal_id === m.id)?.foods.map((f) => <span class="note" key={f.name}>{f.name} is past its date by then</span>)}</>}
+        info={(m) => <>{m.eaten && <b>{m.eaten.status === 'eaten' ? 'Eaten' : 'Skipped'}{m.eaten.version === 0 && ', not sent yet'} · </b>}{VALUES.map((n) => <span class="of-value" key={n}><ValueSign n={n} /> {shown(m.macros, n)}{n !== 'kcal' && ' g'}</span>)}{!m.eaten && m.id !== next?.id && ahead?.how[m.id] && ` · ${howText(ahead.how[m.id]!, m.time?.start_min, ahead.takes?.[m.id])}`}{m.estimate && ' · estimate'}{byClaude.has(m.id) && ' · by Claude'}{day.take.some((d) => !d.intake && d.with?.id === m.id) && ` · take ${day.take.filter((d) => !d.intake && d.with?.id === m.id).map((d) => d.name).join(', ')}`}{!m.eaten && missingText(ahead?.lacks[m.id]).map((t) => <span class="note bad" key={t}>{t}</span>)}{!m.eaten && toBuyText(ahead?.lacks[m.id], '', onDay).map((t) => <span class="note" key={t}>{t}</span>)}{!m.eaten && ahead?.late.find((l) => l.meal_id === m.id)?.foods.map((f) => <span class="note" key={f.name}>{f.name} is past its date by then</span>)}</>}
         add={<>{date <= today() && <Link to={`/day/${date}/ate`}>+ Ate something</Link>}<Link to={`/day/${date}/new`}>+ Meal</Link><Link to={`/day/${date}/task`}>+ Task</Link></>} />
       {evening && old}
       <LoggedLater date={date} />

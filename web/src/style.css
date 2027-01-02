@@ -342,6 +342,7 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .meals .role { flex: none; }
 .meals .name { overflow-wrap: anywhere; }
 .of-value { white-space: nowrap; }
+.of-value:has(+ .of-value) { margin-right: 10px; }
 .meals .role svg { width: 1.4rem; height: 1.4rem; }
 .eaten .role, .skipped .role { color: var(--mute); }
 .meals .dragged { z-index: 1; box-shadow: 0 4px 18px #0004; }
@@ -395,13 +396,14 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 
 /* Stock and shopping */
 /* Today: how far the day is */
-.so-far { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-.so-far p { margin: 0; font-variant-numeric: tabular-nums; }
-.so-far p b { font: 700 1.4rem/1.2 var(--title); }
-.so-far small { font-variant-numeric: tabular-nums; }
+.so-far > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 14px; }
+@media (max-width: 22.4rem) { .so-far > div { display: grid; grid-template-columns: 1fr 1fr; } }
+.so-far p { display: grid; align-content: start; margin: 0; font-variant-numeric: tabular-nums; }
+.so-far h2 small { font: 400 0.9rem/1.3 'Manrope Variable', sans-serif; }
+.so-far p small { white-space: nowrap; }
+.so-far b { font: 700 1.4rem/1.2 var(--title); }
 .bar { display: block; position: relative; height: 8px; margin: 6px 0 4px; border-radius: 4px; overflow: hidden; background: var(--line); }
 .bar i { position: absolute; inset: 0 auto 0 0; background: var(--teal); border-radius: 4px; transition: width 0.4s cubic-bezier(0.2, 0, 0, 1); }
-.bar .zone { background: color-mix(in srgb, var(--teal) 38%, transparent); border-radius: 0; }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
 /* Suggestions. Violet is only for them. --sug-full is under white signs, also in the dark */
 .sign.swap { color: var(--sug); vertical-align: -0.2em; }

@@ -19,7 +19,7 @@ import { countedSince, kitchen, leftNow, purchase, putAway, tookFrom, type BoxRe
 import { clockNow, howOf, partsOf, startAt, type How, type Source } from '../shared/today.ts';
 import { dueOn, lowText, supplyOf, takenOn, type Due, type MealFat, type Supply } from '../shared/supplements.ts';
 import { Store, type RecipeView } from './db.ts';
-import { isOkay, usesUp, type Uses } from '../shared/suggest.ts';
+import { isOkay, useSoon, usesUp, type Uses } from '../shared/suggest.ts';
 import { StoreError, Tables, Watched, clean, parse, type Row, type Sql } from './tables.ts';
 
 type Kind = PlanChange['kind'];
@@ -223,8 +223,7 @@ export class Plan extends Tables {
         const min = wholeTime(r.steps, r.steps.flatMap((s, i) => (nothingLeft(s.text, r.items) ? [i] : [])));
         return min ? Math.ceil(min) : undefined;
       }),
-      // Only what runs out today or tomorrow. The rest has time and stands in the pantry.
-      unplanned: kitchen.unplanned.filter((u) => u.use_by <= addDays(now, 1)),
+      unplanned: useSoon(kitchen.unplanned, now),
       late: kitchen.late,
       lacks: by((m) => kitchen.lacks[m.id] && Object.values(kitchen.lacks[m.id]!).flat()),
       how: by((m) => {

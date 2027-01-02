@@ -3,31 +3,34 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Ahead, DayView, MealView, Tonight } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { dayMacros, today } from '../../shared/plan.ts';
+import { overBy } from '../../shared/week.ts';
 import { WORDS, missingText, partsOf, startAt, toBuyText, wordOf } from '../../shared/today.ts';
 import type { Thaw } from '../../shared/stock.ts';
 import { inAll } from './along.tsx';
 import { load, post, useData, useLocal, useShared } from './data.ts';
 import { makes } from './meals.tsx';
 import { Link } from './nav.tsx';
-import { Bar, onDay, range, shortDate, shown, useChange } from './plan.tsx';
+import { onDay, range, shortDate, shown, useChange } from './plan.tsx';
 import { allThatIsLeft, namedAmount, shortName } from './recipe.tsx';
+import { VALUES, valueName } from './signs.tsx';
 import { offerUndo } from './undo.tsx';
 
-/** What was eaten so far, against the targets of the day. */
+/** What was eaten so far, against the targets of the day. It stands out only where more than the target was eaten: less is not over yet. */
 export function SoFar({ day }: { day: DayView }) {
   const eaten = dayMacros(day.meals.filter((m) => m.eaten?.status === 'eaten').map((m) => m.macros));
   return (
     <section class="card so-far" aria-label="Eaten so far">
-      {(['kcal', 'protein_g'] as const).map((n) => {
+      <h2>Eaten so far <small class="quiet">and target</small></h2>
+      <div>{VALUES.map((n) => {
         const c = day.checks.find((x) => x.nutrient === n);
         return (
-          <div key={n}>
-            <p><b>{shown(eaten, n)}</b> {n === 'kcal' ? 'kcal' : 'g protein'}</p>
-            {c && <Bar value={eaten.totals[n]} min={c.min} max={c.max} />}
-            {c && <small class="quiet">Target {range(c.min, c.max)}</small>}
-          </div>
+          <p key={n}>
+            <b class={c && overBy(eaten.totals[n], c)}>{shown(eaten, n)}</b>
+            <span>{n === 'kcal' ? 'kcal' : `g ${valueName(n)}`}</span>
+            {c && <small class="quiet">{range(c.min, c.max)}</small>}
+          </p>
         );
-      })}
+      })}</div>
     </section>
   );
 }

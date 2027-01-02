@@ -32,4 +32,6 @@ export const KindSign = ({ type, silent }: { type: 'gym' | 'rest'; silent?: bool
 const LETTER: Record<Check['nutrient'], [string, string]> = { kcal: ['', 'kcal'], protein_g: ['P', 'protein'], fat_g: ['F', 'fat'], carbs_g: ['C', 'carbs'] };
 /** A flame for calories, otherwise the first letter. */
 export const ValueSign = ({ n, silent }: { n: Check['nutrient']; silent?: boolean }) => <span class="sign value" {...(silent ? { 'aria-hidden': true } : { role: 'img', 'aria-label': LETTER[n][1], title: LETTER[n][1] })}>{LETTER[n][0] || <Svg><path d="M12 3c.5 3.500 5.500 5.500 5.500 11a5.500 5.500 0 0 1-11 0c0-2 1-3.500 2-4.500.3 1.500 1 2.300 2 2.500-.5-3.500 0-6.500 1.500-9z" /></Svg>}</span>;
+/** The four values with a target, in their order. */
+export const VALUES = Object.keys(LETTER) as Check['nutrient'][];
 export const valueName = (n: Check['nutrient']) => LETTER[n][1];

@@ -125,15 +125,6 @@ export function rolesInOrder(meals: { role: string; eaten: unknown }[]): string[
   return meals.map((m) => (!m.eaten && placeOf(m.role) >= 0 ? roles.shift()! : m.role));
 }
 
-/** How far a day is, for a bar: all in percent of its length. The target zone always fits, and so does more than that. */
-export function barOf(value: number, min: number | null, max: number | null): { value: number; from: number; to: number } | null {
-  const top = Math.max(max ?? 0, min ?? 0);
-  if (!top) return null;
-  const full = Math.max(top * 1.1, value);
-  const part = (n: number) => Math.round((n / full) * 1000) / 10;
-  return { value: part(value), from: part(min ?? 0), to: max === null ? 100 : part(max) };
-}
-
 /** Today's list leaves some rows out. Where in the whole day a row lands that was dropped at `to` among the rows shown. */
 export function placeInDay(all: string[], shown: string[], from: number, to: number): { from: number; to: number } {
   const id = shown[from]!;

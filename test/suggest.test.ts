@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findProblems } from '../shared/problems.ts';
 import { addDays, today, type Check } from '../shared/plan.ts';
-import { clearlyOff, effectText, isOkay, mostUrgent, offWords, okayOf, useUpText } from '../shared/suggest.ts';
+import { clearlyOff, effectText, isOkay, mostUrgent, offWords, okayOf, useSoon, useUpText } from '../shared/suggest.ts';
 import { Store } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { emptySql } from '#empty-sql';
@@ -16,6 +16,14 @@ function createStore() {
 
 const kcal = (value: number, more: object = {}): Check => ({ nutrient: 'kcal', value, min: 1900, max: 2000, state: value > 2000 ? 'over' : value < 1900 ? 'under' : 'ok', ...more });
 const protein = (value: number): Check => ({ nutrient: 'protein_g', value, min: 100, max: 140, state: value > 140 ? 'over' : value < 100 ? 'under' : 'ok' });
+
+test('Today names food without a meal up to three days ahead, but never a long list', () => {
+  const names = (...days: number[]) => useSoon(days.map((d) => ({ use_by: addDays('2026-12-28', d), d })), '2026-12-28').map((u) => u.d);
+  assert.deepEqual(names(3, 9), [3]);
+  assert.deepEqual(names(3, 2, 2), [2, 2], 'only what runs out next');
+  assert.deepEqual(names(3, 1, 0), [1, 0], 'what is urgent, all of it');
+  assert.deepEqual([names(4), names()], [[], []]);
+});
 
 test('the line names what is far off first, then calories, and nothing that is close or not known', () => {
   const words = (...c: Check[]) => clearlyOff(c).map(offWords);

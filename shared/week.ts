@@ -33,6 +33,8 @@ export function levelOf(c: Check): Level {
   const off = c.state === 'over' ? (c.value - c.max!) / Math.max(1, c.max!) : (c.min! - c.value) / c.min!;
   return off <= SOME ? '' : c.state === 'under' && c.at_least ? 'unsure' : off <= MUCH ? 'some' : 'much';
 }
+/** How much a value stands out while the day goes on: only once more than the target was eaten. */
+export const overBy = (value: number, c: Check): Level => (c.max !== null && Math.round(value) > c.max ? levelOf({ ...c, value: Math.round(value), state: 'over' }) : '');
 /** How far it is off, in kcal or g. */
 export const gapOf = (c: Check) => (c.state === 'over' ? c.value - c.max! : c.state === 'under' ? c.min! - c.value : 0);
 
