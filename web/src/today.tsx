@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Ahead, DayView, MealView, Tonight } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { dayMacros, today } from '../../shared/plan.ts';
-import { overBy } from '../../shared/week.ts';
+import { heightOf, overBy } from '../../shared/week.ts';
 import { WORDS, missingText, partsOf, startAt, toBuyText, wordOf } from '../../shared/today.ts';
 import type { Thaw } from '../../shared/stock.ts';
 import { inAll } from './along.tsx';
@@ -12,26 +12,23 @@ import { makes } from './meals.tsx';
 import { Link } from './nav.tsx';
 import { onDay, range, shortDate, shown, useChange } from './plan.tsx';
 import { allThatIsLeft, namedAmount, shortName } from './recipe.tsx';
-import { VALUES, valueName } from './signs.tsx';
+import { VALUES, ValueSign, valueName } from './signs.tsx';
 import { offerUndo } from './undo.tsx';
 
-/** What was eaten so far, against the targets of the day. It stands out only where more than the target was eaten: less is not over yet. */
+/** What was eaten so far, as four columns beside the title. The two lines are the lower and the upper limit, at the same height for all. Only more than the upper one changes the color: less is not over yet. A tap leads to the numbers. */
 export function SoFar({ day }: { day: DayView }) {
   const eaten = dayMacros(day.meals.filter((m) => m.eaten?.status === 'eaten').map((m) => m.macros));
+  const checks = VALUES.flatMap((n) => day.checks.find((c) => c.nutrient === n) ?? []);
+  if (!checks.length) return null;
+  const said = checks.map((c) => `${shown(eaten, c.nutrient)} ${c.nutrient === 'kcal' ? 'kcal' : `g ${valueName(c.nutrient)}`} of ${range(c.min, c.max)}`).join(', ');
   return (
-    <section class="card so-far" aria-label="Eaten so far">
-      <h2>Eaten so far <small class="quiet">and target</small></h2>
-      <div>{VALUES.map((n) => {
-        const c = day.checks.find((x) => x.nutrient === n);
-        return (
-          <p key={n}>
-            <b class={c && overBy(eaten.totals[n], c)}>{shown(eaten, n)}</b>
-            <span>{n === 'kcal' ? 'kcal' : `g ${valueName(n)}`}</span>
-            {c && <small class="quiet">{range(c.min, c.max)}</small>}
-          </p>
-        );
-      })}</div>
-    </section>
+    <button class="so-far" aria-label={`Eaten so far: ${said}. Show the day total`} onClick={(e) => (e.currentTarget.closest('.days-beside > *') ?? document).querySelector('.day-total')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>
+      <span class="limits" aria-hidden="true"><small>max</small><small>min</small></span>
+      <span class="columns" aria-hidden="true">{checks.map((c) => {
+        const sign = <ValueSign n={c.nutrient} silent />;
+        return <span key={c.nutrient} class={overBy(eaten.totals[c.nutrient], c)}>{sign}<span class="full" style={{ clipPath: `inset(${(1 - heightOf(eaten.totals[c.nutrient], c)) * 100}% 0 0)` }}>{sign}</span></span>;
+      })}</span>
+    </button>
   );
 }
 

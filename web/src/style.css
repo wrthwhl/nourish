@@ -395,12 +395,19 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 
 /* Stock and shopping */
 /* Today: how far the day is */
-.so-far > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 14px; }
-@media (max-width: 22.4rem) { .so-far > div { display: grid; grid-template-columns: 1fr 1fr; } }
-.so-far p { display: grid; align-content: start; margin: 0; font-variant-numeric: tabular-nums; }
-.so-far h2 small { font: 400 0.9rem/1.3 'Manrope Variable', sans-serif; }
-.so-far p small { white-space: nowrap; }
-.so-far b { font: 700 1.4rem/1.2 var(--title); }
+/* Everything in rem, so the letters fit into the columns with large text, too. 50% and 80% are LOWER and UPPER of shared/week.ts. */
+.so-far { flex: none; display: flex; gap: 4px; }
+.so-far .limits { position: relative; width: 1.7rem; }
+.so-far .limits small { position: absolute; right: 0; font-size: 0.8rem; line-height: 1; color: var(--mute); transform: translateY(50%); }
+.so-far .limits small:first-child { bottom: 80%; } .so-far .limits small:last-child { bottom: 50%; }
+.so-far .columns { position: relative; display: flex; gap: 5px; height: 3.6rem; padding: 0 3px; }
+.so-far .columns::before, .so-far .columns::after { content: ''; position: absolute; z-index: 1; left: 0; right: 0; border-top: 2px solid var(--ink); }
+.so-far .columns::before { bottom: calc(80% - 1px); } .so-far .columns::after { bottom: calc(50% - 1px); }
+.so-far .columns > span { position: relative; width: 1.5rem; border-radius: 4px; overflow: hidden; background: linear-gradient(0deg, var(--line) 50%, color-mix(in srgb, var(--teal) 30%, var(--card)) 50% 80%, transparent 80%); color: var(--mute); --full: var(--teal); --on: var(--on-teal); }
+.so-far .columns > .some { --full: var(--some); --on: #1a1500; } .so-far .columns > .much { --full: var(--bad); --on: var(--card); }
+.so-far .full { position: absolute; inset: 0; background: var(--full); color: var(--on); }
+.so-far .sign { position: absolute; width: auto; left: 0; right: 0; bottom: 3px; display: grid; place-items: center; font-weight: 700; line-height: 1.2; color: inherit; }
+@media (max-width: 22.4rem) { .so-far { gap: 3px; } .so-far .columns { gap: 3px; } .so-far .columns > span { width: 1.05rem; } .so-far + .kind-button { padding: 0 9px 0 7px; gap: 4px; } }
 .bar { display: block; position: relative; height: 8px; margin: 6px 0 4px; border-radius: 4px; overflow: hidden; background: var(--line); }
 .bar i { position: absolute; inset: 0 auto 0 0; background: var(--teal); border-radius: 4px; transition: width 0.4s cubic-bezier(0.2, 0, 0, 1); }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }

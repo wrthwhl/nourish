@@ -35,6 +35,17 @@ export function levelOf(c: Check): Level {
 }
 /** How much a value stands out while the day goes on: only once more than the target was eaten. */
 export const overBy = (value: number, c: Check): Level => (c.max !== null && Math.round(value) > c.max ? levelOf({ ...c, value: Math.round(value), state: 'over' }) : '');
+/** Where the lines for the lower and upper limit are in a column of Today, for every value at the same height. What is above the upper one ends at 20% too much. */
+export const LOWER = 0.5, UPPER = 0.8;
+/** How high a column of Today is filled, from 0 to 1. Each part grows evenly: up to the lower limit, between both, and above. */
+export function heightOf(value: number, { min, max }: Pick<Check, 'min' | 'max'>): number {
+  const v = Math.max(0, Math.round(value));
+  if (max !== null && v > max) return max ? Math.min(1, UPPER + (v / max - 1) * (1 - UPPER) * 5) : 1;
+  if (min && v < min) return (v / min) * LOWER;
+  if (max === null) return min === null ? 0 : (LOWER + UPPER) / 2;
+  const from = min ?? 0, low = min === null ? 0 : LOWER;
+  return max > from ? low + ((v - from) / (max - from)) * (UPPER - low) : UPPER;
+}
 /** How far it is off, in kcal or g. */
 export const gapOf = (c: Check) => (c.state === 'over' ? c.value - c.max! : c.state === 'under' ? c.min! - c.value : 0);
 

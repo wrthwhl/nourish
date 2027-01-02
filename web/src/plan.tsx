@@ -190,11 +190,10 @@ export function DayPage({ date, turn }: { date: string; turn?: (by: 1 | -1) => v
   return (
     <>
       {!now && <Back to={`/plan/${week.from}`} />}
-      <Turn what="Day" turn={turn} before={`/day/${addDays(date, -1)}`} after={`/day/${addDays(date, 1)}`} title={now ? 'Today' : longDate(date)} small={now ? shortDate(date) : undefined}>{day.type && type}</Turn>
+      <Turn what="Day" turn={turn} before={`/day/${addDays(date, -1)}`} after={`/day/${addDays(date, 1)}`} title={now ? 'Today' : longDate(date)} small={now ? shortDate(date) : undefined}>{now && day.meals.length > 0 && <SoFar day={day} />}{day.type && type}</Turn>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {!day.type && type}
       {message && <p class="bad" role="alert">{message}</p>}
-      {now && day.meals.length > 0 && <SoFar day={day} />}
       {now && <Yesterday meals={week.open} reload={[path]} />}
       <DayLine key={date} day={day} all={all} toUse={toUse} reload={[path, ...(now ? ['today'] : [])]} />
       {now && day.meals.filter((m) => m.eaten?.status === 'eaten' && m.eaten.version > 0).map((m) => <RestOf key={m.id} id={m.id} reload={[path, 'today']} />)}
@@ -251,7 +250,7 @@ function DayTotal({ day }: { day: DayView }) {
   // Only while something is still to come.
   const soFar = eaten.length > 0 && day.meals.some((x) => !x.eaten) ? dayMacros(eaten.map((x) => x.macros)) : null;
   return (
-    <section class="card">
+    <section class="card day-total">
       <h2>Day total</h2>
       <div class="scroll"><table class="checks">
         {soFar && <tr class="quiet"><td></td><td>Eaten</td><td>All day</td><td>Target</td></tr>}
