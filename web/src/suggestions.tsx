@@ -1,10 +1,11 @@
 // Suggestions: one line on a day, a count on the week, and the page that shows all of them.
-import { useContext, useEffect } from 'preact/hooks';
-import type { Balance, ChangeView, DayView, Suggestion } from '../../server/plan.ts';
+import { useContext, useEffect, useState } from 'preact/hooks';
+import type { Balance, ChangeView, DayView, Meaning, Suggestion } from '../../server/plan.ts';
+import { formatFood } from '../../shared/amounts.ts';
 import { isWhole, whyOff } from '../../shared/fit.ts';
 import { today } from '../../shared/plan.ts';
 import type { PlanChangeInput } from '../../shared/schema.ts';
-import { clearlyOff, effectText, mostUrgent, offWords, okayOf, useUpText } from '../../shared/suggest.ts';
+import { clearlyOff, effectText, inText, mostUrgent, offWords, okayOf, useUpText } from '../../shared/suggest.ts';
 import { inShort } from '../../shared/today.ts';
 import { levelOf } from '../../shared/week.ts';
 import { Beside, load, post, send, useCached, useData, useNet, useShared } from './data.ts';
@@ -174,29 +175,100 @@ export function DayLine({ day, all, toUse, reload }: { day: DayView; all?: Sugge
 /** All suggestions, the next day first. `id`: the one that was tapped comes first. */
 export function SuggestionsPage({ id }: { id?: string }) {
   const { data, error } = useData<Suggestion[]>('suggestions');
-  const answer = useAnswer('suggestions', 'talk');
+  const { message, busy, run, accept, decline } = useAnswer('suggestions', 'talk');
+  const [no, setNo] = useState<ChangeView>();
   if (!data) return <><Back to="/plan" /><h1>Suggestions</h1><p class={error ? 'bad' : ''}>{error ?? 'Loading…'}</p></>;
   const list = fitting(data).sort((a, b) => +(b.id === id) - +(a.id === id) || a.dates[0]!.localeCompare(b.dates[0]!));
+  const all = async () => {
+    const done: ChangeView[] = [];
+    for (const c of list) {
+      if (!(await run(`plan-changes/${c.id}/accept`, {}))) break;
+      done.unshift(c);
+    }
+    if (done.length) offerUndo(done.length === list.length ? 'All changed as suggested' : `${done.length} changed as suggested`, Promise.resolve(true), async () => {
+      try {
+        for (const c of done) await send(`plan-changes/${c.id}/undo`, {});
+      } catch (e) {
+        return `Not undone: ${(e as Error).message}`;
+      }
+      for (const c of done) await send(`plan-changes/${c.id}/reopen`, {}).catch(() => {});
+      await load('suggestions').catch(() => {});
+    });
+  };
+  // Undo brings it back: then the question why is gone.
+  const why = no && !data.some((c) => c.id === no.id) ? no : undefined;
   return (
     <>
       <Back to={id ? `/day/${list[0]?.id === id ? list[0].dates[0] : today()}` : '/plan'} />
       <h1>{list.length ? count(list.length) : 'Suggestions'}</h1>
-      {answer.message && <p class="bad" role="alert">{answer.message}</p>}
+      {message && <p class="bad" role="alert">{message}</p>}
+      {why && <WhyNot key={why.id} change={why} done={() => setNo(undefined)} />}
       {!list.length && <p class="quiet">Nothing waits for an answer.</p>}
-      {list.map((c) => <Card key={c.id} change={c} main={list.length === 1} {...answer} />)}
+      {list.map((c) => <Card key={c.id} change={c} main={list.length === 1} busy={busy} accept={accept} decline={async (c) => { await decline(c); setNo(c); }} />)}
+      {list.length > 1 && <p><button class="primary accept-all" disabled={busy} onClick={all}>{list.length === 2 ? 'Accept both' : `Accept all ${list.length}`}</button></p>}
     </>
   );
 }
 
+/** After a no: what Claude should keep in mind. Only asked where a dish was suggested, and without an answer the day alone counts. */
+function WhyNot({ change: c, done }: { change: ChangeView; done: () => void }) {
+  const { message, busy, run } = useChange();
+  const [said, setSaid] = useState(false);
+  const dish = c.meals.length === 1 && c.meals[0]!.after && c.meals[0]!.after.recipe.title !== c.meals[0]!.before?.recipe.title ? c.meals[0]!.after : undefined;
+  if (!dish) return null;
+  const say = async (why: 'day' | 'dish') => { if (await run(`plan-changes/${c.id}/why`, { why })) setSaid(true); };
+  return (
+    <section class="ask" role="status">
+      <p><b>No to:</b> {dish.recipe.title}, {shortDate(dish.date)}</p>
+      {message && <p class="bad" role="alert">{message}</p>}
+      {said ? <p class="quiet">Claude keeps that in mind.</p> : (
+        <div class="confirm">
+          <button disabled={busy} onClick={() => say('day')}>Not that day</button>
+          <button disabled={busy} onClick={() => say('dish')}>Not this dish for now</button>
+          <button class="link" onClick={done}>No reason</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const names = (list: string[]) => (list.length > 3 ? `${list.slice(0, 2).join(', ')} and ${list.length - 2} more` : list.join(', '));
+/** "decide by 18:45", "decide by Sat 2 Jan, something has to be bought". */
+function byText({ by }: Meaning, date?: string): string {
+  if (!by) return '';
+  const day = by.date === today() ? 'today' : shortDate(by.date);
+  // The day of the meal itself stands right before this.
+  return ` · decide by ${by.time && by.date === date ? by.time : by.time ? `${day}, ${by.time}` : day}${by.why === 'thaw' ? ', something has to thaw' : by.why === 'buy' ? ', something has to be bought' : ''}`;
+}
+
 /** A suggestion to answer, on its page and in the conversation with Claude. `main`: it has the yellow button. */
-export function Card({ change: c, main, busy, accept, decline }: { change: ChangeView; main: boolean; busy: boolean; accept: (c: ChangeView) => unknown; decline: (c: ChangeView) => unknown }) {
+export function Card({ change: c, main, busy, accept, decline }: { change: ChangeView & { uses?: Suggestion['uses'] }; main: boolean; busy: boolean; accept: (c: ChangeView) => unknown; decline: (c: ChangeView) => unknown }) {
+  const { data } = useData<{ meaning: Meaning | null }>(`suggestions/${c.id}`);
+  const claude = useCached<TalkData>('talk');
+  const { offline } = useNet();
+  const m = data?.meaning;
+  const meals = c.meals.some((x) => x.after?.recipe.items.length);
+  const good = [
+    ...c.days.flatMap((d) => { const e = effectText(d.before.checks, d.after.checks); return e ? [{ ok: e.good, text: c.days.length > 1 ? `${shortDate(d.date)}: ${e.text}` : e.text }] : []; }),
+    ...(c.uses ?? []).map((u) => ({ ok: true, text: useUpText(u, today()).replace(/^Use/, 'Uses') })),
+    ...(m ? [
+      ...(!meals ? [] : m.buy.length ? [{ ok: false, text: `Goes on the shopping list: ${names(m.buy)}` }] : [{ ok: true, text: 'Nothing new has to be bought' }]),
+      ...(m.thaw.length ? [{ ok: false, text: `Has to come out of the freezer: ${names(m.thaw)}` }] : []),
+      ...m.cook.map((x) => ({ ok: false, text: c.uses?.some((u) => u.name === x) ? `That is not enough, more ${inText(x)} has to be cooked` : `${x} has to be cooked for it` })),
+      ...m.left.map((u) => ({ ok: false, text: `${formatFood(u.amount.amount, u.amount.unit, true)} ${inText(u.name)} then has no meal, use by ${shortDate(u.use_by)}` })),
+      ...(m.min ? [{ ok: m.min.now < m.min.was, text: `${m.min.now} min instead of ${m.min.was}` }] : []),
+    ] : []),
+  ];
+  const about = c.meals.length === 1 && (c.meals[0]!.after ?? c.meals[0]!.before);
   return (
     <section class="suggested">
-      {c.dates.length > 0 && <small class="quiet">{c.dates.map((d) => (d === today() ? 'Today' : shortDate(d))).join(', ')}</small>}
+      {c.dates.length > 0 && <small class="quiet">{c.dates.map((d) => (d === today() ? 'Today' : shortDate(d))).join(', ')}{about && `, ${about.role.toLowerCase()}`}{m && byText(m, c.dates[0])}</small>}
       <Means change={c} day={c.dates[0]} />
       <p class="quiet">{c.reason}</p>
+      {c.current && good.length > 0 && <ul class="effects">{good.map((g) => <li key={g.text} class={g.ok ? 'good' : ''}>{g.text}</li>)}</ul>}
       <div class="row">
         {c.current && <button class={main ? 'primary' : ''} disabled={busy} onClick={() => accept(c)}>Accept</button>}
+        {c.current && about && c.uses && claude?.ready && <button class="link" disabled={offline} onClick={() => openTalk(`Another idea for ${about.role.toLowerCase()} on ${longDate(about.date)}, please, not ${about.recipe.title}.`)}>Another idea</button>}
         <button class="link" disabled={busy} onClick={() => decline(c)}>{c.current ? 'No' : 'Remove'}</button>
       </div>
       {c.current ? (c.meals.length > 0 || c.days.length > 0) && <details><summary>Amounts and numbers</summary><Suggested change={c} /></details> : <Suggested change={c} />}

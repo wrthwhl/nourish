@@ -63,6 +63,11 @@ export function createApp({ store, plan, reminders, notices, talk, purse, receip
   app.get('/api/tasks/:id', (c) => c.json(plan.task(c.req.param('id'))));
   app.get('/api/supplements', (c) => c.json(plan.supplements()));
   app.get('/api/suggestions', (c) => c.json(plan.toDecide()));
+  app.get('/api/suggestions/:id', (c) => c.json({ meaning: plan.meaning(c.req.param('id')) }));
+  app.post('/api/plan-changes/:id/why', async (c) => {
+    plan.declinedWhy(c.req.param('id'), (await body(c)).why);
+    return c.json({ ok: true });
+  });
   app.get('/api/planning', (c) => c.json(plan.planning()));
   app.get('/api/kitchen', (c) => c.json(plan.kitchen(c.req.query('until'))));
   app.get('/api/dishes/:date', (c) => c.json(plan.dishes(c.req.param('date'), c.req.query('instead'))));

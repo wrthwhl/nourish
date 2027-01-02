@@ -431,6 +431,11 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .fix .row, .suggested .row { margin-top: 8px; }
 .fix .row > :not(.link, .primary), .suggested .row > :not(.link, .primary) { padding: 0 18px; border: 1px solid var(--teal); border-radius: 12px; color: var(--teal); font-weight: 700; }
 .suggested { padding: 12px 0; border-top: 1px solid var(--line); }
+.effects { list-style: none; margin: 8px 0; padding: 0; }
+.effects li { position: relative; padding: 2px 0 2px 1.6rem; overflow-wrap: anywhere; }
+.effects li::before { content: '→'; position: absolute; left: 2px; color: var(--mute); }
+.effects .good::before { content: '✓'; color: var(--teal); font-weight: 700; }
+.accept-all { width: 100%; min-height: 52px; }
 .values.fine > * { color: var(--mute); font-weight: 400; }
 /* A suggestion in one line */
 .card.fold { border: 1px solid var(--line); }

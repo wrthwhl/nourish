@@ -147,6 +147,13 @@ CREATE TABLE IF NOT EXISTS plan_days (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- Why Marco said no to a suggestion: not on that day, or not this dish. Claude is told.
+CREATE TABLE IF NOT EXISTS declined_why (
+  id TEXT PRIMARY KEY REFERENCES plan_changes(id),
+  why TEXT NOT NULL CHECK (why IN ('day', 'dish')),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 -- "OK as is": how far off its targets a day was when Marco said that it is fine. Nobody asks again unless it gets further off.
 CREATE TABLE IF NOT EXISTS day_okays (
   id TEXT PRIMARY KEY REFERENCES plan_days(id),

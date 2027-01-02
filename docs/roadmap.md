@@ -374,6 +374,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Suggestions have their own page. The week shows how many there are and marks the days and meals in violet
 - [x] A day and Today have one line on top for what waits for an answer: food that has to be used comes first, otherwise what is furthest off. A tap shows what would change, with Accept, "OK as is" and the details. Without a suggestion it says why
 - [x] "OK as is" is kept with the day, and nobody asks again unless it gets further off. Every answer can be taken back
+- [x] A suggestion on its page says until when to decide, what it brings and what it costs. "Another idea" asks Claude, a no can have a reason and is remembered, and all can be accepted at once (not confirmed yet)
 - [x] A suggestion in the conversation with Claude looks like those on their page
 - [x] Empty days are one line on top of the week
 
