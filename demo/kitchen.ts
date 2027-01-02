@@ -7,6 +7,7 @@ import type { Client } from '../server/ask.ts';
 import { Notices } from '../server/notices.ts';
 import { open } from '../server/plan.ts';
 import { Purse } from '../server/purse.ts';
+import { Receipts } from '../server/receipts.ts';
 import { Reminders } from '../server/reminders.ts';
 import type { Sql } from '../server/tables.ts';
 import { Talk } from '../server/talk.ts';
@@ -79,7 +80,7 @@ export function kitchen({ schema, saved, thinks = 1500, fill }: { schema: string
   const notices = new Notices(sql, parts, client, purse);
   reminders.notices = () => notices.reminders();
   const talk = new Talk(sql, parts, client, purse, notices);
-  const app = createApp({ ...parts, reminders, notices, talk, purse }, null);
+  const app = createApp({ ...parts, reminders, notices, talk, purse, receipts: new Receipts(sql, parts, client, purse) }, null);
   /** What the server does by itself: Claude's answers and looking for problems. Reminders need a real server. */
   const run = async () => {
     await talk.run();

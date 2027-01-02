@@ -18,15 +18,16 @@ const nameOf = (u: Unplanned) => `${formatFood(u.amount.amount, u.amount.unit, !
 const until = (date: string) => (date === today() ? 'today' : shortDate(date));
 
 /** "Decide later" counts for one food and one day, on this phone. */
-function useLater() {
+export function useLater() {
   const [{ put }, set] = useLocal<{ put: Record<string, string> }>('nourish-later', { put: {} });
   const now = today();
   return { open: (u: Unplanned) => put[u.lot_id] !== now, later: (u: Unplanned) => set({ put: { ...Object.fromEntries(Object.entries(put).filter(([, d]) => d === now)), [u.lot_id]: now } }) };
 }
 
 /** Right after food was put away: everything at once, not one question after another. */
-export function NoMealYet({ list, reload = [] }: { list: Unplanned[]; reload?: string[] }) {
-  const { open, later } = useLater();
+export function NoMealYet({ list, reload = [], put }: { list: Unplanned[]; reload?: string[]; /** From a page that has to know when nothing is left to ask. */ put?: ReturnType<typeof useLater> }) {
+  const own = useLater();
+  const { open, later } = put ?? own;
   const shown = list.filter(open);
   if (!shown.length) return null;
   return <section class="card" aria-label="No meal uses this"><h2>No meal uses this in time</h2>{shown.map((u) => <One key={u.lot_id} of={u} reload={reload} later={() => later(u)} />)}</section>;

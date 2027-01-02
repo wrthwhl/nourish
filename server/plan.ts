@@ -6,6 +6,7 @@ import { withFresh, type Fresh } from '../shared/fresh.ts';
 import { wholeTime } from '../shared/steps.ts';
 import { fits, type Fit } from '../shared/fits.ts';
 import { share, type Use } from '../shared/fix.ts';
+import { migrosChanges, type MigrosView, type OnList } from '../shared/migros.ts';
 import { addDays, batchFor, checkDay, dayMacros, isAdded, mealMacros, mealRecipe, monday, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount, formatFood, nothingLeft, scale } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
@@ -603,6 +604,28 @@ export class Plan extends Tables {
   /** The same, told to Claude, so it can be undone. */
   proposeBought(items: Bought[]): Proposed {
     return this.propose(this.purchase(items), 'Bought', true);
+  }
+  /** What has to change on the Migros list for the next trip. Saves nothing. */
+  migros(onList: OnList[]): MigrosView {
+    const k = this.kitchen();
+    return migrosChanges(k, k.items, onList);
+  }
+  /** What is on the Migros list for Nourish from now on, by food. 0: nothing. */
+  sentToMigros(items: { ingredient_id?: string | null; shopping_id?: string | null; packs: number }[]): Proposed {
+    const rows = this.rows<ShoppingItem>('shopping');
+    const changes = items.flatMap(({ ingredient_id, shopping_id, packs }): PlanChangeInput[] => {
+      const mine = rows.filter((r) => (ingredient_id ? r.ingredient_id === ingredient_id : r.id === shopping_id));
+      if (!ingredient_id && !mine.length) throw new StoreError(404, `"${shopping_id}" is not on the shopping list`);
+      const keep = mine.find((r) => r.packs) ?? mine[0];
+      if (!keep) return packs ? [{ kind: 'shopping', data: { ingredient_id, wanted: false, packs } }] : [];
+      // An extra stays on the list of Nourish, only the mark goes.
+      return mine.filter((r) => r === keep || r.packs).map((r): PlanChangeInput => {
+        const now = r === keep ? packs : 0;
+        return { kind: 'shopping', id: r.id, base_version: r.version, data: now ? { packs: now } : r.wanted ? { packs: null, sent_at: null } : null };
+      });
+    });
+    if (!changes.length) throw new StoreError(400, 'Nothing to record');
+    return this.propose(changes, 'On the Migros list', true);
   }
   /** Marco weighed cooked food: it becomes a batch with its boxes, and what went in comes off the stock. */
   weighed(input: unknown): string {

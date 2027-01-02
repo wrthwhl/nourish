@@ -37,7 +37,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     setOffline(true);
     return new ApiError(0, 'No connection to Nourish');
   };
-  const res = await fetch(`/api/${path}`, { ...init, headers, redirect: 'manual', signal: AbortSignal.timeout(init ? 20_000 : 15_000) }).catch(() => {
+  const res = await fetch(`/api/${path}`, { ...init, headers, redirect: 'manual', signal: init?.signal ?? AbortSignal.timeout(init ? 20_000 : 15_000) }).catch(() => {
     throw lost();
   });
   const expired = res.status === 401 || res.type === 'opaqueredirect';
@@ -114,7 +114,8 @@ export function forget(start: string) {
   for (const k of cache.keys()) if (k.startsWith(start)) cache.delete(k);
 }
 
-export const send = (path: string, body: object) => request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+/** `ms`: how long to wait, when Claude has to think first. */
+export const send = <T = unknown>(path: string, body: object, ms?: number) => request<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...(ms && { signal: AbortSignal.timeout(ms) }) });
 
 /** Changes the plan, then loads what the page shows. */
 export async function post(path: string, body: object, reload: string[]): Promise<void> {

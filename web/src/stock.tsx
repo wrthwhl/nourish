@@ -108,7 +108,7 @@ export function PackDate({ date, best, disabled, brief, onChange }: { date: stri
 function warning(l: LotView, now: string): { text: string; bad: boolean } {
   if (l.use_by && l.use_by < now) return { text: `was to be used by ${shortDate(l.use_by)}`, bad: true };
   const spare = l.batch ? (l.spare! * l.batch.cooked_g) / l.batch.basis_g : l.spare!;
-  const unplanned = !l.needed_by.length ? 'no meal planned' : spare >= 10 ? `${g(spare)} not planned` : '';
+  const unplanned = !l.needed_by.length ? 'no meal planned' : isDish(l) && !l.batch ? (spare >= 0.1 ? `${formatPortions(spare)} not planned` : '') : spare >= 10 ? `${g(spare)} not planned` : '';
   if (l.use_by && l.use_by <= addDays(now, 1)) return { text: `use by ${l.use_by === now ? 'today' : 'tomorrow'}${unplanned && `, ${unplanned}`}`, bad: false };
   return { text: unplanned, bad: false };
 }
@@ -128,7 +128,7 @@ function BoxRow({ food: f, lot, today: now }: { food: Food; lot: LotView; today:
         <button class="end" aria-expanded={counting} aria-label={`Count ${f.name}, ${lotText(lot)}`} onClick={() => setCounting(!counting)}>
           {isDish(lot) ? <>{inexact(lot) ? '~' : ''}{formatPortions(lot.left!)}{lot.cooked_left !== null && <small class="quiet">{g(lot.cooked_left)}</small>}</>
             : lot.cooked_left !== null ? `${inexact(lot) ? '~' : ''}${g(lot.cooked_left)}` : <>{lotText(lot)}<small class="quiet">before cooking</small></>}
-          {next && <small class="quiet">{g(next.g)} {next.date === now ? 'today' : shortDate(next.date)}{lot.needed_by.length > 1 && ` + ${lot.needed_by.length - 1} more`}</small>}
+          {next && <small class="quiet">{isDish(lot) && !lot.batch ? formatPortions(next.g) : g(next.g)} {next.date === now ? 'today' : shortDate(next.date)}{lot.needed_by.length > 1 && ` + ${lot.needed_by.length - 1} more`}</small>}
         </button>
       </div>
       {counting && <CountHere lots={[lot]} done={() => setCounting(false)} />}
@@ -145,11 +145,14 @@ function FoodRow({ food: f }: { food: Food }) {
   const level = packs.find((l) => l.level)?.level;
   const expired = next && !next.best_before && next.use_by! < today();
   const [counting, setCounting] = useState(false);
+  // With packs of different dates, how much has the early one.
+  const same = packs.filter((l) => next && l.use_by === next.use_by && l.best_before === next.best_before);
+  const part = same.length > 0 && same.length < packs.filter((l) => l.left !== 0).length && same.every((l) => l.left && l.unit === same[0]!.unit) ? `${same.some(inexact) ? '~' : ''}${amount({ amount: same.reduce((n, l) => n + l.left!, 0), unit: same[0]!.unit! })} ` : '';
   return (
     <li>
       <div class="countable"><Link to={`/food/${f.key}`}>
         <span class="name">{f.name}
-          {next && <small class={expired ? 'bad' : 'quiet'}>{expired ? `was to be used by ${shortDate(next.use_by!)}` : dateText(next)}</small>}
+          {next && <small class={expired ? 'bad' : 'quiet'}>{part}{expired ? `was to be used by ${shortDate(next.use_by!)}` : dateText(next)}</small>}
           {spare.length > 0 && <small class="quiet">{spare.length} emergency {spare.length === 1 ? 'pack' : 'packs'}</small>}
           {(f.short || f.unclear.length > 0) && <small>please count again</small>}
         </span></Link>
@@ -206,9 +209,14 @@ const counted = (l: LotView) => (l.counted ? `${l.rough ? 'estimated' : l.batch?
 function Count({ lot, done }: { lot: LotView; done: () => void }) {
   const { message, busy, change } = useChange('kitchen');
   const { batch } = lot;
-  const [draft, setDraft] = useState(String(+(lot.cooked_left ?? lot.left!).toFixed(batch ? 0 : 1)));
+  /** A dish is counted in portions, or on the scale if its batch was weighed. */
+  const dish = isDish(lot);
+  const [weighed, setWeighed] = useState(!!batch && !dish);
+  const shown = (weighed: boolean) => String(+(weighed ? lot.cooked_left ?? lot.left! : lot.left!).toFixed(weighed ? 0 : dish ? 2 : 1));
+  const [draft, setDraft] = useState(shown(weighed));
   const [rough, setRough] = useState(lot.rough);
-  const set = async (n: number, rough: boolean) => { if (await change({ kind: 'stock', id: lot.id, base_version: lot.version, data: { ...(batch && n ? { cooked_g: n } : { amount: n }), rough } })) done(); };
+  const unit = weighed ? 'g cooked' : dish ? 'portions' : lot.component_id ? 'g before cooking' : lot.unit;
+  const set = async (n: number, rough: boolean) => { if (await change({ kind: 'stock', id: lot.id, base_version: lot.version, data: { ...(weighed && n ? { cooked_g: n } : { amount: n }), rough } })) done(); };
   return (
     <form class="amount-form" onSubmit={(e) => {
       e.preventDefault();
@@ -216,7 +224,8 @@ function Count({ lot, done }: { lot: LotView; done: () => void }) {
       if (n != null) void set(n, rough);
     }}>
       {message && <p class="bad" role="alert">{message}</p>}
-      <input class="number" inputMode="decimal" autoFocus aria-label={`Amount in ${lot.unit}${batch ? ' cooked' : ''}`} value={draft} onFocus={(e) => e.currentTarget.select()} onInput={(e) => setDraft(e.currentTarget.value)} /> {lot.unit}{batch && ' cooked'}
+      <input class="number" inputMode="decimal" autoFocus aria-label={`Amount in ${unit}`} value={draft} onFocus={(e) => e.currentTarget.select()} onInput={(e) => setDraft(e.currentTarget.value)} />{' '}
+      {dish && batch ? <select aria-label="Measured in" value={weighed ? 'g' : 'pc'} onChange={(e) => { const g = e.currentTarget.value === 'g'; setWeighed(g); setDraft(shown(g)); }}><option value="pc">portions</option><option value="g">g cooked</option></select> : unit}
       <label class="row"><input type="checkbox" checked={rough} onChange={(e) => setRough(e.currentTarget.checked)} /> about</label>
       <button class="primary" disabled={busy}>Save</button>
       <button type="button" class="link" disabled={busy} onClick={() => set(0, false)}>None left</button>
