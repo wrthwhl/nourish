@@ -1,14 +1,21 @@
-// Turning from day to day with a swipe. The browser moves the days itself, as a row that is wider than the screen.
+// Turning from day to day, or from week to week, with a swipe. The browser moves the pages itself, as a row that is wider than the screen.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { addDays } from '../../shared/plan.ts';
+import { addDays, monday, today } from '../../shared/plan.ts';
+import type { ComponentChildren } from 'preact';
 import { Beside } from './data.ts';
 import { settleOn } from './nav.tsx';
-import { DayPage } from './plan.tsx';
+import { DayPage, PlanPage } from './plan.tsx';
+
+type Turned = (by: 1 | -1) => void;
+export const Days = ({ date }: { date: string }) => <Turning date={date} by={1} to={(d) => `/day/${d}`} page={(d, turn) => <DayPage date={d} turn={turn} />} />;
+/** `date`: any day of the week. */
+export const Weeks = ({ date }: { date?: string }) => <Turning date={monday(date ?? today())} by={7} to={(d) => (d === monday(today()) ? '/plan' : `/plan/${d}`)} page={(d, turn) => <PlanPage date={d} turn={turn} />} />;
 
 /** How long after a day is open the ones beside it are drawn, so they never slow it down. A finger on the page draws them at once. */
 const REST = 400; // ms
 
-export function Days({ date }: { date: string }) {
+/** `date` is the page in the middle, the ones beside it are `by` days away. Below, "day" stands for either. */
+function Turning({ date, by: step, to, page }: { date: string; by: number; to: (date: string) => string; page: (date: string, turn: Turned) => ComponentChildren }) {
   const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState('');
   /** The days that are drawn already. They stay, so turning back shows a day as it was left. */
@@ -35,7 +42,7 @@ export function Days({ date }: { date: string }) {
       clearTimeout(late);
       if (touched.current) return;
       if (Math.abs(at()) < 0.5) return rest();
-      settleOn(`/day/${addDays(date, Math.sign(at()))}`);
+      settleOn(to(addDays(date, step * Math.sign(at()))));
     };
     const onScroll = () => {
       if (Math.abs(at()) < 0.002) return;
@@ -88,18 +95,18 @@ export function Days({ date }: { date: string }) {
     };
   }, [date]);
 
-  const turn = (by: 1 | -1) => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return settleOn(`/day/${addDays(date, by)}`);
+  const turn: Turned = (by) => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return settleOn(to(addDays(date, step * by)));
     setReady(date);
     requestAnimationFrame(() => box.current?.scrollTo({ left: width() * (1 + by), behavior: 'smooth' }));
   };
 
-  const shown = [-1, 0, 1].map((by) => addDays(date, by));
+  const shown = [-1, 0, 1].map((by) => addDays(date, step * by));
   drawn.current = shown.filter((d) => d === date || ready === date || drawn.current.includes(d));
   return (
     <div class="days-beside" ref={box}>
       {shown.map((d) => (
-        <div key={d} inert={d !== date}><Beside.Provider value={d !== date}>{drawn.current.includes(d) && <DayPage date={d} turn={turn} />}</Beside.Provider></div>
+        <div key={d} inert={d !== date}><Beside.Provider value={d !== date}>{drawn.current.includes(d) && page(d, turn)}</Beside.Provider></div>
       ))}
     </div>
   );

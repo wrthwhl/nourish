@@ -364,6 +364,10 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] A plan fits before it is shown: Claude chooses the dishes, the app works out the amounts, so each suggested day meets its targets. If no amounts do, Claude has to choose another dish first. A day that cannot fit says in one line what is off and why
 - [ ] Say for the real recipes how far each food may change ("range"). Until then 60 to 150% of the recipe is the limit
 
+## What came out of the planning review (Marco, Jan 2)
+- [x] The week is one view: the two main meals of each day with a sign for lunch or dinner, all four values below (grey up to 5% off, orange up to 10%, red above), gym or rest as a sign. Days that are over are one line. A swipe turns the week (tried with simulated touches)
+- [x] With the phone turned sideways the week is a table with breakfast, lunch and dinner
+
 ## Missing dates in one list (story 26, Jan 1)
 - [x] The pantry says how many dates are missing. The list has every pack without one: what came today first, then the fridge, then the rest. Each date is saved at once, with Undo
 - [x] "What did you buy?" no longer asks for dates, the list opens right after it

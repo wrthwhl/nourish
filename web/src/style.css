@@ -1,11 +1,11 @@
 :root {
   --bg: #f2f5f1; --card: #fff; --ink: #14231d; --mute: #5a6a62; --line: #dce3db;
-  --acc: #e5b80b; --on-acc: #1a1500; --teal: #0e6b62; --on-teal: #fff; --bad: #b3412b;
+  --acc: #e5b80b; --on-acc: #1a1500; --teal: #0e6b62; --on-teal: #fff; --bad: #b3412b; --some: #d17a10;
   --title: 'Bricolage Grotesque Variable', system-ui, sans-serif;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #0e1613; --card: #16211d; --ink: #e7efea; --mute: #9aaaa1; --line: #26352f; --acc: #f2c230; --teal: #4cc6b6; --on-teal: #06211d; --bad: #e8806a; }
+  :root { --bg: #0e1613; --card: #16211d; --ink: #e7efea; --mute: #9aaaa1; --line: #26352f; --acc: #f2c230; --teal: #4cc6b6; --on-teal: #06211d; --bad: #e8806a; --some: #f09a3e; }
 }
 /* Text: 0.8, 0.9, 1, 1.15, 1.4 and 1.6rem. Corners: 4px for lines, 8px for boxes to tick, 12px for what can be tapped, 16px for cards, or round. */
 * { box-sizing: border-box; }
@@ -217,17 +217,52 @@ body:has(.cooking form button.primary) .cook-buttons .primary { background: var(
 .card.refused { border: 2px solid var(--bad); }
 
 /* Plan */
-.days a { display: block; }
-.days .when { display: block; }
-.days .when small { font-weight: 400; color: var(--mute); }
-.days .today .when { color: var(--teal); }
-.days .what { display: block; font-weight: 400; }
-.daily { margin: 0 0 8px; }
-.days .sums { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 14px; margin-top: 4px; }
-.days .sums .sum { font-size: 0.8rem; }
-.days .numbers { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4px; }
-.days .numbers b { color: var(--ink); }
-.days .sum { display: block; font-weight: 400; font-size: 0.9rem; font-variant-numeric: tabular-nums; color: var(--mute); margin-top: 2px; }
+.daily { margin: 10px 0 0; }
+.week ul { list-style: none; margin: 0; padding: 0; }
+.week details + ul { border-top: 1px solid var(--line); }
+.week a { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); gap: 10px; min-height: 68px; font-weight: 400; }
+.week summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px; list-style: none; }
+.week summary::-webkit-details-marker { display: none; }
+.week summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 4px 0; border: solid var(--teal); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.week details[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.week details ul { border-top: 1px solid var(--line); }
+.week .what > * { display: block; overflow-wrap: anywhere; }
+.week .what > * + * { margin-top: 3px; }
+.week .what > .one { display: grid; grid-template-columns: 1.15rem minmax(0, 1fr); gap: 8px; line-height: 1.35; }
+.week .what > .values { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.6rem, 1fr)); gap: 0 4px; margin-top: 6px; }
+.date { display: grid; justify-items: center; line-height: 1.2; }
+.date small { font-size: 0.8rem; color: var(--mute); }
+.date b { font-size: 1.15rem; }
+.date .kind { margin-top: 3px; color: var(--mute); }
+.today > a .date b, .week-table .today .date b { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--teal); color: var(--on-teal); }
+.over .role { color: var(--mute); }
+.sign { display: inline-grid; place-items: center; }
+.sign svg { width: 1.15rem; height: 1.15rem; }
+.sign.role { height: 1.35em; color: var(--teal); }
+.sign.value { width: 1.15em; font-weight: 700; }
+.sign.value svg { width: 1.05em; height: 1.05em; }
+.values { font-size: 0.9rem; color: var(--mute); font-variant-numeric: tabular-nums; }
+.values > span { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+/* How far off a value is: the further, the more it stands out. */
+.some { color: color-mix(in srgb, var(--some) 75%, var(--ink)); font-weight: 700; }
+.much { color: var(--bad); font-weight: 700; }
+.over .values > .some, .over .values > .much { color: var(--mute); }
+.week-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.9rem; line-height: 1.25; }
+.week-table th, .week-table td { padding: 0; text-align: left; }
+.week-table tr > :first-child { width: 6rem; }
+.week-table tr > :last-child { width: 8.6rem; }
+.week-table thead th > span { display: flex; align-items: center; gap: 6px; padding: 5px 8px; color: var(--mute); font-weight: 700; }
+.week-table tbody tr { border-top: 1px solid var(--line); }
+.week-table a { min-height: 2.6rem; padding: 4px 8px; font-weight: 400; overflow-wrap: anywhere; }
+.week-table .date { grid-template-columns: 1.9rem 2rem 1.3rem; align-items: center; gap: 2px; }
+.week-table .date .kind { margin: 0; }
+.week-table .values { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; width: 100%; }
+/* A phone on its side: the week has the whole screen. What rings or waits for an answer stays. */
+@media (orientation: landscape) and (max-height: 500px) {
+  main:has(.week-table) { max-width: none; padding-top: 8px; padding-bottom: 8px; }
+  main:has(.week-table) ~ .dock nav { display: none; }
+  main:has(.week-table) ~ .dock { padding-top: 0; padding-bottom: 0; border: 0; }
+}
 .choice { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 .choice button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 0 16px; font-weight: 700; }
 .pot-for button { flex: 1; min-height: 56px; border-radius: 12px; padding: 6px 10px; }
@@ -262,7 +297,6 @@ body:has(.cooking form button.primary) .cook-buttons .primary { background: var(
 .checks td.quiet, .checks .gap { white-space: normal; }
 .effect td:first-of-type { font-weight: 400; }
 .scroll + .row { margin-top: 10px; }
-.days .dish { display: block; overflow-wrap: anywhere; }
 .card.suggestion { border: 2px solid var(--teal); }
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 12px; font-size: 0.9rem; }
 .compare h3 { font-size: 0.9rem; font-weight: 400; color: var(--mute); margin: 0 0 4px; }
@@ -278,7 +312,7 @@ body:has(.cooking form button.primary) .cook-buttons .primary { background: var(
 .dishes small { display: block; font-weight: 400; color: var(--mute); overflow-wrap: anywhere; }
 .center { display: grid; place-items: center; text-decoration: none; }
 a.link { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
-.days + .row { margin-top: 10px; justify-content: space-between; }
+.row.ends { margin-top: 10px; justify-content: space-between; }
 summary { min-height: 44px; display: list-item; align-content: center; font-weight: 700; cursor: pointer; }
 /* Links within text stay in their line, but are as easy to tap as a button. */
 .item .name > a, .quiet > a, .card > p > a { padding: 11px 0; }
@@ -491,7 +525,7 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 
 /* Look back */
 /* Only for screen readers, and for the keyboard once it gets there. */
-.turn.unseen:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+h1.unseen, .turn.unseen:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .turn button:disabled { opacity: 0.3; }
 .left-out a { color: var(--teal); font-weight: 700; white-space: nowrap; text-decoration: none; }
 .since { margin: 24px 0 0; }

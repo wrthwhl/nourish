@@ -119,7 +119,7 @@ export function usePath() {
   return path;
 }
 
-export function Link({ to, children, ...rest }: { to: string; children: ComponentChildren; class?: string; draggable?: boolean; 'aria-label'?: string; 'aria-current'?: 'page' }) {
+export function Link({ to, children, ...rest }: { to: string; children: ComponentChildren; class?: string; draggable?: boolean; 'aria-label'?: string; 'aria-current'?: 'page' | 'date' }) {
   return (
     <a href={to} {...rest} onClick={(e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey) return;
