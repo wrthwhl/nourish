@@ -441,6 +441,8 @@ What the cook flow taught, applied to all other pages: lists instead of cards, o
 - [x] The pantry shows peppers and the like in pieces and lets you count them that way
 - [x] Today: a day nobody ticked is one line, old tasks say what their buttons do and stand below the list in the evening, and only food that runs out today or tomorrow is asked about
 - [x] A suggestion the plan has moved on from disappears, and a skipped meal no longer offers to cook it
+- [x] Cooking: a page for the boxes after the plate, with fridge or freezer for each meal. Food cooked just now is not warmed again with the rest, so dinner is ready earlier
+- [x] Cooking: a pot that was weighed up to two hours before is not asked about after eating, the later meals of a pot open with a tap, and the page for weighing is named after what is weighed
 - [x] New pictures for the README, always as if it were half past five. The made-up Claude of the demo reads steps with several lines again, so "I want something smaller" works there
 
 ## Public repository

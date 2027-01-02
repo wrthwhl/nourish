@@ -18,6 +18,16 @@ export const isMore = (g: number, own: number) => !isEnough(g - own, own);
 /** Food that gets cooked in these steps and is weighed in grams before: what is too much of it can go into a box. Oil, milk or cheese cannot. */
 export const canBox = (i: Item, steps: Step[]) => !!i.ingredient_id && i.unit === 'g' && (i.state === 'raw' || i.state === 'dry') && steps.some((s) => isCooking(s) && stepKeys(s.text).includes(i.key));
 
+/** "Warm {squash} and {lentils}" without the lentils: "Warm {squash}". null: they do not stand in a plain list, so the words have to stay. */
+export function leaveOut(text: string, gone: (key: string) => boolean): string | null {
+  const out = text.replace(/\{\w+#?\}(?:(?:, and |, | and )\{\w+#?\})+/g, (list) => {
+    const all = list.match(/\{\w+#?\}/g)!;
+    const stay = all.filter((x) => !gone(x.replace(/\W/g, '')));
+    return !stay.length || stay.length === all.length ? list : [stay.slice(0, -1).join(', '), stay.at(-1)].filter(Boolean).join(' and ');
+  });
+  return stepKeys(out).some(gone) ? null : out;
+}
+
 /** The key of an ingredient that goes into the pot of a food of the meal. */
 export const inPot = (key: string, item: string) => `${key}__${item}`;
 const isCooking = (s: Step) => s.phase === 'batch' || s.phase === 'cook_now';
@@ -28,7 +38,7 @@ const stepsOf = (r: PrepRecipe) => {
 };
 
 /**
- * Cooking comes first, what takes longest before the rest. Warming something that was just cooked is left out.
+ * Cooking comes first, what takes longest before the rest. Warming something that was just cooked is left out, also where it is warmed together with something else.
  * The steps of the meal itself stay in their order, unless all steps say what they are: then they stand in the order of their times. Ingredients of a pot have the amount that goes into it, also for later meals.
  * `sizes`: another size of a pot for later meals too, by the key of its food. `more`: the size of one that is only for this meal, when it holds more than it eats.
  */
@@ -65,7 +75,14 @@ export function withFresh<M extends Meal>(meal: M, fresh: Fresh[], along: Along[
   };
   const ready = new Set(cooked.filter((f) => f.all).map((f) => f.key));
   const gone = new Map<string, string[]>();
-  const left = meal.steps.filter((s) => {
+  const left = meal.steps.map((s) => {
+    const keys = stepKeys(s.text);
+    if (s.phase !== 'reheat' || !keys.some((k) => ready.has(k)) || keys.every((k) => ready.has(k))) return s;
+    const text = leaveOut(s.text, (k) => ready.has(k));
+    if (text === null) return s;
+    const ids = cooked.filter((f) => keys.includes(f.key)).map((f) => f.recipe.id);
+    return { ...s, text, title: s.title && stepKeys(text).map((k) => meal.names[k] ?? k).join(', '), components: s.components.filter((id) => !ids.includes(id)) };
+  }).filter((s) => {
     const keys = stepKeys(s.text);
     if (s.phase !== 'reheat' || !keys.length || !keys.every((k) => ready.has(k))) return true;
     if (s.work) gone.set(s.work.key, [...s.work.after, ...pots.filter((p) => keys.includes(p.key)).flatMap(ends)]);

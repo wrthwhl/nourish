@@ -376,11 +376,18 @@ export function tookFrom(input: KitchenInput, meal: Meal, at: string, foods: Eat
 export function leftNow(input: KitchenInput, ids: string[]): LeftNow[] {
   const { byFood, pool, batches, done } = settle(input);
   const other = settle(input, new Set(ids)).pool.left;
-  const dates = new Set(done.filter((e) => ids.includes(e.id)).map((e) => e.date));
+  const mine = done.filter((e) => ids.includes(e.id));
+  const dates = new Set(mine.map((e) => e.date));
+  // Whoever weighs a pot does it before eating from it. Shortly after that nobody has to look again.
+  const sure = (l: Lot) => {
+    const b = l.batch_id ? batches.get(l.batch_id) : undefined;
+    const counted = Date.parse(l.counted_at);
+    return !!b && Math.abs(counted - Date.parse(b.cooked_at)) < 60_000 && mine.every((e) => Date.parse(e.at) >= counted && Date.parse(e.at) - counted <= FRESH);
+  };
   return [...byFood].flatMap(([key, all]): LeftNow[] => {
     const lots = all.filter((l) => l.amount !== null && !l.reserve);
     const unit = lots[0]?.unit;
-    if (!unit || !lots.some((l) => dates.has(day(l.counted_at)) && Math.abs(pool.left.get(l.id)! - other.get(l.id)!) > EPS)) return [];
+    if (!unit || !lots.some((l) => dates.has(day(l.counted_at)) && !sure(l) && Math.abs(pool.left.get(l.id)! - other.get(l.id)!) > EPS)) return [];
     const ing = input.look.ingredient(key.slice(2));
     const cooked = lots.every((l) => l.batch_id && batches.has(l.batch_id));
     const total = (left: Map<string, number>): Amount => ({ unit, amount: lots.reduce((n, l) => {

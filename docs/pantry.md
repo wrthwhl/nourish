@@ -11,7 +11,7 @@ Simplified on Dec 23, as Marco decided: 18 rules became 15. Two were added the s
 |---|---|---|
 | 1. Left = last count, minus what was eaten or cooked since | Milk: 1000 g counted, two coffees with 100 g each, 800 g left | yes |
 | 2. Only meals ticked as eaten come off | Dinner tonight needs 150 g salmon. It stays until "Eaten" | yes |
-| 3. Counted and eaten on the same day: the time decides. A meal ticked late counts from its usual time, and the app shows both possible amounts | Quark counted at 14:00, smoothie eaten at 10:00: the smoothie is already in the count | yes |
+| 3. Counted and eaten on the same day: the time decides. A meal ticked late counts from its usual time, and the app shows both possible amounts. Not for a pot that was weighed up to two hours before the meal: it is weighed before eating | Quark counted at 14:00, smoothie eaten at 10:00: the smoothie is already in the count | yes |
 | 4. Cooking a batch takes its ingredients off | 1000 g raw squash became 600 g roasted | yes |
 | 5. A box weighed up to 2 hours after a meal still counts as the source of that meal | Made up: lentils weighed at 19:30, dinner eaten at 19:00 | not so far |
 | 6. Counting one pack fixes the other packs of that food at what is left of them | Two packs of milk | when counting |

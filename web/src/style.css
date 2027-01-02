@@ -10,7 +10,7 @@
 /* Text: 0.8, 0.9, 1, 1.15, 1.4 and 1.6rem. Corners: 4px for lines, 8px for boxes to tick, 12px for what can be tapped, 16px for cards, or round. */
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.45 'Manrope Variable', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
-main { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px 130px; }
+main { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px max(130px, calc(var(--dock, 0px) + 24px)); }
 h1 { font: 700 1.6rem/1.15 var(--title); margin: 4px 0 14px; text-wrap: balance; }
 /* The opening screen, first the same as the one of Android: icon 192 px wide, in the middle. The text only comes when it takes long. */
 .start { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; }
@@ -232,6 +232,10 @@ body:has(.cooking form button.primary) .cook-buttons .primary { background: var(
 .choice button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 0 16px; font-weight: 700; }
 .pot-for button { flex: 1; min-height: 56px; border-radius: 12px; padding: 6px 10px; }
 .pot-for small { display: block; font-weight: 400; }
+.pot-meals summary { min-height: 44px; display: list-item; align-content: center; color: var(--teal); font-weight: 700; }
+.card.boxes ul { list-style: none; margin: 0; padding: 0; }
+.boxes li { padding: 8px 0; border-top: 1px solid var(--line); }
+.boxes li:first-child { border-top: 0; }
 .pot-meals label { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; }
 .card ul { margin: 6px 0; padding-left: 20px; }
 .pot-meals input { width: 22px; height: 22px; flex: none; }

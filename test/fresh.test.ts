@@ -3,8 +3,9 @@ import { beforeEach, test } from 'node:test';
 import { Store } from '../server/db.ts';
 import { Plan } from '../server/plan.ts';
 import { stepKeys } from '../shared/amounts.ts';
-import { canBox, inPot, isMore, shareText, withFresh } from '../shared/fresh.ts';
+import { canBox, inPot, isMore, leaveOut, shareText, withFresh } from '../shared/fresh.ts';
 import { addDays, today } from '../shared/plan.ts';
+import { wholeTime } from '../shared/steps.ts';
 import { potFor, type PotFor } from '../shared/prep.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
@@ -175,4 +176,33 @@ test('made-up kitchens: every amount adds up', () => {
 
 test('a share in words is never a weight', () => {
   assert.deepEqual([1, 0.5, 0.4, 0.28, 0.25, 0.72, 0.03].map(shareText), ['all', 'half', 'a bit more than a third', 'a bit more than a quarter', 'a quarter', 'a bit less than three quarters', 'less than a tenth']);
+});
+
+test('fresh food is not warmed with the rest, so nothing waits for it', () => {
+  const gone = (k: string) => k === 'l';
+  assert.deepEqual([leaveOut('Warm {q} and {l} with water', gone), leaveOut('Warm {l}, {q} and {r#}', gone), leaveOut('Warm {q}, then stir in {l}', gone)], ['Warm {q} with water', 'Warm {q} and {r#}', null]);
+  const work = (key: string, min: number, after: string[], place = '') => ({ key, kind: 'free' as const, min: null, estimate: false, after, place, hint: '', cues: [], evening: false, m: min });
+  const step = (phase: 'reheat' | 'cook_now' | 'batch', title: string, text: string, min: number, place: string) => { const { m, ...w } = work(title, min, [], place); return { phase, title, text, timer_s: m * 60, components: [], work: w }; };
+  const item = (key: string, component_id: string | null) => ({ key, ingredient_id: component_id ? null : key, component_id, amount: 50, unit: 'g' as const, state: 'dry' as const, group: '', note: '' });
+  const lentils = { ...store.getRecipe('cooked-lentils')!, component: { ...store.getRecipe('cooked-lentils')!.component!, main_item: 'dry' }, items: [item('dry', null)], names: { dry: 'Lentils' }, steps: [step('batch', 'boil', 'Boil {dry}', 20, 'pot')] };
+  const meal = { items: [item('q', 'squash'), item('l', 'cooked-lentils')], names: { q: 'Squash', l: 'Lentils' }, steps: [step('reheat', 'Squash and lentils', 'Warm {q} and {l}', 4, 'pan')] };
+  const { recipe } = withFresh(meal, [{ key: 'l', g: 50, all: true, recipe: lentils as never }], []);
+  assert.deepEqual(recipe.steps.map((s) => [s.title, s.text]), [['boil', 'Boil {l__dry}'], ['Squash', 'Warm {q}']]);
+  // Both are ready together: 20 minutes, not 24.
+  assert.equal(wholeTime(recipe.steps), 20);
+});
+
+test('a pot that was just weighed is not asked about after eating, an older one is', () => {
+  const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  const asked = (id: string) => plan.leftNow([id]).map((f) => f.key);
+  plan.change([dinner('m', T)]);
+  const batch = (id: string, min: number) => plan.change([{ kind: 'batch', id, data: { component_id: 'cooked-lentils', basis_g: 150, cooked_g: 315, cooked_at: at(min) } }, { kind: 'stock', id: `box-${id}`, data: { component_id: 'cooked-lentils', batch_id: id, amount: 150, unit: 'g', place: 'fridge', use_by: addDays(T, 4), counted_at: at(min) } }]);
+  batch('now', 1);
+  plan.change([{ kind: 'eaten', id: 'm', data: { status: 'eaten', at: at(0) } }]);
+  assert.equal(plan.kitchen().foods.find((f) => f.component_id === 'cooked-lentils')!.left!.amount, 90);
+  assert.ok(!asked('m').includes('c/cooked-lentils'));
+  // Counted by hand since: nobody knows whether that was before or after.
+  plan.change([{ kind: 'stock', id: 'box-now', base_version: 1, data: { amount: 100, counted_at: at(0.5) } }]);
+  plan.change([{ kind: 'batch', id: 'now', base_version: 1, data: { cooked_at: at(3) } }]);
+  assert.ok(asked('m').includes('c/cooked-lentils'));
 });
