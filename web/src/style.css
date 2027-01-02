@@ -327,7 +327,7 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 
 /* Meals of a day */
 .meals li { position: relative; background: var(--card); }
-.meals .front { display: flex; align-items: center; background: var(--card); touch-action: pan-y; transition: transform 0.2s; user-select: none; -webkit-user-select: none; }
+.meals .front { display: flex; align-items: center; padding-right: 12px; background: var(--card); touch-action: pan-y; transition: transform 0.2s; user-select: none; -webkit-user-select: none; }
 .meals a { flex: 1; min-width: 0; padding: 10px 0 10px 14px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .meals .mark { width: 54px; min-height: 60px; flex: none; display: grid; place-items: center; margin-right: -14px; }
 .meals .mark span { width: 28px; height: 28px; display: grid; place-items: center; border: 2px solid var(--mute); border-radius: 50%; font-weight: 700; }
@@ -336,7 +336,6 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .meals .eaten .title, .meals .skipped .title { color: var(--mute); }
 .meals .skipped .title { text-decoration: line-through; }
 .meals .eaten .sum b { color: var(--teal); }
-.meals .front:has(> .cook-now:last-of-type) { padding-right: 12px; }
 .meals .handle { width: 52px; min-height: 60px; flex: none; display: grid; place-items: center; color: var(--mute); }
 .meals a:has(> .role) { display: flex; flex-wrap: nowrap; justify-content: start; gap: 10px; }
 .meals .role { flex: none; }
@@ -466,6 +465,7 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .which { padding: 10px 14px; }
 .which .confirm, .ask .confirm, .confirm.wrap { flex-wrap: wrap; }
 .confirm button:not(.link) { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 0 14px; font-weight: 700; }
+.confirm.wrap .name { flex-basis: 7rem; }
 .confirm.wrap button:not(.link) { padding: 0 10px; }
 .confirm button[aria-pressed='true'] { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
 .ask { border-left: 3px solid var(--acc); padding-left: 12px; margin: 8px 0; }
