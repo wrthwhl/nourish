@@ -103,7 +103,7 @@ export function see({ store, plan }: App, versions: Context['versions'] = {}) {
 
   const perAmount = (i: Ingredient) => {
     const all = (['kcal', 'protein_g', 'fat_g', 'carbs_g'] as const).map((n) => [n.replace('_g', ''), i[n]] as const);
-    return `${all.every(([, v]) => v === null) ? 'values unknown' : `${all.map(([n, v]) => `${n} ${v ?? 'unknown'}`).join(', ')} per 100 g ${i.values_state}`}${i.g_per_pc ? `, 1 piece = ${i.g_per_pc} g` : ''}`;
+    return `${all.every(([, v]) => v === null) ? 'values unknown' : `${all.map(([n, v]) => `${n} ${v ?? 'unknown'}`).join(', ')} per 100 g ${i.values_state}`}${i.g_per_pc ? `, 1 ${i.sliced ? 'slice' : 'piece'} = ${i.g_per_pc} g${i.sliced ? ', planned in whole slices' : ''}` : ''}`;
   };
   const values = (known: Set<string>) => [...known].sort().flatMap((id) => {
     const [r, i] = [look.recipe(id), look.ingredient(id)];

@@ -20,7 +20,7 @@ const FOODS = [
   food('coffee', 'Coffee', [1, 0.1, 0, 0, 0, 2]),
   food('dark-chocolate', 'Dark chocolate', [590, 8, 45, 34, 11, 10], { pack_g: 100 }),
   food('egg', 'Egg', [140, 12, 10, 0.5, 0, 140], { g_per_pc: 55 }),
-  food('bread', 'Wholegrain bread', [230, 9, 3, 39, 7, 450], { pack_g: 500 }),
+  food('bread', 'Wholegrain bread', [230, 9, 3, 39, 7, 450], { pack_g: 500, g_per_pc: 40, sliced: true }),
   food('lentils', 'Beluga lentils', [330, 25, 2, 45, 17, 5], { values_state: 'dry', pack_g: 500, loss_notes: 'Gains water, about twice the dry weight' }),
   food('rice', 'Basmati rice', [350, 8, 1, 77, 1.5, 3], { values_state: 'dry', pack_g: 1000 }),
   food('black-beans', 'Black beans, tinned', [105, 7, 0.6, 15, 7, 200], { pack_g: 240 }),

@@ -13,9 +13,9 @@ export type RecipeSummary = { id: string; title: string; is_component: boolean; 
 export type RecipeView = Recipe & { macros_per_serving: Macros; names: Record<string, string>; used_in: { id: string; title: string }[] };
 export type IngredientView = Ingredient & { used_in: { id: string; title: string }[] };
 
-const INGREDIENTS = `SELECT i.*, s.section, u.id IS NOT NULL AS undated FROM ingredients i LEFT JOIN shop_sections s ON s.id = i.id AND s.deleted_at IS NULL
-  LEFT JOIN undated_foods u ON u.id = i.id AND u.deleted_at IS NULL`;
-const ingredientOf = (r: Row): Ingredient => ({ ...clean<Ingredient>(r), undated: !!r.undated });
+const INGREDIENTS = `SELECT i.*, s.section, u.id IS NOT NULL AS undated, w.id IS NOT NULL AS sliced FROM ingredients i LEFT JOIN shop_sections s ON s.id = i.id AND s.deleted_at IS NULL
+  LEFT JOIN undated_foods u ON u.id = i.id AND u.deleted_at IS NULL LEFT JOIN sliced_foods w ON w.id = i.id AND w.deleted_at IS NULL`;
+const ingredientOf = (r: Row): Ingredient => ({ ...clean<Ingredient>(r), undated: !!r.undated, sliced: !!r.sliced });
 /** The mark stays with a deleted component, because past meals still count it. */
 const COMPONENTS = 'SELECT c.*, d.id IS NOT NULL AS dish FROM components c LEFT JOIN dishes d ON d.id = c.id AND d.deleted_at IS NULL';
 
@@ -45,12 +45,15 @@ export class Store extends Tables {
     return this.tx(() => {
       const old = this.getIngredient(change.id);
       const version = this.nextVersion('ingredients', change.id, base_version, old?.name ?? change.id);
-      const { section, undated, ...data } = parse(ingredientSchema, { ...INGREDIENT_DEFAULTS, ...old, ...change });
+      const { section, undated, sliced, ...data } = parse(ingredientSchema, { ...INGREDIENT_DEFAULTS, ...old, ...change });
+      if (sliced && !data.g_per_pc) throw new StoreError(400, `${data.name}: enter what one slice weighs, or it cannot be planned in whole slices`);
       this.put('ingredients', { ...data, version });
       if (section) this.put('shop_sections', { id: data.id, section });
       else this.markDeleted('shop_sections', data.id);
       if (undated) this.put('undated_foods', { id: data.id });
       else this.markDeleted('undated_foods', data.id);
+      if (sliced) this.put('sliced_foods', { id: data.id });
+      else this.markDeleted('sliced_foods', data.id);
       return this.getIngredient(data.id)!;
     });
   }
@@ -62,7 +65,7 @@ export class Store extends Tables {
     const base = name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'food';
     let id = base;
     for (let n = 2; this.one('SELECT id FROM ingredients WHERE id = ?', id); n++) id = `${base}-${n}`;
-    const { section, undated, ...data } = parse(ingredientSchema, { ...INGREDIENT_DEFAULTS, id, name });
+    const { section, undated, sliced, ...data } = parse(ingredientSchema, { ...INGREDIENT_DEFAULTS, id, name });
     this.put('ingredients', { ...data, version: 1 });
     return this.getIngredient(id)!;
   }

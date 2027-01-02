@@ -2,6 +2,7 @@
 import { MOST } from './fix.ts';
 import { itemMacros, type Lookup, type Macros } from './macros.ts';
 import { checkDay, offTarget, type Check } from './plan.ts';
+import { sliceOf } from './slices.ts';
 import { NUTRIENTS, type Item, type Target } from './schema.ts';
 
 export type Part<M> = { meal: M; item: Item };
@@ -32,7 +33,8 @@ export function balance<M>(day: Pick<Macros, 'totals' | 'gaps'>, target: Target,
   let now = far(start);
   if (!now) return null;
   const open = parts.flatMap((p) => {
-    if (p.item.unit === 'pc' || p.item.amount <= 0) return [];
+    // A whole slice more or less is no small change.
+    if (p.item.unit === 'pc' || p.item.amount <= 0 || sliceOf(p.item, look)) return [];
     const { totals: gives, gaps } = itemMacros(p.item, look);
     return gaps.length ? [] : [{ ...p, per: NUTRIENTS.map((n) => gives[n] / p.item.amount) }];
   });

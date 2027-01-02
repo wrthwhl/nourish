@@ -264,7 +264,7 @@ function BoughtForm({ lines: now, got: first, kitchen, ends, reload, close }: { 
   const leveled = (r: Row) => kitchen.foods.find((f) => f.key === r.key)?.lots.some((x) => x.level);
   /** The row of a food, also one that is not there yet. */
   const keyOf = (id: string) => rows.find((r) => r.ingredient_id === id)?.key ?? kitchen.foods.find((f) => f.ingredient_id === id)?.key ?? id;
-  const empty = (i: IngredientView): Typed => ({ text: '', unit: i.g_per_pc && !i.pack_g ? 'pc' : 'g', place: placeOf(keyOf(i.id)) });
+  const empty = (i: IngredientView): Typed => ({ text: '', unit: i.g_per_pc && !i.pack_g && !i.sliced ? 'pc' : 'g', place: placeOf(keyOf(i.id)) });
   const add = (i: IngredientView) => {
     const key = keyOf(i.id);
     setAdding(false);

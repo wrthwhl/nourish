@@ -3,6 +3,7 @@ import { formatFood } from './amounts.ts';
 import { itemMacros, type Lookup, type Totals } from './macros.ts';
 import { checkDay, dayMacros, isAdded, mealMacros, mealRecipe, type Check } from './plan.ts';
 import type { Eaten, Ingredient, Item, Meal, PlanChangeInput, Recipe, Target } from './schema.ts';
+import { inSlices, sliceOf } from './slices.ts';
 import type { Unplanned } from './stock.ts';
 
 /** One way to use the food. `change` also works as the way back: see `back`. */
@@ -59,7 +60,8 @@ export function fits(u: Unplanned, days: FitDay[], look: Lookup, recipes: Iterab
         const amount = Math.min(u.item.amount, Math.round(theirs.totals.kcal / per / step) * step);
         const keeps = 1 - (amount * per) / theirs.totals.kcal;
         if (amount <= 0 || keeps > 1 - CRUMB) continue;
-        const rest = keeps < CRUMB ? 0 : i.unit === 'pc' ? Math.round(i.amount * keeps * 2) / 2 : Math.round(i.amount * keeps);
+        const slice = sliceOf(i, look);
+        const rest = keeps < CRUMB ? 0 : i.unit === 'pc' ? Math.round(i.amount * keeps * 2) / 2 : slice ? inSlices(i.amount * keeps, slice) : Math.round(i.amount * keeps);
         const plain = i.key.replace(/^added_/, '');
         let key = (u.item.component_id ?? u.item.ingredient_id)!.replace(/\W/g, '_');
         while ([...m.items, ...recipe.items].some((x) => x.key.replace(/^added_/, '') === key)) key += '_2';

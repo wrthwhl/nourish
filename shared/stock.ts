@@ -583,7 +583,7 @@ export function kitchen(input: KitchenInput): Kitchen {
       key, ingredient_id: mine[0]!.ingredient_id, component_id: mine[0]!.component_id, component: component(mine[0]!.component_id), name: name(key),
       // An empty pack only matters when there is no other.
       lots: views.some((l) => l.left !== 0) ? views.filter((l) => l.left !== 0) : views.slice(-1),
-      undated: undatedFood(key), piece_g: ingredient(key)?.pack_g ? null : ingredient(key)?.g_per_pc ?? null,
+      undated: undatedFood(key), piece_g: ingredient(key)?.pack_g || ingredient(key)?.sliced ? null : ingredient(key)?.g_per_pc ?? null,
       cooked_left: there.length && there.every((l) => l.cooked_left !== null) ? there.reduce((n, l) => n + l.cooked_left!, 0) : null,
       left, if_eaten: differs(left, total(key, maybe.left)), needed: sum(next.needs.get(key) ?? [], key),
       short: past.missing.has(key), unclear: [...past.unclear].filter(([k]) => k.startsWith(`${key}/`)).map(([, u]) => `${mealTitle(u.meal, look)}: ${formatFood(u.amount, u.unit, key.startsWith('c/'))}, ${u.reason}`),
@@ -662,7 +662,7 @@ export function kitchen(input: KitchenInput): Kitchen {
     const grams = buy && ing ? toGrams(buy.amount, buy.unit, ing) : null;
     return {
       key, ingredient_id: ing?.id ?? null, shopping_id: row?.id ?? null, name: name(key), buy, about: false, if_eaten: null,
-      packs: grams !== null && ing?.pack_g ? Math.ceil(grams / ing.pack_g - 0.001) : null, pack_g: ing?.pack_g ?? null, g_per_pc: ing?.g_per_pc ?? null, migros_id: ing?.migros_id ?? null, section: ing?.section ?? null,
+      packs: grams !== null && ing?.pack_g ? Math.ceil(grams / ing.pack_g - 0.001) : null, pack_g: ing?.pack_g ?? null, /* No shop sells single slices. */ g_per_pc: ing?.sliced ? null : ing?.g_per_pc ?? null, migros_id: ing?.migros_id ?? null, section: ing?.section ?? null,
       why: [], sent: row?.packs ? { packs: row.packs, at: row.sent_at! } : null, ...rest,
     };
   };
