@@ -370,6 +370,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] On a day signs stand for breakfast, lunch, dinner, snack and the like, and for kcal and protein. Breakfast, lunch and dinner change hands when a meal is moved
 - [x] Gym or rest is a button with a sign next to the title. A tap offers the other kind, no more holding
 - [x] Hold a meal to move it, the handle is gone. It is still there for the keyboard and screen readers (tried with simulated touches)
+- [x] No more small drawings of dishes, only the bowl in the menu stays
 - [x] The day total shows in the same colors as the week how far a value is off
 - [x] Suggestions have their own page. The week shows how many there are and marks the days and meals in violet
 - [x] A day and Today have one line on top for what waits for an answer: food that has to be used comes first, otherwise what is furthest off. A tap shows what would change, with Accept, "OK as is" and the details. Without a suggestion it says why

@@ -1,6 +1,5 @@
 // Opens the database and does all reading and writing. The API and the Claude connector both go through here.
 import { formatAmount } from '../shared/amounts.ts';
-import { foodsToDraw, type FoodKind } from '../shared/drawing.ts';
 import { isDish, recipeMacros, servingMacros, type Lookup, type Macros } from '../shared/macros.ts';
 import { INGREDIENT_DEFAULTS, LINE, RECIPE_DEFAULTS, ingredientSchema, recipeSchema, type Ingredient, type Item, type Recipe, type RecipeData, type Step } from '../shared/schema.ts';
 import { today } from '../shared/plan.ts';
@@ -10,7 +9,7 @@ export { StoreError, type Sql } from './tables.ts';
 
 /** Only the fields that change, plus the id. Checked against the full schema after merging. */
 type Change = { id: string; [field: string]: unknown };
-export type RecipeSummary = { id: string; title: string; is_component: boolean; /** For the small drawing. */ foods: FoodKind[]; updated_at: string };
+export type RecipeSummary = { id: string; title: string; is_component: boolean; updated_at: string };
 export type RecipeView = Recipe & { macros_per_serving: Macros; names: Record<string, string>; used_in: { id: string; title: string }[] };
 export type IngredientView = Ingredient & { used_in: { id: string; title: string }[] };
 
@@ -85,11 +84,10 @@ export class Store extends Tables {
   // ---------- recipes ----------
 
   listRecipes(): RecipeSummary[] {
-    const foods = Map.groupBy(this.all('SELECT recipe_id, COALESCE(ingredient_id, component_id) AS food FROM recipe_items WHERE deleted_at IS NULL AND amount > 0'), (r) => r.recipe_id as string);
     return this.all(`SELECT r.id, r.title, r.updated_at, c.id AS cid FROM recipes r
       LEFT JOIN components c ON c.id = r.id AND c.deleted_at IS NULL
       WHERE r.deleted_at IS NULL ORDER BY r.title COLLATE NOCASE`).map((r) => ({
-      id: r.id, title: r.title, is_component: r.cid !== null, foods: foodsToDraw(r.title, (foods.get(r.id) ?? []).map((f) => f.food)), updated_at: r.updated_at,
+      id: r.id, title: r.title, is_component: r.cid !== null, updated_at: r.updated_at,
     }));
   }
 

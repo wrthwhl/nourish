@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { IngredientView, RecipeSummary, RecipeView } from '../../server/db.ts';
 import type { KitchenView, MealView, WeekView } from '../../server/plan.ts';
 import { formatFood, stepKeys } from '../../shared/amounts.ts';
-import { drawingOf } from '../../shared/drawing.ts';
 import { isDish, measure } from '../../shared/macros.ts';
 import { isAdded, sameStep, today } from '../../shared/plan.ts';
 import { missingText, toBuyText, unknownFood } from '../../shared/today.ts';
@@ -15,7 +14,6 @@ import { AlongCard, PanChoice, PotChoice, PutRest } from './along.tsx';
 import { BoxRest, MealAmount, PotAmount, plainKey, useMealEdit } from './amount.tsx';
 import { Cook, Gather } from './cook.tsx';
 import { load, parseNumber, useData, useDraft, useLocal } from './data.ts';
-import { Drawing } from './drawing.tsx';
 import { MacroCard, NUTRIENT } from './macros.tsx';
 import { Link, go, goUp, weekPath } from './nav.tsx';
 import { MealConfirm } from './confirm.tsx';
@@ -164,7 +162,6 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
   const [sure, setSure] = useState(false);
   const [other, setOther] = useState(false);
   const { recipe } = meal;
-  const drawn = drawingOf(recipe);
   const unknown = unknownFood(meal.lacks);
   // Cooked with this meal anyway, and later meals need it too.
   const own = eaten ? [] : (meal.along ?? []).flatMap((a) => { const f = meal.fresh?.find((x) => x.recipe.id === a.component_id); return f ? [{ ...a, own: f.g }] : []; });
@@ -196,14 +193,9 @@ function Meal({ meal, error, cooked, later, rest, setRest, choices, choose }: { 
   return (
     <>
       <Back to={`/day/${meal.date}`} />
-      <div class="titled">
-        <div>
-          <h1>{recipe.title}</h1>
-          <p class="quiet">{meal.role}, {longDate(meal.date)}{meal.recipe_id && <> · <Link to={`/r/${meal.recipe_id}`}>Recipe</Link></>}</p>
-          {!meal.eaten && !cooked && <button class="link" aria-expanded={other} onClick={() => setOther(!other)}>{other ? 'Keep this dish' : meal.recipe_id ? 'Another dish' : 'Pick a dish'}</button>}
-        </div>
-        {drawn.length > 0 && <Drawing foods={drawn} large />}
-      </div>
+      <h1>{recipe.title}</h1>
+      <p class="quiet">{meal.role}, {longDate(meal.date)}{meal.recipe_id && <> · <Link to={`/r/${meal.recipe_id}`}>Recipe</Link></>}</p>
+      {!meal.eaten && !cooked && <button class="link" aria-expanded={other} onClick={() => setOther(!other)}>{other ? 'Keep this dish' : meal.recipe_id ? 'Another dish' : 'Pick a dish'}</button>}
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {other && <section><p class="quiet">What you changed for this meal goes with the old dish.</p><Dishes date={meal.date} instead={meal.id} now={meal.recipe_id} busy={busy} pick={async (d) => { if (await setUndo(`Now ${d.title}`, { recipe_id: d.id, title: '', changes: [], items: [], estimate: null, also_cook: [], steps: null })) setOther(false); }} /></section>}
       {(message || removing.message) && <p class="bad" role="alert">{message || removing.message}</p>}

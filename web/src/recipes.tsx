@@ -2,7 +2,6 @@ import { Title } from './top.tsx';
 import { useState } from 'preact/hooks';
 import type { RecipeSummary } from '../../server/db.ts';
 import { useData } from './data.ts';
-import { Drawing } from './drawing.tsx';
 import { Link } from './nav.tsx';
 import { Back } from './plan.tsx';
 
@@ -30,10 +29,10 @@ export function RecipeList() {
 function Rows({ list }: { list: RecipeSummary[] }) {
   if (!list.length) return null;
   return (
-    <ul class="rows drawn">
+    <ul class="rows">
       {list.map((r) => (
         <li key={r.id}>
-          <Link to={`/r/${r.id}`}>{/* A copy from before Dec 27 has no foods. */}<Drawing foods={r.foods ?? []} box={r.is_component} /><span class="glide" style={{ viewTransitionName: `title-${r.id}` }}>{r.title}</span></Link>
+          <Link to={`/r/${r.id}`}><span class="glide" style={{ viewTransitionName: `title-${r.id}` }}>{r.title}</span></Link>
         </li>
       ))}
     </ul>
