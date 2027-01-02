@@ -128,6 +128,13 @@ export const STATES: Record<string, State> = {
       type(await until(() => document.querySelector<HTMLTextAreaElement>('dialog.sheet[open] textarea')), 'A smaller dinner on Saturday, please');
     },
   },
+  empty: {
+    about: 'Claude has planned the empty days of next week, each day is a suggestion', path: (d) => `/plan/${d(7)}`,
+    then: async () => {
+      await tap('Let Claude plan', '.days-beside > :not([inert]) button, main button');
+      (await until(() => document.querySelector<HTMLButtonElement>('dialog.sheet[open] form button.primary:not(:disabled)'))).click();
+    },
+  },
   prep: { about: 'Choosing what to cook for several days', path: '/prep', then: () => tap('Black bean chili', 'main button, main [role=checkbox]') },
   along: { about: 'A meal whose lentils are cooked for later meals, too', path: (d) => `/meal/${d(1)}-dinner`, fill: noLentils },
   tonight: { about: 'A dinner that cooks lentils for later meals, too, on its own evening', path: (d) => `/meal/${d(1)}-dinner`, fill: noLentils, later: { days: 1, time: '17:30', ate: [[0, ['dinner']], [1, SLOTS]] } },

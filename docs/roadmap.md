@@ -356,6 +356,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] After "Put into the pantry" the shopping list says what went in
 - [x] An estimate says that nothing comes off the pantry
 - [x] A meal, task or "Ate something" of today keeps Today marked in the menu
+- [x] Empty days: "Let Claude plan Fri to Sun" on the week writes the question, and each day comes back as a suggestion with fitted amounts (not confirmed yet)
 - [x] Suggestions write "Seared chicken, 180 g raw weight", not "180 g raw Seared chicken"
 - [x] Reminders: on a computer the page says "This computer", and blocked notifications say at once where to allow them
 - [x] Folded lists and links in lists are at least 44 px high to tap

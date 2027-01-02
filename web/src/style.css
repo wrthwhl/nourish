@@ -222,6 +222,10 @@ body:has(.cooking form button.primary) .cook-buttons .primary { background: var(
 .week summary::-webkit-details-marker { display: none; }
 .week summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 4px 0; border: solid var(--teal); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .week details[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+/* Under the line for the empty days. */
+.week .plan-empty { margin: 0; border-top: 1px solid var(--line); }
+.week .plan-empty button { width: 100%; padding: 6px 14px; text-align: left; }
+.week .plan-empty + ul:not(:empty), .week .plan-empty + details { border-top: 1px solid var(--line); }
 .week details ul { border-top: 1px solid var(--line); }
 .week .what > * { display: block; overflow-wrap: anywhere; }
 .week .what > * + * { margin-top: 3px; }

@@ -8,7 +8,9 @@ import { Purse } from '../server/purse.ts';
 import type { Sql } from '../server/tables.ts';
 import { ROUNDS, Talk } from '../server/talk.ts';
 import { toolList } from '../server/talk-tools.ts';
-import { addDays, today } from '../shared/plan.ts';
+import { addDays, monday, today } from '../shared/plan.ts';
+import { demo } from '../scripts/demo-data.ts';
+import { reply } from '../scripts/made-up-claude.ts';
 import { seed } from './fixtures.ts';
 import { emptySql } from '#empty-sql';
 
@@ -484,4 +486,42 @@ test('the app works out the amounts of a dish Claude chose, with what is at home
   send('Something else?');
   await finish();
   assert.match(JSON.stringify(sent.at(-1).messages.at(-1)), /Nothing is suggested yet.*35 kcal under/);
+});
+
+test('Claude plans the empty days of a later week: it sees them, and each is a suggestion with its kind of day', async () => {
+  start();
+  const first = addDays(monday(T), 14);
+  next = [
+    [0, 1].map((n): [string, object] => ['change_meals', { reason: `Day ${n}`, asked: false, fits_not: true, kinds: [{ date: addDays(first, n), type: n ? 'rest' : 'gym' }], meals: [{ date: addDays(first, n), role: 'Lunch', recipe_id: 'egg-lentils' }, { date: addDays(first, n), role: 'Dinner', recipe_id: 'egg-lentils' }] }]),
+    'Here they are.',
+  ];
+  send('Plan the empty days', { screen: { path: `/plan/${first}` } });
+  await finish();
+  for (let n = 0; n < 7; n++) assert.match(sent[0].messages.at(-1).content[0].text, new RegExp(`${addDays(first, n)}, type of day not chosen`));
+  const { changes } = last();
+  assert.deepEqual(changes.map((c) => c.status), ['open', 'open']);
+  const day = () => app.plan.week(first).days[0]!;
+  assert.deepEqual([day().type, day().meals.length], [null, 0]);
+  app.plan.resolve(changes[0]!.id, 'accept');
+  assert.deepEqual([day().type, day().meals.length], ['gym', 2]);
+  // The kind of a day that is not empty stays with the user.
+  const t = await tell('And again', [['change_meals', { reason: 'x', asked: false, fits_not: true, kinds: [{ date: first, type: 'rest' }], meals: [{ date: first, role: 'Snack', recipe_id: 'egg-lentils' }] }]], 'No.');
+  assert.deepEqual([t.changes.length, day().type], [0, 'gym']);
+});
+
+test('the made-up Claude of the demo plans every empty day of next week', async () => {
+  // Cloudflare's engine has only one storage.
+  const mine = emptySql();
+  const kitchen = open(mine);
+  demo(kitchen.store, kitchen.plan);
+  const results: any[] = [];
+  const made = { beta: { messages: { create: async (p: any) => { results.push(...p.messages.at(-1).content.filter((b: any) => b.is_error)); return reply(p); } } } } as unknown as Client;
+  const t = new Talk(mine, kitchen, made, new Purse(mine, true, async () => {}));
+  const first = addDays(monday(today()), 7);
+  const empty = kitchen.plan.week(first).days.filter((d) => !d.meals.length).map((d) => d.date);
+  t.say({ id: 'plan-it-all', said: 'Plan the empty days: all of them.', screen: { path: `/plan/${first}` } });
+  await finish(t);
+  assert.deepEqual(results, []);
+  const open_ = t.view().turns.at(-1)!.changes.filter((c) => c.status === 'open').flatMap((c) => c.view!.dates);
+  for (const d of empty) assert.ok(open_.includes(d), d);
 });

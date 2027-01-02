@@ -28,10 +28,25 @@ type Block = { type: string; [key: string]: unknown };
 function talk(messages: { content: Block[] }[]): Block[] {
   const last = messages.at(-1)!.content;
   const tried = messages.at(-2)?.content.find((b) => b.type === 'tool_use')?.name;
-  if (last[0]!.type === 'tool_result') return [{ type: 'text', text: last.some((b) => b.is_error) ? 'Made-up answer: that did not work.' : tried === 'change_meals' ? 'Made-up answer: this is a suggestion, nothing is changed yet.' : 'Made-up answer: done. Have a look.' }];
+  if (last[0]!.type === 'tool_result') return [{ type: 'text', text: last.some((b) => b.is_error) ? 'Made-up answer: that did not work.' : tried === 'change_meals' ? last.length > 1 ? 'Made-up answer: one suggestion for each day, nothing is changed yet.' : 'Made-up answer: this is a suggestion, nothing is changed yet.' : 'Made-up answer: done. Have a look.' }];
   const [context, said] = last.map((b) => String(b.text)) as [string, string];
   const words = said.split('\n').at(-1)!;
   const use = (name: string, input: object): Block[] => [{ type: 'thinking', thinking: '', signature: 'made-up' }, { type: 'tool_use', id: `tool_${messages.length}`, name, input }];
+  if (words.startsWith('Plan the empty day')) {
+    // Every second day is a gym day. The app works out the amounts.
+    const plan = context.slice(context.indexOf('# Plan'), context.indexOf('# Pantry'));
+    const empty = [...plan.matchAll(/^\w+ (\d{4}-\d\d-\d\d)([^\n]*)((?:\n(?!\n).*)*)/gm)].filter((d) => !d[3]!.includes('[meal '));
+    const dish = (date: string, role: string, recipe_id: string) => ({ date, role, recipe_id });
+    return [{ type: 'thinking', thinking: '', signature: 'made-up' }, ...empty.map(([, date, kind], i): Block => {
+      const gym = kind!.includes('gym') || (kind!.includes('not chosen') && i % 2 === 0);
+      const food = (key: string, id: string, amount: number) => ({ key, food: id, amount, unit: 'g', state: 'as_sold' });
+      return { type: 'tool_use', id: `tool_${messages.length}_${i}`, name: 'change_meals', input: {
+        reason: gym ? 'A gym day with chicken and rice after training' : 'A rest day with lentils and a light dinner', asked: false, kinds: kind!.includes('not chosen') ? [{ date, type: gym ? 'gym' : 'rest' }] : [], fits_not: true,
+        meals: [dish(date!, 'Breakfast', gym ? 'overnight-oats' : 'eggs-on-toast'), dish(date!, 'Lunch', gym ? 'salmon-squash' : 'lentil-feta-bowl'),
+          { date, role: 'Snack', title: 'Yoghurt with walnuts', recipe_id: 'none', add: [food('y', 'yoghurt', 200), food('w', 'walnuts', 20)] }, dish(date!, 'Dinner', gym ? 'chicken-rice-bowl' : 'salmon-squash')],
+      } };
+    })];
+  }
   const foods = [...context.slice(context.indexOf('# Pantry')).matchAll(/^([^\n[]+) \[([\w-]+)\]/gm)];
   const heard = words.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
   const food = foods.find((f) => heard.some((w) => f[1]!.toLowerCase().includes(w)));

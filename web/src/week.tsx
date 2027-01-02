@@ -1,13 +1,15 @@
 // The week at a glance: upright the two main meals of each day, with the phone turned sideways breakfast, lunch and dinner.
 import { useEffect, useState } from 'preact/hooks';
 import type { DayView, MealView, Suggestion, WeekView } from '../../server/plan.ts';
-import { today } from '../../shared/plan.ts';
+import { addDays, today } from '../../shared/plan.ts';
 import { timeText } from '../../shared/reminders.ts';
 import { everyDay } from '../../shared/today.ts';
 import { columns, gapOf, isDish, levelOf, mainMeals, onTarget } from '../../shared/week.ts';
 import { Link } from './nav.tsx';
-import { number, weekday } from './plan.tsx';
+import { useData, useNet } from './data.ts';
+import { longDate, number, weekday } from './plan.tsx';
 import { KindSign, RoleSign, SwapSign, ValueSign, hasSign, valueName } from './signs.tsx';
+import { openTalk, type TalkData } from './talk.tsx';
 
 /** A phone on its side: then the table has the whole screen, without title and menu. style.css uses the same. */
 const TURNED = matchMedia('(orientation: landscape) and (max-height: 500px)');
@@ -67,6 +69,16 @@ function Day({ day, all }: { day: DayView; all: Suggestion[] }) {
   );
 }
 
+/** Writes the question for Claude, so a wish can be added before it is sent. Each day comes back as a suggestion. */
+function PlanEmpty({ days }: { days: DayView[] }) {
+  const { data: claude } = useData<TalkData>('talk');
+  const { offline } = useNet();
+  if (!days.length || !claude?.ready || claude.full || offline) return null;
+  const row = days.length > 2 && addDays(days[0]!.date, days.length - 1) === days.at(-1)!.date;
+  const names = row ? `${weekday(days[0]!.date)} to ${weekday(days.at(-1)!.date)}` : days.map((d) => weekday(d.date)).join(', ');
+  return <p class="plan-empty"><button class="link" onClick={() => openTalk(`Plan ${days.length === 1 ? 'the empty day' : 'the empty days'}: ${days.map((d) => longDate(d.date)).join(', ')}.`)}>Let Claude plan {names}</button></p>;
+}
+
 /** The days that are over are one line, until it is opened. */
 export function WeekList({ week, suggested }: { week: WeekView; suggested: Suggestion[] }) {
   const now = today();
@@ -76,6 +88,8 @@ export function WeekList({ week, suggested }: { week: WeekView; suggested: Sugge
   const coming = folds ? week.days.filter((d) => d.date >= now) : week.days;
   // What still has to be planned. A day with a task or a suggestion has something to show.
   const empty = coming.filter((d) => d.date >= now && !d.meals.length && !d.tasks.length && !suggested.some((c) => c.dates.includes(d.date)));
+  // A day with only a task has no meals either.
+  const unplanned = coming.filter((d) => d.date >= now && !d.meals.length && !suggested.some((c) => c.dates.includes(d.date)));
   const rest = coming.filter((d) => !empty.includes(d));
   const daily = everyDay(week.days.map((d) => d.meals.filter(isDish).map((m) => m.recipe.title)));
   return (
@@ -87,6 +101,7 @@ export function WeekList({ week, suggested }: { week: WeekView; suggested: Sugge
             <ul>{empty.map((d) => <Day key={d.date} day={d} all={suggested} />)}</ul>
           </details>
         )}
+        <PlanEmpty days={unplanned} />
         {folds && (
           <details>
             <summary><span><b>{weekday(over[0]!.date)}{over.length > 1 && ` to ${weekday(over.at(-1)!.date)}`}</b>{of > 0 && <span class="quiet"> · {met} of {of} on target</span>}</span></summary>
