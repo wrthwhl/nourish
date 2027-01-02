@@ -147,6 +147,13 @@ CREATE TABLE IF NOT EXISTS plan_days (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- "OK as is": how far off its targets a day was when Marco said that it is fine. Nobody asks again unless it gets further off.
+CREATE TABLE IF NOT EXISTS day_okays (
+  id TEXT PRIMARY KEY REFERENCES plan_days(id),
+  gaps TEXT NOT NULL, -- JSON: {"kcal": 114}, over as plus and under as minus
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS meals (
   id TEXT PRIMARY KEY,
   date TEXT NOT NULL,

@@ -77,7 +77,7 @@ export function see({ store, plan }: App, versions: Context['versions'] = {}) {
   const total = (d: DayView) => `Planned and eaten so far: ${macros(d.macros.totals)}${d.macros.estimated ? ' (partly estimated)' : ''}`;
   /** `more` adds what the user can also talk about: times and tasks. */
   const dayText = (d: DayView, portions: Record<string, Record<string, Portion>>, more = false): string => [
-    `${weekday(d.date)} ${d.date}${d.date === today() ? ' (today)' : ''}, ${d.type ? `${d.type} day` : 'type of day not chosen'}`,
+    `${weekday(d.date)} ${d.date}${d.date === today() ? ' (today)' : ''}, ${d.type ? `${d.type} day` : 'type of day not chosen'}${d.okay ? '. The user said the day is fine as it is' : ''}`,
     ...note('Note', d.note),
     ...targets(d),
     total(d),

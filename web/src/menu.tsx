@@ -7,6 +7,7 @@ import { dayMacros, today } from '../../shared/plan.ts';
 import { Bowl } from './bowl.tsx';
 import { useShared } from './data.ts';
 import { Link, weekPath } from './nav.tsx';
+import { useSuggestions } from './suggestions.tsx';
 import { withWaiting } from './waiting.ts';
 
 const Icon = ({ children }: { children: ComponentChildren }) => (
@@ -17,7 +18,7 @@ const JAR = <Icon><path d="M7 3.500h10v3.200H7zM7.500 6.700C5.800 7.900 5 9 5 11
 const BOOK = <Icon><path d="M12 6.500C10 4.800 7 4.300 3.500 4.500v14c3.500-.2 6.500.3 8.500 2 2-1.700 5-2.200 8.500-2v-14C17 4.300 14 4.800 12 6.500zM12 6.500v14" /></Icon>;
 const DOTS = <Icon><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4" /></Icon>;
 
-const PLAN = ['plan', 'day', 'log', 'meal', 'task', 'targets'];
+const PLAN = ['plan', 'day', 'log', 'meal', 'task', 'targets', 'suggestions'];
 const PANTRY = ['stock', 'food', 'shopping', 'prep'];
 
 /** `claude`: its button. Without one, when Claude is off, recipes take the place. */
@@ -37,13 +38,14 @@ export function Menu({ path, claude }: { path: string; claude?: ComponentChildre
   useEffect(() => { before.current = level ?? null; }, [level]);
   const moves = before.current !== null;
   const section = path.split('/')[1]!;
+  const waiting = useSuggestions()?.length ?? 0;
   // A meal or task of today belongs to Today.
   const mine = section === 'meal' || section === 'task' ? [...(day?.meals ?? []), ...(day?.tasks ?? [])].some((x) => x.id === decodeURIComponent(path.split('/')[2] ?? '')) : `${path}/`.startsWith(`/day/${date}/`);
   const here = mine ? 'today' : PLAN.includes(section) ? 'plan' : PANTRY.includes(section) ? 'pantry' : !claude && ['recipes', 'r'].includes(section) ? 'recipes' : 'more';
   const current = (name: string) => (here === name ? 'page' as const : undefined);
   return (
     <nav>
-      <Link to="/plan" aria-current={current('plan')}>{CALENDAR}Plan</Link>
+      <Link to="/plan" aria-current={current('plan')}>{CALENDAR}Plan{waiting > 0 && section !== 'plan' && section !== 'suggestions' && <span class="dot" role="img" aria-label={`, ${waiting} suggested`}>{waiting}</span>}</Link>
       <Link to="/stock" aria-current={current('pantry')}>{JAR}Pantry</Link>
       <Link class="today" to={`/day/${date}`} aria-current={current('today')}>{/* Full like its picture as long as nothing is known. */}<Bowl level={level ?? 1} moves={moves} />Today</Link>
       {claude ?? <Link to="/recipes" aria-current={current('recipes')}>{BOOK}Recipes</Link>}

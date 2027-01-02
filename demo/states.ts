@@ -107,8 +107,9 @@ const planned = (plan: Plan, d: Day) => {
 export const STATES: Record<string, State> = {
   today: { about: 'The evening of a day, dinner is still to come', path: '/' },
   week: { about: 'The plan of a week, with two suggestions', path: '/plan', fill: suggested },
+  suggestions: { about: 'All suggestions on their own page', path: '/suggestions', fill: suggested },
   day: { about: 'One day of the plan', path: (d) => `/day/${d(1)}` },
-  planned: { about: 'A whole day suggested by Claude, with amounts that fit the targets', path: (d) => `/day/${d(7)}`, fill: planned, then: () => tap('Claude suggests', 'summary') },
+  planned: { about: 'A whole day suggested by Claude, with amounts that fit the targets', path: (d) => `/day/${d(7)}`, fill: planned, then: async () => (await until(() => document.querySelector<HTMLElement>('.days-beside > :not([inert]) .day-line summary'))).click() },
   add: { about: 'Choosing a dish for a new meal', path: (d) => `/day/${d(1)}/new` },
   amount: { about: 'Changing an amount of a meal', path: (d) => `/meal/${d(1)}-lunch`, then: () => tap('80 g') },
   targets: { about: 'Targets and planning rules', path: '/targets' },

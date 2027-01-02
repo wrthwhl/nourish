@@ -24,7 +24,7 @@ function Turning({ date, by: step, to, page }: { date: string; by: number; to: (
   const width = () => box.current!.clientWidth;
   /** -1 is the day before, 0 this day, 1 the day after. */
   const at = () => box.current!.scrollLeft / width() - 1;
-  const center = () => { box.current!.scrollLeft = width(); };
+  const center = () => { if (box.current) box.current.scrollLeft = width(); };
   const rest = () => box.current!.classList.remove('turning');
 
   // The day that was beside is now in the middle. Before anything is painted, so nothing is seen of it.
@@ -40,12 +40,13 @@ function Turning({ date, by: step, to, page }: { date: string; by: number; to: (
     let late: ReturnType<typeof setTimeout> | undefined;
     const arrive = () => {
       clearTimeout(late);
+      if (!box.current) return;
       if (touched.current) return;
       if (Math.abs(at()) < 0.5) return rest();
       settleOn(to(addDays(date, step * Math.sign(at()))));
     };
     const onScroll = () => {
-      if (Math.abs(at()) < 0.002) return;
+      if (!box.current || Math.abs(at()) < 0.002) return;
       if (!el.classList.contains('turning')) {
         el.style.setProperty('--at', `${scrollY}px`);
         el.style.setProperty('--tall', `${el.offsetHeight}px`);

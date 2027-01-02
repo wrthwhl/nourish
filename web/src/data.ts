@@ -124,7 +124,8 @@ export async function post<T = unknown>(path: string, body: object, reload: stri
     return await send<T>(path, body);
   } finally {
     // Also after a refusal: then something newer is there to see.
-    if (!net.offline) await Promise.all(reload.map((p) => load(p).catch(() => {})));
+    // The count of suggestions is on every page.
+    if (!net.offline) await Promise.all([...new Set([...reload, ...([...active.values()].includes('suggestions') ? ['suggestions'] : [])])].map((p) => load(p).catch(() => {})));
   }
 }
 
@@ -177,6 +178,12 @@ export function useShared<T>(path: string): T | undefined {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [path]);
+  return peek(path) as T | undefined;
+}
+
+/** What was loaded before, without loading it. */
+export function useCached<T>(path: string): T | undefined {
+  useChanges();
   return peek(path) as T | undefined;
 }
 

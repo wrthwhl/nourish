@@ -103,7 +103,7 @@ function planForClaude(plan: Plan, date: string) {
   return {
     today: today(), week_from: from, rules, targets: targets.map(({ created_at, updated_at, ...t }) => t),
     days: days.map((d) => ({
-      date: d.date, type: d.type, note: d.note, version: d.version, total: rounded(d.macros), ...soFar(d), checks: d.checks, gaps: gaps(d.macros),
+      date: d.date, type: d.type, note: d.note, ...(d.okay && { okay: 'The user said this day is fine as it is' }), version: d.version, total: rounded(d.macros), ...soFar(d), checks: d.checks, gaps: gaps(d.macros),
       most_sodium_from: d.macros.sodium.map((s) => `${s.name} ${Math.round(s.sodium_mg)} mg`), meals: d.meals.map((m) => forClaude(m, { portions, rest, along })), tasks: d.tasks.map(taskForClaude), to_take: d.take.map(toTake),
     })),
     open_meals: open, late_tasks: late.map(taskForClaude),
