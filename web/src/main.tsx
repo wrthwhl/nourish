@@ -7,7 +7,8 @@ import { load, logInAgain, useLoginExpired } from './data.ts';
 import { IngredientList, IngredientPage } from './ingredients.tsx';
 import { Menu } from './menu.tsx';
 import { dataFor, usePath } from './nav.tsx';
-import { DayPage, NewMeal, PlanPage } from './plan.tsx';
+import { NewMeal, PlanPage } from './plan.tsx';
+import { Days } from './days.tsx';
 import { AtePage } from './ate.tsx';
 import { LookBack } from './log.tsx';
 import { MealPage } from './meal.tsx';
@@ -54,7 +55,7 @@ function App() {
           : section === 'day' && id && path.endsWith('/ate') ? <AtePage key={path} date={id} />
           : section === 'day' && id && path.endsWith('/task') ? <TaskForm key={path} date={id} />
           : section === 'task' && id ? <TaskPage key={id} id={id} />
-          : section === 'day' && id ? <DayPage key={id} date={id} />
+          : section === 'day' && id ? <Days date={id} />
           : section === 'meal' && id ? <MealPage key={id} id={id} cooking={cooking} />
           : section === 'stock' && id === 'new' ? <NewFood />
           : section === 'stock' && id === 'cooked' ? <WeighPage key={path} id={path.split('/')[3]} />

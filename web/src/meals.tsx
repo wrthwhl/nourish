@@ -169,7 +169,7 @@ export function Swipe({ on, words, right, left, children }: { on: boolean; words
     if (far) (dx > 0 ? right : left)?.();
   };
   return (
-    <div class={`swipe ${dx > 0 ? 'right' : dx < 0 ? 'left' : ''} ${Math.abs(dx) >= FAR ? 'far' : ''}`}>
+    <div class={`swipe ${on ? '' : 'off'} ${dx > 0 ? 'right' : dx < 0 ? 'left' : ''} ${Math.abs(dx) >= FAR ? 'far' : ''}`}>
       {dx !== 0 && <span class="behind" aria-hidden="true">{dx > 0 ? words[0] : words[1]}</span>}
       <div class="front" style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: dx ? 'none' : undefined }}
         onPointerDown={(e) => {

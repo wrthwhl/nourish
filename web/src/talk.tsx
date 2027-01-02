@@ -1,9 +1,9 @@
 // The button in the menu, round while cooking, and the sheet behind it: talking to Claude. It only listens after a tap.
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { NoticeView } from '../../server/notices.ts';
 import type { TalkChange, TalkTurn, TalkView } from '../../server/talk.ts';
-import { load, reloadShown, send, useData, useLocal, useNet } from './data.ts';
+import { Beside, load, reloadShown, send, useData, useLocal, useNet } from './data.ts';
 import { go, here } from './nav.tsx';
 import { inShort } from '../../shared/today.ts';
 import { Fold, Suggested, offerBack, useChange } from './plan.tsx';
@@ -36,7 +36,8 @@ export function Notice({ reload = [], talk }: { reload?: string[]; talk?: () => 
   const { offline } = useNet();
   const { message, busy, run } = useChange('talk', ...reload);
   const n = data?.notice;
-  useEffect(() => { if (n && !isSeen(n)) { try { localStorage.setItem(NOTICED, n.id); } catch {} noticeSeen(); } }, [n?.id]);
+  const beside = useContext(Beside);
+  useEffect(() => { if (!beside && n && !isSeen(n)) { try { localStorage.setItem(NOTICED, n.id); } catch {} noticeSeen(); } }, [n?.id, beside]);
   if (!n) return message ? <p class="bad" role="alert">{message}</p> : null;
   const c = n.change;
   const accept = async () => {

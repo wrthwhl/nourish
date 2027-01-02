@@ -164,7 +164,7 @@ export const isOff = (c?: Check) => !!c && (c.state === 'over' || (c.state === '
 
 // ---------- day ----------
 
-export function DayPage({ date }: { date: string }) {
+export function DayPage({ date, turn }: { date: string; turn?: (by: 1 | -1) => void }) {
   const path = weekPath(date);
   const { data: saved, error } = useData<WeekView>(path);
   const week = saved && withWaiting(saved);
@@ -232,7 +232,7 @@ export function DayPage({ date }: { date: string }) {
   return (
     <>
       {!now && <Back to={`/plan/${week.from}`} />}
-      <Turn what="Day" before={`/day/${addDays(date, -1)}`} after={`/day/${addDays(date, 1)}`} title={now ? 'Today' : longDate(date)} small={now ? shortDate(date) : undefined}>{now && day.type && type}</Turn>
+      <Turn what="Day" turn={turn} before={`/day/${addDays(date, -1)}`} after={`/day/${addDays(date, 1)}`} title={now ? 'Today' : longDate(date)} small={now ? shortDate(date) : undefined}>{now && day.type && type}</Turn>
       {error && <p class="message bad">{error}. You see the last loaded version.</p>}
       {!(now && day.type) && type}
       {message && <p class="bad" role="alert">{message}</p>}
