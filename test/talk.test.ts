@@ -510,11 +510,12 @@ test('Claude plans the empty days of a later week: it sees them, and each is a s
 });
 
 test('the made-up Claude of the demo plans every empty day of next week', async () => {
-  const kitchen = open(emptySql());
+  // Cloudflare's engine has only one storage.
+  const mine = emptySql();
+  const kitchen = open(mine);
   demo(kitchen.store, kitchen.plan);
   const results: any[] = [];
   const made = { beta: { messages: { create: async (p: any) => { results.push(...p.messages.at(-1).content.filter((b: any) => b.is_error)); return reply(p); } } } } as unknown as Client;
-  const mine = emptySql();
   const t = new Talk(mine, kitchen, made, new Purse(mine, true, async () => {}));
   const first = addDays(monday(today()), 7);
   const empty = kitchen.plan.week(first).days.filter((d) => !d.meals.length).map((d) => d.date);
