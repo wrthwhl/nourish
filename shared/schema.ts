@@ -193,8 +193,9 @@ export const daySchema = z.object({
   id: date.describe('the date, e.g. "2026-12-28"'),
   type: z.enum(DAY_TYPES).nullable(),
   note: z.string().describe('e.g. prep to do on this day'),
+  okay: z.partialRecord(z.enum(['kcal', 'protein_g', 'fat_g', 'carbs_g']), z.number()).nullable().describe('the user said this day is fine although it is off its targets: how far off each value was, over as plus, under as minus. Only when the user says so, never your own choice. null: not said'),
 });
-export const DAY_DEFAULTS = { type: null, note: '' };
+export const DAY_DEFAULTS = { type: null, note: '', okay: null };
 
 const targetFields = z.object({
   id: z.string(),

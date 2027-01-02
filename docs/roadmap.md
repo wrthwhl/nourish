@@ -372,6 +372,11 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Hold a meal to move it, the handle is gone. It is still there for the keyboard and screen readers (tried with simulated touches)
 - [x] No more small drawings of dishes, only the bowl in the menu stays
 - [x] The day total shows in the same colors as the week how far a value is off
+- [x] Suggestions have their own page. The week shows how many there are and marks the days and meals in violet
+- [x] A day and Today have one line on top for what waits for an answer: food that has to be used comes first, otherwise what is furthest off. A tap shows what would change, with Accept, "OK as is" and the details. Without a suggestion it says why
+- [x] "OK as is" is kept with the day, and nobody asks again unless it gets further off. Every answer can be taken back
+- [x] A suggestion in the conversation with Claude looks like those on their page
+- [x] Empty days are one line on top of the week
 
 ## Missing dates in one list (story 26, Jan 1)
 - [x] The pantry says how many dates are missing. The list has every pack without one: what came today first, then the fridge, then the rest. Each date is saved at once, with Undo

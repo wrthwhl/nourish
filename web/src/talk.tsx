@@ -1,12 +1,13 @@
 // The button in the menu, round while cooking, and the sheet behind it: talking to Claude. It only listens after a tap.
 import type { ComponentChildren } from 'preact';
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { NoticeView } from '../../server/notices.ts';
 import type { TalkChange, TalkTurn, TalkView } from '../../server/talk.ts';
-import { Beside, load, reloadShown, send, useData, useLocal, useNet } from './data.ts';
+import { load, reloadShown, send, useData, useLocal, useNet } from './data.ts';
 import { go, here } from './nav.tsx';
-import { inShort } from '../../shared/today.ts';
-import { Fold, Suggested, offerBack, useChange } from './plan.tsx';
+import { today } from '../../shared/plan.ts';
+import { Card, Means } from './suggestions.tsx';
+import { Suggested, offerBack, useChange } from './plan.tsx';
 import { STOPPED, canListen, listen, quiet, speak, type Doing, type Listening } from './speech.ts';
 
 /** `hears`: speech can be turned into text. */
@@ -30,33 +31,41 @@ const Mic = () => (
 );
 
 /** On the page of a meal. Only there when Claude can be asked. */
-/** What Claude noticed by itself: on Today, and in the sheet when it opens from another page. */
-export function Notice({ reload = [], talk }: { reload?: string[]; talk?: () => void }) {
+function useSeen(n?: NoticeView | null) {
+  useEffect(() => { if (n && !isSeen(n)) { try { localStorage.setItem(NOTICED, n.id); } catch {} noticeSeen(); } }, [n?.id]);
+}
+/** What Claude noticed by itself, for the line on Today. Its suggestion stands on the day it is about, like any other. */
+export function useNotice(now: boolean): NoticeView | undefined {
+  const { data } = useData<TalkData>('talk');
+  const n = (now && data?.notice) || undefined;
+  const mine = !n?.change || n.change.dates.includes(today()) ? n : undefined;
+  useSeen(mine);
+  return mine;
+}
+/** The same in the sheet, when it opens from another page. */
+function Notice({ talk }: { talk: () => void }) {
   const { data } = useData<TalkData>('talk');
   const { offline } = useNet();
-  const { message, busy, run } = useChange('talk', ...reload);
+  const { message, busy, run } = useChange('talk');
   const n = data?.notice;
-  const beside = useContext(Beside);
-  useEffect(() => { if (!beside && n && !isSeen(n)) { try { localStorage.setItem(NOTICED, n.id); } catch {} noticeSeen(); } }, [n?.id, beside]);
+  useSeen(n);
   if (!n) return message ? <p class="bad" role="alert">{message}</p> : null;
   const c = n.change;
   const accept = async () => {
-    if (await run(`plan-changes/${c!.id}/accept`, {})) offerBack(c!, ['talk', ...reload]);
+    if (await run(`plan-changes/${c!.id}/accept`, {})) offerBack(c!, ['talk']);
   };
   const why = n.why.map((w) => <p class="quiet" key={w}>{w}</p>);
   const body = (
     <>
-      {c && <Suggested change={c} />}
+      {c && <><Means change={c} /><details><summary>Amounts and numbers</summary><Suggested change={c} /></details></>}
       {message && <p class="bad" role="alert">{message}</p>}
       <div class="row">
         {c?.current && <button class="primary" disabled={busy} onClick={accept}>Accept</button>}
-        <button class={c?.current ? 'link' : ''} disabled={busy} onClick={() => run(`notices/${n.id}/close`, {})}>{c?.current ? 'Decline' : 'OK'}</button>
-        <button class="link" disabled={busy || offline} onClick={() => (talk ?? openTalk)()}>Talk about it</button>
+        <button class={c?.current ? 'link' : ''} disabled={busy} onClick={() => run(`notices/${n.id}/close`, {})}>{c?.current ? 'No' : 'OK'}</button>
+        <button class="link" disabled={busy || offline} onClick={talk}>Talk about it</button>
       </div>
     </>
   );
-  // On Today it is one line, so the next meal stays on the first screen.
-  if (c?.current && !talk) return <Fold title={inShort(c.meals, c.other)} text={n.text || n.why[0]}>{n.text && why}{body}</Fold>;
   return <section class="card suggestion" aria-label="Claude noticed something"><h2>Claude noticed</h2>{why}{n.text && <p>{n.text}</p>}{body}</section>;
 }
 const isSeen = (n: NoticeView) => { try { return localStorage.getItem(NOTICED) === n.id; } catch { return true; } };
@@ -258,16 +267,7 @@ function Said({ turn, newest, busy, act }: { turn: TalkTurn; newest?: string; bu
       {turn.answer && <p>{turn.answer}</p>}
       {turn.problem && <p class="bad">{turn.problem}</p>}
       {turn.changes.map((c) => c.status === 'open' && c.view ? (
-        <section class="card suggestion" key={c.id}>
-          <h3>Claude suggests</h3>
-          <p>{c.view.reason}</p>
-          {c.view.other.map((o) => <p key={o}>{o}</p>)}
-          <Suggested change={c.view} />
-          <div class="row">
-            {c.view.current && <button class={c.id === newest ? 'primary' : ''} disabled={busy} onClick={() => act(c, 'accept')}>Accept</button>}
-            <button class="link" disabled={busy} onClick={() => act(c, 'decline')}>{c.view.current ? 'Decline' : 'Remove'}</button>
-          </div>
-        </section>
+        <Card key={c.id} change={c.view} main={c.id === newest} busy={busy} accept={() => act(c, 'accept')} decline={() => act(c, 'decline')} />
       ) : (
         <div class={`saved ${c.status}`} key={c.id}>
           <span>{c.status === 'accepted' ? '✓ ' : c.status === 'undone' ? 'Undone: ' : c.status === 'replaced' ? 'Replaced: ' : 'Declined: '}{c.text}</span>

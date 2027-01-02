@@ -20,6 +20,9 @@ export function RoleSign({ role, silent }: { role: string; /** The word stands n
   return sign ? <span class="sign role" {...(!silent && { role: 'img', 'aria-label': role, title: role })}><Svg>{sign}</Svg></span> : null;
 }
 
+/** This for that: what Claude or the app suggests. Always violet, and nothing else is. */
+export const SwapSign = ({ silent }: { silent?: boolean }) => <span class="sign swap" {...(!silent && { role: 'img', 'aria-label': 'Suggestion', title: 'Suggestion' })}><Svg><path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12l-4 4 4 4" /></Svg></span>;
+
 const KIND = {
   gym: <path d="M7 6v12M3.500 9v6M17 6v12M20.500 9v6M7 12h10" />,
   rest: <path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M5 11a2 2 0 0 0-2 2v5h18v-5a2 2 0 0 0-4 0v1H7v-1a2 2 0 0 0-2-2zM5 18v2M19 18v2" />,

@@ -21,6 +21,7 @@ import { ClaudePage } from './ask.tsx';
 import { RemindersPage } from './reminders.tsx';
 import { SupplementPage, SupplementsPage } from './supplements.tsx';
 import { TaskForm, TaskPage } from './task.tsx';
+import { SuggestionsPage } from './suggestions.tsx';
 import { TargetsPage } from './targets.tsx';
 import { RecipeList } from './recipes.tsx';
 import { RecipePage } from './recipe.tsx';
@@ -51,6 +52,7 @@ function App() {
           : inIngredients && id ? <IngredientPage key={id} id={id} />
           : inIngredients ? <IngredientList />
           : section === 'plan' ? <Weeks date={id} />
+          : section === 'suggestions' ? <SuggestionsPage key={path} id={id} />
           : section === 'day' && id && path.endsWith('/new') ? <NewMeal key={id} date={id} />
           : section === 'day' && id && path.endsWith('/ate') ? <AtePage key={path} date={id} />
           : section === 'day' && id && path.endsWith('/task') ? <TaskForm key={path} date={id} />

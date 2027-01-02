@@ -130,7 +130,7 @@ type Batches = Map<string, Batch>;
 /** Where a missing date matters most. */
 const DATED: Place[] = ['fridge', 'cupboard', 'freezer'];
 /** Less than this many grams without a meal is not worth a question. */
-const LITTLE = 10;
+export const LITTLE = 10;
 const EPS = 0.01;
 /** Amounts are typed with one decimal at most, so a box that was finished can have a rounding rest. What would be shown as 0 is 0. */
 const isDust = (amount: number, unit: Unit | null) => amount < (unit === 'pc' ? 0.005 : 0.05);

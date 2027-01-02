@@ -62,6 +62,7 @@ export function createApp({ store, plan, reminders, notices, talk, purse, receip
   app.get('/api/meals/:id', (c) => c.json(plan.meal(c.req.param('id'))));
   app.get('/api/tasks/:id', (c) => c.json(plan.task(c.req.param('id'))));
   app.get('/api/supplements', (c) => c.json(plan.supplements()));
+  app.get('/api/suggestions', (c) => c.json(plan.toDecide()));
   app.get('/api/planning', (c) => c.json(plan.planning()));
   app.get('/api/kitchen', (c) => c.json(plan.kitchen(c.req.query('until'))));
   app.get('/api/dishes/:date', (c) => c.json(plan.dishes(c.req.param('date'), c.req.query('instead'))));
@@ -106,8 +107,8 @@ export function createApp({ store, plan, reminders, notices, talk, purse, receip
   app.post('/api/plan', async (c) => {
     return c.json({ ok: true, undo: plan.change((await body(c)).changes) });
   });
-  app.post('/api/plan-changes/:id/:action{accept|decline|undo}', (c) => {
-    plan.resolve(c.req.param('id'), c.req.param('action') as 'accept' | 'decline' | 'undo');
+  app.post('/api/plan-changes/:id/:action{accept|decline|undo|reopen}', (c) => {
+    plan.resolve(c.req.param('id'), c.req.param('action') as 'accept' | 'decline' | 'undo' | 'reopen');
     return c.json({ ok: true });
   });
   if (reminders) {

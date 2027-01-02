@@ -11,6 +11,8 @@ const copies = new Map<string, unknown>();
 const net = { offline: false, slow: false };
 const peek = (path: string) => cache.get(path) ?? (net.offline || net.slow ? copies.get(path) : undefined);
 const active = new Map<() => Promise<unknown>, string>();
+/** Those of `useShared`: they leave the loading to the page. */
+const shared = new WeakSet<() => Promise<unknown>>();
 const SLOW = 3500;
 export const NEEDS = 'This needs internet';
 const NO_PAGE = 'This page needs internet';
@@ -124,7 +126,8 @@ export async function post<T = unknown>(path: string, body: object, reload: stri
     return await send<T>(path, body);
   } finally {
     // Also after a refusal: then something newer is there to see.
-    if (!net.offline) await Promise.all(reload.map((p) => load(p).catch(() => {})));
+    // The count of suggestions is on every page.
+    if (!net.offline) await Promise.all([...new Set([...reload, ...([...active.values()].includes('suggestions') ? ['suggestions'] : [])])].map((p) => load(p).catch(() => {})));
   }
 }
 
@@ -166,10 +169,12 @@ export function useShared<T>(path: string): T | undefined {
   useChanges();
   useEffect(() => {
     if (!path) return;
-    const byPage = () => [...active].some(([f, p]) => f !== refresh && p === path);
+    // Days and weeks beside each other ask for the same: then only the first of them loads it.
+    const byPage = () => [...active].some(([f, p]) => p === path && !shared.has(f)) || [...active].find(([, p]) => p === path)?.[0] !== refresh;
     const refresh = async () => { if (!byPage()) await load<T>(path).catch(() => {}); };
     const onVisible = () => document.visibilityState === 'visible' && void refresh();
     document.addEventListener('visibilitychange', onVisible);
+    shared.add(refresh);
     active.set(refresh, path);
     if (!cache.has(path)) void refresh();
     return () => {
@@ -177,6 +182,12 @@ export function useShared<T>(path: string): T | undefined {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [path]);
+  return peek(path) as T | undefined;
+}
+
+/** What was loaded before, without loading it. */
+export function useCached<T>(path: string): T | undefined {
+  useChanges();
   return peek(path) as T | undefined;
 }
 

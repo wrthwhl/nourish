@@ -2,7 +2,7 @@
 const STORE = 'nourish-data';
 const CHOICE = 'nourish.copies';
 /** What is worth keeping. The rest needs internet. */
-const WANTED = /^(plan|meals|recipes|tasks)\/|^(kitchen|ingredients|often|supplements|recipes|planning|prep|today)$/;
+const WANTED = /^(plan|meals|recipes|tasks)\/|^(kitchen|ingredients|often|supplements|recipes|planning|prep|today|suggestions)$/;
 const address = (path: string) => `/copies/${path}`;
 const store = () => caches.open(STORE);
 

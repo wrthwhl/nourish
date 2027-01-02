@@ -9,7 +9,7 @@ import { freeze, type TooLate, type Unplanned } from '../../shared/stock.ts';
 import { asksAbout } from '../../shared/today.ts';
 import { load, post, useData, useLocal, useNet } from './data.ts';
 import { Link, weekPath } from './nav.tsx';
-import { Fold, shortDate, useChange } from './plan.tsx';
+import { shortDate, useChange } from './plan.tsx';
 import { plainKey } from './amount.tsx';
 import { openTalk, type TalkData } from './talk.tsx';
 import { offerUndo } from './undo.tsx';
@@ -33,21 +33,11 @@ export function NoMealYet({ list, reload = [], put }: { list: Unplanned[]; reloa
   return <section class="card" aria-label="No meal uses this"><h2>No meal uses this in time</h2>{shown.map((u) => <One key={u.lot_id} of={u} reload={reload} later={() => later(u)} />)}</section>;
 }
 
-/** What Today asks about: not what Claude already speaks about or suggests to use. */
+/** What Today asks about: not what a suggestion already uses. */
 export function useToUse(list: Unplanned[], changes: ChangeView[]) {
   const { open, later } = useLater();
-  const { data: talk } = useData<TalkData>('talk');
-  const shown = list.filter((u) => open(u) && !asksAbout(changes, u) && !talk?.notice?.why.some((w) => w.includes(u.name)));
-  const [first] = shown;
-  return { shown, later, title: !first ? '' : shown.length === 1 ? `${nameOf(first)}, use by ${until(first.use_by)}` : `${shown.length} foods to use up` };
+  return { shown: list.filter((u) => open(u) && !asksAbout(changes, u)), later };
 }
-
-/** One line on Today. */
-export const UseUp = ({ of: { shown, later, title }, reload }: { of: ReturnType<typeof useToUse>; reload: string[] }) => (shown.length === 0 ? null : (
-  <Fold title={title} text={shown.length === 1 ? 'No meal uses it yet' : shown.map((u) => u.name).join(', ')}>
-    {shown.map((u) => <One key={u.lot_id} of={u} reload={reload} later={() => later(u)} />)}
-  </Fold>
-));
 
 /** `own`: on the page of the food, which already names it. There a box has its own buttons for freezing. */
 export function One({ of: u, reload, later, own }: { of: Unplanned; reload: string[]; later: () => void; own?: boolean }) {

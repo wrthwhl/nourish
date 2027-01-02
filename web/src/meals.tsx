@@ -9,7 +9,7 @@ import { load, post, useNet } from './data.ts';
 import { feel } from './feel.ts';
 import { Link } from './nav.tsx';
 import { useChange } from './plan.tsx';
-import { RoleSign, hasSign } from './signs.tsx';
+import { RoleSign, SwapSign, hasSign } from './signs.tsx';
 import { offerUndo } from './undo.tsx';
 import { afterTicks, atOnce, forgetWaiting, isOnItsWay, isSending } from './waiting.ts';
 
@@ -35,9 +35,9 @@ export async function clearNotifications(start: string) {
   for (const n of (await r?.getNotifications()) ?? []) if (n.tag.startsWith(start)) n.close();
 }
 
-type Props = { entries: Entry[]; reload: string; /** Not for days still to come: their meals can only be skipped. */ confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren; add: ComponentChildren; /** Today: no "All eaten", and only the next meal leads to its steps. `more` belongs to it. */ next?: { id?: string; more: ComponentChildren } };
+type Props = { entries: Entry[]; /** Meals an open suggestion is about. */ suggested?: string[]; reload: string; /** Not for days still to come: their meals can only be skipped. */ confirm: boolean; busy: boolean; move: (from: number, to: number) => Promise<boolean>; info: (m: MealView) => ComponentChildren; add: ComponentChildren; /** Today: no "All eaten", and only the next meal leads to its steps. `more` belongs to it. */ next?: { id?: string; more: ComponentChildren } };
 
-export function MealList({ entries, reload, confirm, busy: moving, move, info, add, next, more }: Props & { /** Rows that are not part of the order of the day. */ more?: ComponentChildren }) {
+export function MealList({ entries, suggested = [], reload, confirm, busy: moving, move, info, add, next, more }: Props & { /** Rows that are not part of the order of the day. */ more?: ComponentChildren }) {
   const { eat, skip, change, message: refused, result } = useConfirm([reload], (id) => ticked(entries.find((m) => m.id === id)!.meal!), !!next);
   const tasks = useChange('kitchen', reload);
   const message = refused || tasks.message;
@@ -122,7 +122,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
           const locked = busy || isOnItsWay(e.id) || (unsent ? isSending(e.id) : offline && (!!t || !!state));
           const undo = () => (unsent ? forgetWaiting(e.id) : t ? setTask(t, 'open') : change({ kind: 'eaten', id: e.id, base_version: m!.eaten!.version, data: null }));
           return (
-            <li key={e.id} class={`${state} ${t ? 'task' : ''} ${held === i || drag?.from === i ? 'dragged' : drag ? 'giving-way' : ''} ${next?.id === e.id ? 'next' : ''}`} style={{ transform: shift(i) }}>
+            <li key={e.id} class={`${state} ${t ? 'task' : ''} ${held === i || drag?.from === i ? 'dragged' : drag ? 'giving-way' : ''} ${next?.id === e.id ? 'next' : ''} ${suggested.includes(e.id) ? 'swaps' : ''}`} style={{ transform: shift(i) }}>
               <Swipe on={!state && !locked && !drag} words={words} right={t || confirm ? yes : undefined} left={() => (t ? setTask(t, 'dropped') : skip(e.id))}
                 hold={{ start: (ev, row) => { if (canMove) grab(ev, row, i); }, move: (ev) => pull(ev, i), end: drop, cancel }}>
                 {(t || confirm || state) && (
@@ -133,7 +133,7 @@ export function MealList({ entries, reload, confirm, busy: moving, move, info, a
                   {m && <RoleSign role={m.role} />}
                   <span class="name">
                     {e.time?.time && <small class="time">{timeText(e.time)}</small>}
-                    <span class="title">{e.title}</span>{m && m.role !== e.title && !hasSign(m.role) && <small> {m.role}</small>}
+                    <span class="title">{e.title}</span>{suggested.includes(e.id) && <>{'\u00a0'}<SwapSign /></>}{m && m.role !== e.title && !hasSign(m.role) && <small> {m.role}</small>}
                     <small class="sum">{t ? <>{state && <b>{words[state === 'eaten' ? 0 : 1]}{(t.note || t.important) && ' · '}</b>}{t.important && `Important${t.note ? ' · ' : ''}`}{t.note}</> : info(m!)}</small>
                   </span>
                 </Link>
