@@ -5,7 +5,7 @@ import type { Recipe, Unit } from './schema.ts';
 import type { Food } from './stock.ts';
 
 /** `missing`: not enough of it is free. `unsure`: nobody knows, it was never counted or cannot be added up. */
-export type Dish = { id: string; title: string; foods: string[]; macros: Macros; missing: string[]; unsure: string[] };
+export type Dish = { id: string; title: string; macros: Macros; missing: string[]; unsure: string[] };
 
 const good = (l: Food['lots'][number], date: string) => !l.reserve && (!l.use_by || l.best_before || l.use_by >= date);
 

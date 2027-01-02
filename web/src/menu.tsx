@@ -2,7 +2,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { WeekView } from '../../server/plan.ts';
-import { fullness } from '../../shared/drawing.ts';
+import { fullness } from '../../shared/bowl.ts';
 import { dayMacros, today } from '../../shared/plan.ts';
 import { Bowl } from './bowl.tsx';
 import { useShared } from './data.ts';

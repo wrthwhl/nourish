@@ -2,13 +2,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Ahead, DayView, MealView, Tonight } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
-import { drawingOf } from '../../shared/drawing.ts';
 import { dayMacros, today } from '../../shared/plan.ts';
 import { WORDS, missingText, partsOf, startAt, toBuyText, wordOf } from '../../shared/today.ts';
 import type { Thaw } from '../../shared/stock.ts';
 import { inAll } from './along.tsx';
 import { load, post, useData, useLocal, useShared } from './data.ts';
-import { Drawing } from './drawing.tsx';
 import { makes } from './meals.tsx';
 import { Link } from './nav.tsx';
 import { Bar, onDay, range, shortDate, shown, useChange } from './plan.tsx';
@@ -120,10 +118,9 @@ function Parts({ id, version }: { id: string; version: string }) {
   const sources = meal.sources ?? {};
   const all = missingText(Object.values(meal.lacks ?? {}).flat());
   const rows = partsOf(meal, sources).flatMap((p) => p.items.map((item) => ({ p, item, word: wordOf(p, item, sources[item.key]) })));
-  const drawn = drawingOf(meal.recipe);
   if (!rows.length) return all.length ? <p class="bad">{all.join(' · ')}</p> : null;
   return (
-    <>{drawn.length > 0 && <Drawing foods={drawn} large />}<dl class="parts">
+    <dl class="parts">
       {WORDS.map((word) => {
         const mine = rows.filter((r) => r.word === word);
         return mine.length > 0 && <div key={word}><dt>{word}</dt><dd>{mine.map(({ p, item: i }) => {
@@ -145,6 +142,6 @@ function Parts({ id, version }: { id: string; version: string }) {
           );
         })}</dd></div>;
       })}
-    </dl></>
+    </dl>
   );
 }

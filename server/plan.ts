@@ -183,9 +183,9 @@ export class Plan extends Tables {
     const old = instead ? this.meal(instead) : undefined;
     const read = () => this.calculate(this.lookup(), []).foods;
     const foods = new Map((old && !old.eaten ? this.trial([{ kind: 'meal', id: old.id, base_version: old.version, data: null }], read) : read()).map((f) => [f.key, f]));
-    const list = this.store.listRecipes().filter((r) => !r.is_component).map(({ id, title, foods: drawn }): Dish => {
+    const list = this.store.listRecipes().filter((r) => !r.is_component).map(({ id, title }): Dish => {
       const recipe = look.recipe(id) as Recipe;
-      return { id, title, foods: drawn, macros: servingMacros(recipe, look), ...lacking(recipe, foods, look, date) };
+      return { id, title, macros: servingMacros(recipe, look), ...lacking(recipe, foods, look, date) };
     });
     return homeFirst(list);
   }
