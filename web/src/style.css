@@ -396,21 +396,22 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 /* Stock and shopping */
 /* Today: how far the day is */
 /* Everything in rem, so the letters fit into the columns with large text, too. 50% and 80% are LOWER and UPPER of shared/week.ts. */
-.so-far { --w: 1.85rem; flex: none; display: grid; gap: 4px; line-height: 1; }
-.so-far .columns, .so-far .off-by { display: flex; gap: 5px; padding: 0 3px; }
-.so-far .columns { position: relative; height: 2.9rem; }
+.so-far { flex: none; }
+.so-far .columns { --w: 2.2rem; position: relative; display: flex; gap: 3px; height: 3.5rem; padding: 0 3px; }
 .so-far .columns::before, .so-far .columns::after { content: ''; position: absolute; z-index: 1; left: 0; right: 0; height: 2px; color: var(--mute); }
 .so-far .columns::before { bottom: calc(80% - 1px); background: currentColor; }
 .so-far .columns::after { bottom: calc(50% - 1px); background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 9px); }
-.so-far .columns > span { position: relative; width: var(--w); border-radius: 4px; overflow: hidden; background: linear-gradient(0deg, color-mix(in srgb, var(--line) 65%, transparent) 80%, transparent 80%); }
-.so-far i { --full: var(--teal); position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--full) 50%, var(--bg)); }
-.so-far i.planned { background: color-mix(in srgb, var(--full) 22%, var(--bg)); }
-.so-far i.some { --full: var(--some); } .so-far i.much { --full: var(--bad); }
-.so-far .sign { position: absolute; width: auto; left: 0; right: 0; bottom: 1px; display: grid; place-items: center; font-weight: 700; font-size: 0.9rem; line-height: 1.3; color: var(--ink); }
-.so-far small { width: var(--w); font-size: 0.8rem; line-height: 1; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; } .so-far small:not(.some, .much) { color: var(--mute); }
+.so-far .columns > span { --full: var(--teal); position: relative; width: var(--w); border-radius: 4px; overflow: hidden; font-weight: 400; color: var(--ink); background: linear-gradient(0deg, color-mix(in srgb, var(--line) 65%, transparent) 80%, transparent 80%); }
+.so-far .columns > .some { --full: var(--some); font-weight: 700; } .so-far .columns > .much { --full: var(--bad); font-weight: 700; }
 /* The calories have the longest number. */
-.so-far .columns > :first-child, .so-far small:first-child { width: calc(var(--w) * 1.25); }
-@media (max-width: 22.4rem) { .so-far { --w: 1.5rem; } .so-far .columns, .so-far .off-by { gap: 2px; } .so-far small { letter-spacing: -0.03em; } .so-far + .kind-button { padding: 0 9px 0 7px; gap: 4px; } }
+.so-far .columns > :first-child { width: calc(var(--w) * 1.3); }
+.so-far i { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--full) 50%, var(--bg)); }
+.so-far .planned { background: color-mix(in srgb, var(--full) 22%, var(--bg)); }
+.so-far .of-column { position: absolute; left: 0; right: 0; bottom: 5px; display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 0.8rem; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.so-far .sign.value { width: auto; } .so-far small { font-size: 0.8rem; letter-spacing: -0.02em; }
+@media (max-width: 24rem) { .so-far .columns { --w: 2.05rem; gap: 2px; } .so-far .of-column { gap: 0; } .so-far + .kind-button { padding: 0 9px 0 7px; gap: 4px; } }
+/* No room side by side: the number goes between the two lines. */
+@media (max-width: 22.4rem) { .so-far .columns { --w: 1.5rem; } .so-far small { position: absolute; bottom: calc(2.275rem - 5px - 0.4rem); } }
 .bar { display: block; position: relative; height: 8px; margin: 6px 0 4px; border-radius: 4px; overflow: hidden; background: var(--line); }
 .bar i { position: absolute; inset: 0 auto 0 0; background: var(--teal); border-radius: 4px; transition: width 0.4s cubic-bezier(0.2, 0, 0, 1); }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Ahead, DayView, MealView, Tonight } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
 import { type Check, dayMacros, today } from '../../shared/plan.ts';
-import { gapOf, heightOf, levelOf, overBy } from '../../shared/week.ts';
+import { gapOf, heightOf, levelOf } from '../../shared/week.ts';
 import { WORDS, missingText, partsOf, startAt, toBuyText, wordOf } from '../../shared/today.ts';
 import type { Thaw } from '../../shared/stock.ts';
 import { inAll } from './along.tsx';
@@ -15,7 +15,7 @@ import { allThatIsLeft, namedAmount, shortName } from './recipe.tsx';
 import { VALUES, ValueSign, valueName } from './signs.tsx';
 import { offerUndo } from './undo.tsx';
 
-/** How far the day is, as four columns beside the title: filled with what was eaten, paler with what is still planned. The dashed line is the lower limit, the solid one the upper, at the same height for all. Below it says how far the whole day is off its target. Only more than the upper limit changes the color of what was eaten: less is not over yet. A tap leads to all numbers. */
+/** How far the day is, as four columns beside the title: filled with what was eaten, paler with what is still planned. The dashed line is the lower limit, the solid one the upper, at the same height for all. Color and number say how far the whole day is off its target, as in the week. A tap leads to all numbers. */
 export function SoFar({ day }: { day: DayView }) {
   const eaten = dayMacros(day.meals.filter((m) => m.eaten?.status === 'eaten').map((m) => m.macros));
   const checks = VALUES.flatMap((n) => day.checks.find((c) => c.nutrient === n) ?? []);
@@ -25,13 +25,12 @@ export function SoFar({ day }: { day: DayView }) {
   return (
     <button class="so-far" aria-label={`${said}. Show the day total`} onClick={(e) => (e.currentTarget.closest('.days-beside > *') ?? document).querySelector('.day-total')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>
       <span class="columns" aria-hidden="true">{checks.map((c) => (
-        <span key={c.nutrient}>
-          <i class={`planned ${overBy(c.value, c)}`} style={upTo(c.value, c)} />
-          <i class={`eaten ${overBy(eaten.totals[c.nutrient], c)}`} style={upTo(eaten.totals[c.nutrient], c)} />
-          <ValueSign n={c.nutrient} silent />
+        <span key={c.nutrient} class={levelOf(c)}>
+          <i class="planned" style={upTo(c.value, c)} />
+          <i style={upTo(eaten.totals[c.nutrient], c)} />
+          <span class="of-column"><ValueSign n={c.nutrient} silent />{c.state !== 'ok' && <small>{c.state === 'over' ? '+' : '−'}{Math.round(gapOf(c))}{c.state === 'under' && c.at_least && '?'}</small>}</span>
         </span>
       ))}</span>
-      <span class="off-by" aria-hidden="true">{checks.map((c) => <small key={c.nutrient} class={levelOf(c)}>{c.state === 'ok' ? '✓' : `${c.state === 'over' ? '+' : '−'}${Math.round(gapOf(c))}${c.state === 'under' && c.at_least ? '?' : ''}`}</small>)}</span>
     </button>
   );
 }

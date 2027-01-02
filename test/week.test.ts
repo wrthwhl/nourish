@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Check } from '../shared/plan.ts';
-import { columns, gapOf, heightOf, levelOf, mainMeals, onTarget, overBy } from '../shared/week.ts';
+import { columns, gapOf, heightOf, levelOf, mainMeals, onTarget } from '../shared/week.ts';
 
 const meal = (role: string, title = role, recipe_id: string | null = title) => ({ role, recipe_id, recipe: { title } });
 const names = (meals: ReturnType<typeof meal>[]) => mainMeals(meals).map((m) => m.recipe.title);
@@ -26,9 +26,6 @@ test('turned sideways each dish has its column, and what has none is counted', (
 test('a value stands out more the further off it is', () => {
   const at = (value: number, more: Partial<Check> = {}): Check => ({ nutrient: 'kcal', value, min: 1000, max: 2000, state: value < 1000 ? 'under' : value > 2000 ? 'over' : 'ok', ...more });
   assert.deepEqual([1500, 2000, 2100, 2101, 2200, 2201, 950, 949, 899].map((v) => levelOf(at(v))), ['', '', '', 'some', 'some', 'much', '', 'some', 'much']);
-  // While the day goes on, less than the target is not off yet.
-  assert.deepEqual([500, 1500, 2100, 2150, 2300].map((v) => overBy(v, at(1500))), ['', '', '', 'some', 'much']);
-  assert.equal(overBy(9000, at(1500, { max: null })), '');
   assert.equal(levelOf(at(700, { at_least: true })), 'unsure', 'something is not counted, so it may be enough');
   assert.equal(levelOf(at(2500, { at_least: true })), 'much', 'more would only make it worse');
   assert.equal(levelOf({ nutrient: 'fat_g', value: 1, min: null, max: 0, state: 'over' }), 'much');

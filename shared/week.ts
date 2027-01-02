@@ -33,8 +33,6 @@ export function levelOf(c: Check): Level {
   const off = c.state === 'over' ? (c.value - c.max!) / Math.max(1, c.max!) : (c.min! - c.value) / c.min!;
   return off <= SOME ? '' : c.state === 'under' && c.at_least ? 'unsure' : off <= MUCH ? 'some' : 'much';
 }
-/** How much a value stands out while the day goes on: only once more than the target was eaten. */
-export const overBy = (value: number, c: Check): Level => (c.max !== null && Math.round(value) > c.max ? levelOf({ ...c, value: Math.round(value), state: 'over' }) : '');
 /** Where the lines for the lower and upper limit are in a column of Today, for every value at the same height. What is above the upper one ends at 20% too much. */
 export const LOWER = 0.5, UPPER = 0.8;
 /** How high a column of Today is filled, from 0 to 1. Each part grows evenly: up to the lower limit, between both, and above. */
