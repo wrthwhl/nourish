@@ -140,7 +140,7 @@ export const componentSchema = z.object({
   freezer: z.boolean().default(false),
   dish: z.boolean().default(false).describe('true for a mixed dish such as chili: stored, planned and eaten in portions (unit "pc"), base_servings is the number of portions it makes. Leave out of it what is added fresh when serving. false for food measured by weight, such as lentils'),
   thaw: text,
-  reheat: text,
+  reheat: text.describe('how to warm it, such as "6 minutes in a covered pot". Anything here puts the food under Warm. Leave it empty for food that is eaten cold, never write "eat it cold"'),
 });
 
 const recipeFields = z.object({

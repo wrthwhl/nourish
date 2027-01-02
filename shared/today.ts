@@ -60,17 +60,19 @@ export function partsOf({ recipe_id, recipe }: Food, sources: Record<string, Sou
   return parts.sort((a, b) => rank(a) - rank(b) || (b.min ?? -1) - (a.min ?? -1));
 }
 
-/** Cook first, serving last. "Thaw" is for a box that is still frozen. */
-export const WORDS = ['Cook', 'Warm', 'Thaw', 'Add'] as const;
+/** Cook first, serving last. "Thaw" is for a box that is still frozen, "Use" for cooked food from a box that is not warmed. */
+export const WORDS = ['Cook', 'Warm', 'Thaw', 'Use', 'Add'] as const;
 export function wordOf(part: Part, item: Item, source?: Source): (typeof WORDS)[number] {
   if (part.what === 'cook') return 'Cook';
   if (item.component_id && source?.place === 'freezer') return 'Thaw';
-  return part.what === 'reheat' || (part.what === 'take_out' && source?.reheat) ? 'Warm' : 'Add';
+  if (part.what === 'reheat') return 'Warm';
+  if (part.what === 'take_out') return source?.reheat ? 'Warm' : 'Use';
+  return 'Add';
 }
 export type How = 'cook' | 'warm' | 'nothing';
 export function howOf(parts: Part[], sources: Record<string, Source>): How {
   const words = parts.flatMap((p) => p.items.map((i) => wordOf(p, i, sources[i.key])));
-  return words.includes('Cook') ? 'cook' : words.some((w) => w !== 'Add') ? 'warm' : 'nothing';
+  return words.includes('Cook') ? 'cook' : words.some((w) => w === 'Warm' || w === 'Thaw') ? 'warm' : 'nothing';
 }
 /** In a few words. `takes`: worked out from steps that run side by side. Without it only a time from the plan counts: times of steps are never just added up. */
 export const howText = (how: How, start_min: number | null = null, takes?: number) => (how === 'nothing' ? 'nothing to cook' : takes || start_min ? `${takes || start_min} min` : how === 'warm' ? 'only to warm' : 'to cook');
