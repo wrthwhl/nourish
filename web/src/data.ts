@@ -11,6 +11,8 @@ const copies = new Map<string, unknown>();
 const net = { offline: false, slow: false };
 const peek = (path: string) => cache.get(path) ?? (net.offline || net.slow ? copies.get(path) : undefined);
 const active = new Map<() => Promise<unknown>, string>();
+/** Those of `useShared`: they leave the loading to the page. */
+const shared = new WeakSet<() => Promise<unknown>>();
 const SLOW = 3500;
 export const NEEDS = 'This needs internet';
 const NO_PAGE = 'This page needs internet';
@@ -167,10 +169,12 @@ export function useShared<T>(path: string): T | undefined {
   useChanges();
   useEffect(() => {
     if (!path) return;
-    const byPage = () => [...active].some(([f, p]) => f !== refresh && p === path);
+    // Days and weeks beside each other ask for the same: then only the first of them loads it.
+    const byPage = () => [...active].some(([f, p]) => p === path && !shared.has(f)) || [...active].find(([, p]) => p === path)?.[0] !== refresh;
     const refresh = async () => { if (!byPage()) await load<T>(path).catch(() => {}); };
     const onVisible = () => document.visibilityState === 'visible' && void refresh();
     document.addEventListener('visibilitychange', onVisible);
+    shared.add(refresh);
     active.set(refresh, path);
     if (!cache.has(path)) void refresh();
     return () => {
