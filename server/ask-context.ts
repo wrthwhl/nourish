@@ -2,7 +2,7 @@
 import type { Ingredient } from '../shared/schema.ts';
 import { formatAmount, formatFood } from '../shared/amounts.ts';
 import { isDish, measure, recipeMacros, type Totals } from '../shared/macros.ts';
-import { addDays, today } from '../shared/plan.ts';
+import { addDays, monday, today } from '../shared/plan.ts';
 import type { Food, Portion } from '../shared/stock.ts';
 import type { Store } from './db.ts';
 import type { DayView, MealView, Plan } from './plan.ts';
@@ -196,8 +196,12 @@ export function talkContext(app: App, screen: Screen): TalkContext {
   // The open day may be another one.
   const other = [meal?.date, section === 'day' && /^\d{4}-\d\d-\d\d$/.test(id) ? id : undefined].find((d) => d && !near.days.some((x) => x.date === d));
   const far = other ? eye.days(other, other) : { days: [], portions: {} };
-  const days = [...far.days, ...near.days].sort((a, b) => a.date.localeCompare(b.date));
-  const portions = { ...far.portions, ...near.portions };
+  // So is the rest of an open week, for planning what is empty in it.
+  const week = section === 'plan' && /^\d{4}-\d\d-\d\d$/.test(id) ? addDays(monday(id), 6) : section === 'plan' ? addDays(monday(today()), 6) : '';
+  const then = addDays(today(), DAYS);
+  const coming = week >= then ? eye.days(monday(week) > then ? monday(week) : then, week) : { days: [], portions: {} };
+  const days = [...far.days, ...near.days, ...coming.days].sort((a, b) => a.date.localeCompare(b.date));
+  const portions = { ...far.portions, ...near.portions, ...coming.portions };
   const packs: TalkContext['packs'] = {};
   for (const f of kitchen.foods) if (f.lots.length) packs[(f.component_id ?? f.ingredient_id)!] = (there(f).length ? there(f) : f.lots).map((l) => l.id);
   const known = eye.known(kitchen.foods, days);

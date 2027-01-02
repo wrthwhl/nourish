@@ -132,6 +132,7 @@ export const TOOLS = {
     about: 'Change what is planned: foods and amounts of a meal, another recipe, another day, a new meal, or remove one. For a new dish of your own choice leave its amounts out: the app works them out, so the day meets the targets. Give only what changes. All meals of one idea go into one call. Changes to more than one meal always become a suggestion. Only one suggestion is open for the same days, a newer one replaces it: if the user wants something extra and the day has to make room for it, both go into the same call.',
     input: z.object({ reason, asked, meals,
       amounts_said: z.array(food).default([]).describe('foods whose amount the user said. All other amounts of a new dish are worked out by the app'),
+      kinds: z.array(z.object({ date, type: z.enum(DAY_TYPES) })).default([]).describe('only when you plan an empty day for which gym or rest is not chosen yet. Then its targets are known. Only with asked: false'),
       fits_not: z.boolean().default(false).describe('true only after the app said that a day does not fit and no other dish helps'),
     }),
     run: (i, d) => {
@@ -145,7 +146,9 @@ export const TOOLS = {
         return { kind: 'meal', id: m.id, base_version: state.versions[m.id]!, data: null };
       });
       const named = gone.map((m) => plan.meal(m.id!));
-      const result = check(app, { meals: rest }, state.versions, i.asked, removing);
+      // An empty day is planned before the shopping: what is not at home goes on the list.
+      const empties = !gone.length && rest.every((m) => !m.id && m.date && !plan.week(m.date).days.find((x) => x.date === m.date)!.meals.length);
+      const result = check(app, { meals: rest }, state.versions, i.asked || empties, removing);
       const times = result.changes.flatMap((c, n): PlanChangeInput[] => {
         const at = rest[n]!.time;
         return at ? [{ kind: 'meal_time', id: c.id!, base_version: result.meals[n]!.before?.time?.version ?? null, data: { time: at } }] : [];
@@ -153,7 +156,12 @@ export const TOOLS = {
       const ids = [...result.changes, ...removing].map((c) => c.id!);
       // Not left to Claude: more than one meal is never changed without a yes.
       const now = i.asked && !d.several && new Set([...ids, ...state.meals]).size === 1;
-      const all = [...result.changes, ...times, ...removing];
+      const kinds = i.kinds.map(({ date, type }): PlanChangeInput => {
+        const day = plan.week(date).days.find((x) => x.date === date)!;
+        if (i.asked || day.type || day.meals.length) throw new StoreError(400, `"kinds" is only for an empty day without a kind. Leave out ${date}`);
+        return { kind: 'day', id: date, base_version: day.version, data: { type } };
+      });
+      const all = [...kinds, ...result.changes, ...times, ...removing];
       const fitted = i.asked ? { changes: all, days: [] } : plan.fit(all, i.amounts_said, true);
       if (!i.fits_not) refuseUnfit(fitted.days);
       const c = plan.propose(fitted.changes, i.reason, now, joining(d));
