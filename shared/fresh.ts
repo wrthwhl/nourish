@@ -1,5 +1,5 @@
 // Cooked food a meal needs and no box has: its cooking becomes part of the steps of the meal. Only calculated, nothing is stored.
-import { scale, stepKeys } from './amounts.ts';
+import { noteFor, scale, stepKeys } from './amounts.ts';
 import { isEnough, servingsFor, type Along, type PrepRecipe } from './prep.ts';
 import type { Item, Step } from './schema.ts';
 import { sorted, withPart } from './steps.ts';
@@ -61,7 +61,7 @@ export function withFresh<M extends Meal>(meal: M, fresh: Fresh[], along: Along[
     const from = before.length;
     for (const i of r.items) {
       const key = inPot(f.key, i.key);
-      added.push({ ...i, key, amount: +scale(i.amount, r.base_servings, size).toFixed(4), group: r.title });
+      added.push({ ...i, key, amount: +scale(i.amount, r.base_servings, size).toFixed(4), note: noteFor(i.note, size / r.base_servings), group: r.title });
       names[key] = r.names[i.key] ?? i.key;
     }
     for (const s of stepsOf(r)) before.push({ ...s, phase: 'cook_now', title: s.work && s.title ? s.title : s.title ? `${r.title}: ${s.title}` : r.title, components: [], text: s.text.replace(/\{(\w+)(#?)\}/g, (_, key: string, mark: string) => `{${inPot(f.key, key)}${mark}}`), ...(s.work && { work: withPart(f.key, s.work) }) });

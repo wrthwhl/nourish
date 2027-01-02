@@ -1,5 +1,5 @@
 // A prep session: what to cook ahead, all ingredients added up, and one list of steps. Only calculated, nothing is stored.
-import { formatAmount, formatFood, scale } from './amounts.ts';
+import { formatAmount, formatFood, noteFor, scale } from './amounts.ts';
 import { isDish, measure, type Lookup } from './macros.ts';
 import { addDays } from './plan.ts';
 import { linked, sorted, withPart } from './steps.ts';
@@ -194,7 +194,7 @@ export function asOne(chosen: Chosen[]): { items: Item[]; names: Record<string, 
   const items = chosen.flatMap(({ recipe, g }, place) => recipe.items.map((i) => {
     const key = keyIn(place, i.key);
     names[key] = recipe.names[i.key] ?? i.key;
-    return { ...i, key, amount: +scale(i.amount, recipe.base_servings, servingsFor(recipe, g)).toFixed(4) };
+    return { ...i, key, amount: +scale(i.amount, recipe.base_servings, servingsFor(recipe, g)).toFixed(4), note: noteFor(i.note, servingsFor(recipe, g) / recipe.base_servings) };
   }));
   // A recipe without steps still has to go on the scale.
   const all = chosen.map((c): Chosen => (c.recipe.steps.length ? c : { ...c, recipe: { ...c.recipe, steps: [{ phase: 'store', title: 'Weigh', text: `${c.recipe.title}: when it is cooked, put it on the scale.`, timer_s: null, components: [], work: { key: 'weigh', kind: 'hands', min: 1, estimate: true, after: [], place: '', hint: '', cues: [], evening: false } }] } }));

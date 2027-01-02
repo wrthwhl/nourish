@@ -264,3 +264,12 @@ test('small changes bring a day into its targets, but nothing has to be bought f
   aim(null, Math.round(has * 0.5));
   assert.equal(plan.balance(M), null, 'too far off for small changes');
 });
+
+test('the slices named next to a food are those of this meal, not of the recipe', () => {
+  store.saveRecipe({ id: 'toast', title: 'Toast', base_servings: 1, items: [{ key: 'l', ingredient_id: 'lentils', amount: 80, unit: 'g', note: '2 slices' }], steps: [] }, null);
+  plan.change([meal('t', { date: today(), role: 'Lunch', recipe_id: 'toast', changes: [{ key: 'l', amount: 35 }] })]);
+  const note = () => plan.meal('t').recipe.items[0]!.note;
+  assert.equal(note(), 'about 1 slice');
+  plan.change([{ kind: 'eaten', id: 't', data: { status: 'eaten', amounts: [{ key: 'l', amount: 80 }] } }]);
+  assert.equal(note(), '2 slices');
+});

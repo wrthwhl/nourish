@@ -16,6 +16,19 @@ function fraction(x: number, step: number): string {
   return (whole > 0 || quarters === 0 ? String(whole) : '') + ['', '¼', '½', '¾'][quarters];
 }
 
+/**
+ * A note of a food that only counts it, such as "2 slices", for `by` times the amount it was written for: "about 1 slice". Anything else stays as it is.
+ * Without this it would name the slices of the recipe next to another amount.
+ */
+export function noteFor(note: string, by: number): string {
+  const [, n, word] = note.match(/^(\d+(?:\.\d+)?) (slice|piece|pack)s?$/i) ?? [];
+  if (!n || Math.abs(by - 1) < 0.005) return note;
+  const q = +n * by;
+  const near = Math.round(q * 2) / 2;
+  if (!near) return q > 0 ? `less than half a ${word}` : '';
+  return `${Math.abs(q - near) < 0.02 ? '' : 'about '}${fraction(near, 0.25)} ${word}${near > 1 ? 's' : ''}`;
+}
+
 const weight = (q: number, small: string, big: string) =>
   q >= 1000 ? `${trim(q / 1000, 3)} ${big}` : `${q < 10 ? trim(q) : Math.round(q)} ${small}`;
 
