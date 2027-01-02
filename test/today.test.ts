@@ -35,15 +35,18 @@ test('with a box it is reheated, without one it is cooked', () => {
   assert.ok(plan.meal('m').sources!.l!.use_by);
 });
 
-test('food that is eaten cold has no tip for warming, so it is only added', () => {
+test('food that is eaten cold has no tip for warming, so it is used as it is', () => {
   const r = store.getRecipe('cooked-lentils')!;
   meal({ recipe_id: 'egg-lentils', changes: [{ key: 'e', amount: 0 }], steps: [{ text: 'Plate {l}.', phase: 'finish' }] });
   box();
   const word = () => { const m = plan.meal('m'); const p = partsOf(m, m.sources!)[0]!; return wordOf(p, p.items[0]!, m.sources!.l); };
   assert.equal(word(), 'Warm');
   store.saveRecipe({ id: r.id, component: { ...r.component!, reheat: '' } }, r.version);
-  assert.equal(word(), 'Add');
+  assert.equal(word(), 'Use');
   assert.equal(plan.ahead().how.m, 'nothing');
+  const lot = plan.kitchen().foods.find((f) => f.component_id === r.id)!.lots[0]!;
+  plan.change([{ kind: 'stock', id: lot.id, base_version: lot.version, data: { place: 'freezer' } }]);
+  assert.deepEqual([word(), plan.ahead().how.m], ['Thaw', 'warm']);
 });
 
 test('the list says how much work a meal is, and the next one what to do with each food', () => {
