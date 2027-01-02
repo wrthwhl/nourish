@@ -10,7 +10,7 @@
 /* Text: 0.8, 0.9, 1, 1.15, 1.4 and 1.6rem, only the numbers in the columns of Today are smaller. Corners: 4px for lines, 8px for boxes to tick, 12px for what can be tapped, 16px for cards, or round. */
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.45 'Manrope Variable', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
-main { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px max(130px, calc(var(--dock, 0px) + 24px)); }
+main { --below: max(130px, calc(var(--dock, 0px) + 24px)); max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px var(--below); }
 h1 { font: 700 1.6rem/1.15 var(--title); margin: 4px 0 14px; text-wrap: balance; }
 /* The opening screen, first the same as the one of Android: icon 192 px wide, in the middle. The text only comes when it takes long. */
 .start { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; }
@@ -260,7 +260,7 @@ body:has(.cooking form button.primary) .cook-buttons .primary { background: var(
 .week-table .values { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; width: 100%; }
 /* A phone on its side: the week has the whole screen. What rings or waits for an answer stays. */
 @media (orientation: landscape) and (max-height: 500px) {
-  main:has(.week-table) { max-width: none; padding-top: 8px; padding-bottom: 8px; }
+  main:has(.week-table) { --below: 8px; max-width: none; padding-top: 8px; }
   main:has(.week-table) ~ .dock nav { display: none; }
   main:has(.week-table) ~ .dock { padding-top: 0; padding-bottom: 0; border: 0; }
 }
@@ -278,8 +278,10 @@ body:has(.cooking form button.primary) .cook-buttons .primary { background: var(
 .use-row .fixed { padding: 0 12px; }
 .choice [aria-pressed='true'] { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
 .checks { width: 100%; border-collapse: collapse; font-size: 0.9rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A swipe works down to the menu, also below the last line: the row fills the screen and holds the space for the menu itself. */
+main:has(> .days-beside) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: 0; }
 /* The days beside the one on the screen. They take no height and start at the top of the screen, however far this day is scrolled. */
-.days-beside { position: relative; display: flex; align-items: flex-start; margin: 0 -16px; overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.days-beside { flex: 1 0 auto; position: relative; display: flex; align-items: flex-start; margin: 0 -16px; padding-bottom: var(--below); overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .days-beside::-webkit-scrollbar { display: none; }
 .days-beside.turning { min-height: calc(var(--at, 0px) + 100vh); }
 .days-beside > div { flex: 0 0 100%; min-width: 0; padding: 0 16px; scroll-snap-align: start; scroll-snap-stop: always; }

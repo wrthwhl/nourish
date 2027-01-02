@@ -49,7 +49,7 @@ function Turning({ date, by: step, to, page }: { date: string; by: number; to: (
       if (!box.current || Math.abs(at()) < 0.002) return;
       if (!el.classList.contains('turning')) {
         el.style.setProperty('--at', `${scrollY}px`);
-        el.style.setProperty('--tall', `${el.offsetHeight}px`);
+        el.style.setProperty('--tall', `${(el.children[1] as HTMLElement).offsetHeight}px`);
         el.classList.add('turning');
       }
       // Not every browser says when it has arrived.

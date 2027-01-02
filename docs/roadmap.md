@@ -367,6 +367,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 
 ## What came out of the planning review (Marco, Jan 2)
 - [x] The week is one view: the two main meals of each day with a sign for lunch or dinner, all four values below (grey up to 5% off, orange up to 10%, red above), gym or rest as a sign. Days that are over are one line. A swipe turns the week (tried with simulated touches)
+- [x] The swipe between days and between weeks also works on the empty space below the content (found by Marco on the phone, fixed with simulated touches)
 - [x] The leaves of the bowl say what was taken: large for medicines, small for supplements. Pale until all of that kind is taken or skipped (Marco's idea, the details are not confirmed yet)
 - [x] With the phone turned sideways the week is a table with breakfast, lunch and dinner
 - [x] On a day signs stand for breakfast, lunch, dinner, snack and the like, and for kcal and protein. Breakfast, lunch and dinner change hands when a meal is moved
