@@ -2,11 +2,12 @@
 import { useState } from 'preact/hooks';
 import { most, salty, type Log, type LoggedDay, type Tally } from '../../shared/log.ts';
 import { addDays, monday, today } from '../../shared/plan.ts';
+import { levelOf } from '../../shared/week.ts';
 import type { Nutrient } from '../../shared/schema.ts';
 import { useSeries } from './data.ts';
 import { NUTRIENT, NotCounted } from './macros.tsx';
 import { Link, swap } from './nav.tsx';
-import { Back, dayMonth, gapText, isOff, range, shortDate, shown } from './plan.tsx';
+import { Back, dayMonth, gapText, range, shortDate, shown } from './plan.tsx';
 import { Turn } from './top.tsx';
 
 const WEEKS = 8;
@@ -50,7 +51,7 @@ function Average({ week: { days, average, first } }: { week: Log }) {
                 <th scope="row">{NUTRIENT[n][0]} <small>{NUTRIENT[n][1]}</small></th>
                 <td>{shown(average.macros, n)}</td>
                 <td class="quiet">{c && range(c.min, c.max)}</td>
-                <td class={`gap ${isOff(c) ? 'off' : 'quiet'}`}>{c && gapText(c)}</td>
+                <td class={`gap ${(c && levelOf(c)) || 'quiet'}`}>{c && gapText(c)}</td>
               </tr>
             );
           })}

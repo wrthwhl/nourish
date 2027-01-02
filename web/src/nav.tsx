@@ -47,7 +47,7 @@ export const weekPath = (date?: string) => `plan/${monday(date ?? today())}`;
 export function dataFor(path: string): string {
   const [, section, id] = path.split('/');
   return section === 'r' ? `recipes/${id}` : section === 'ingredients' ? 'ingredients' : section === 'meal' ? `meals/${id}` : section === 'task' ? `tasks/${id}`
-    : section === 'supplements' || section === 'supplement' ? 'supplements' : section === 'reminders' ? 'reminders' : section === 'claude' ? 'claude' : section === 'prep' ? 'prep' : section === 'targets' ? 'planning' : ['stock', 'food', 'shopping'].includes(section!) ? 'kitchen' : section === 'log' ? `log/${[monday(id ?? today()), monday(today())].sort()[0]}` : section === 'plan' || section === 'day' ? weekPath(id) : 'recipes';
+    : section === 'supplements' || section === 'supplement' ? 'supplements' : section === 'reminders' ? 'reminders' : section === 'claude' ? 'claude' : section === 'prep' ? 'prep' : section === 'suggestions' ? 'suggestions' : section === 'targets' ? 'planning' : ['stock', 'food', 'shopping'].includes(section!) ? 'kitchen' : section === 'log' ? `log/${[monday(id ?? today()), monday(today())].sort()[0]}` : section === 'plan' || section === 'day' ? weekPath(id) : 'recipes';
 }
 
 /** Gives the next page a moment to load first, so the title has somewhere to glide to. */
@@ -119,7 +119,7 @@ export function usePath() {
   return path;
 }
 
-export function Link({ to, children, ...rest }: { to: string; children: ComponentChildren; class?: string; draggable?: boolean; 'aria-label'?: string; 'aria-current'?: 'page' }) {
+export function Link({ to, children, ...rest }: { to: string; children: ComponentChildren; class?: string; draggable?: boolean; 'aria-label'?: string; 'aria-current'?: 'page' | 'date' }) {
   return (
     <a href={to} {...rest} onClick={(e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey) return;

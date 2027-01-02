@@ -119,3 +119,20 @@ test('Claude reads the stock and shopping list, records a purchase and undoes it
   assert.equal(await eggs(), '9 pc');
   assert.equal((await app.request('/api/kitchen?until=never', { headers: { host: 'localhost' } })).status, 400);
 });
+
+test('Claude gives no amounts, and another dish is asked for when none fit', async () => {
+  const D = '2030-02-06';
+  const aim = async (kcal_min: number, kcal_max: number, base_version: number | null = null) => assert.ok((await call('change_plan', { reason: 'Targets', changes: [{ kind: 'target', id: 'rest/2030-02-01', base_version, data: { kcal_min, kcal_max } }, ...(base_version ? [] : [{ kind: 'day', id: D, data: { type: 'rest' } }])] })).data);
+  const suggest = (more = {}) => call('suggest_plan_change', { reason: 'Dinner', changes: [{ kind: 'meal', data: { date: D, role: 'Dinner', recipe_id: 'egg-lentils' } }], ...more });
+  const then = (s: Awaited<ReturnType<typeof suggest>>) => s.data.day_totals.find((d: { date: string }) => d.date === D).then.kcal;
+  await aim(355, 400); // as in the recipe it is 330
+  const s = await suggest();
+  assert.equal(then(s), 360);
+  assert.deepEqual(s.data.fitted, [`Amounts worked out for ${D}: Cooked lentils 70 g instead of 60 g (Eggs on lentils)`]);
+  await aim(430, 440, 1);
+  const no = await suggest();
+  assert.match(no.text, /Nothing is suggested yet.*2030-02-06 does not fit: 100 kcal under.*Choose another dish/);
+  const still = await suggest({ fits_not: true });
+  assert.deepEqual([then(still), still.data.fitted], [330, [`${D}: 100 kcal under`]]);
+  assert.equal((await call('resolve_plan_change', { id: still.data.id, action: 'decline' })).data.status, 'declined');
+});

@@ -337,7 +337,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Claude sees the steps of the planned meals when the app asks by itself
 - [x] Tests, also with the real minute in Cloudflare's engine. The made-up Claude in the demo answers too
 - [x] Test with the real Claude on Dec 27 (`test/ai/run.ts`, four cases, three times each): 10 of 12, $0.48. Once it changed two meals instead of one, once it wanted less protein although the calories were fine
-- [x] So too much protein is no problem any more while the calories are not over
+- [x] So too much protein is no problem any more while the calories are not over (since Jan 2 it counts like the rest: too much of it raises the question what the calories come from)
 - [x] Published on Dec 27
 - [ ] See for a week whether it speaks up too often
 
@@ -361,6 +361,21 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Folded lists and links in lists are at least 44 px high to tap
 - [x] Back returns to the place in the list where you were. The page after the phone's own back swipe is no longer moved a second time (read in the code, not yet tried on a phone)
 - [x] A swipe turns the day on Today and on the other days, also from Sunday to Monday. It follows the finger. Meals and tasks keep their own swipe. The arrows between days are gone, the arrow keys work (tried with simulated touches, not yet on a phone)
+- [x] A plan fits before it is shown: Claude chooses the dishes, the app works out the amounts, so each suggested day meets its targets. If no amounts do, Claude has to choose another dish first. A day that cannot fit says in one line what is off and why
+- [ ] Say for the real recipes how far each food may change ("range"). Until then 60 to 150% of the recipe is the limit
+
+## What came out of the planning review (Marco, Jan 2)
+- [x] The week is one view: the two main meals of each day with a sign for lunch or dinner, all four values below (grey up to 5% off, orange up to 10%, red above), gym or rest as a sign. Days that are over are one line. A swipe turns the week (tried with simulated touches)
+- [x] With the phone turned sideways the week is a table with breakfast, lunch and dinner
+- [x] On a day signs stand for breakfast, lunch, dinner, snack and the like, and for kcal and protein. Breakfast, lunch and dinner change hands when a meal is moved
+- [x] Gym or rest is a button with a sign next to the title. A tap offers the other kind, no more holding
+- [x] Hold a meal to move it, the handle is gone. It is still there for the keyboard and screen readers (tried with simulated touches)
+- [x] The day total shows in the same colors as the week how far a value is off
+- [x] Suggestions have their own page. The week shows how many there are and marks the days and meals in violet
+- [x] A day and Today have one line on top for what waits for an answer: food that has to be used comes first, otherwise what is furthest off. A tap shows what would change, with Accept, "OK as is" and the details. Without a suggestion it says why
+- [x] "OK as is" is kept with the day, and nobody asks again unless it gets further off. Every answer can be taken back
+- [x] A suggestion in the conversation with Claude looks like those on their page
+- [x] Empty days are one line on top of the week
 
 ## Missing dates in one list (story 26, Jan 1)
 - [x] The pantry says how many dates are missing. The list has every pack without one: what came today first, then the fridge, then the rest. Each date is saved at once, with Undo

@@ -102,10 +102,10 @@ export class Store extends Tables {
     const steps = this.all('SELECT * FROM steps WHERE recipe_id = ? AND deleted_at IS NULL ORDER BY position', id);
     const links = this.all(`SELECT sc.step_id, sc.component_id FROM step_components sc JOIN steps s ON s.id = sc.step_id
       WHERE s.recipe_id = ? AND sc.deleted_at IS NULL ORDER BY sc.component_id`, id);
-    return this.fullRecipe(r, c, items, steps, links, this.all('SELECT * FROM step_work WHERE recipe_id = ? AND deleted_at IS NULL', id));
+    return this.fullRecipe(r, c, items, steps, links, this.all('SELECT * FROM step_work WHERE recipe_id = ? AND deleted_at IS NULL', id), this.all('SELECT * FROM item_ranges WHERE recipe_id = ? AND deleted_at IS NULL', id));
   }
 
-  /** All with six queries, deleted ones too. One by one would take too much computing time on Cloudflare. */
+  /** All with seven queries, deleted ones too. One by one would take too much computing time on Cloudflare. */
   everyRecipe = this.kept('recipeWrites', (): Map<string, Recipe> => {
     const by = (key: string, sql: string) => Map.groupBy(this.all(sql), (r) => r[key] as string);
     const components = new Map(this.all(COMPONENTS).map((c) => [c.id as string, c]));
@@ -113,13 +113,14 @@ export class Store extends Tables {
     const steps = by('recipe_id', 'SELECT * FROM steps WHERE deleted_at IS NULL ORDER BY position');
     const links = by('recipe_id', 'SELECT s.recipe_id, sc.step_id, sc.component_id FROM step_components sc JOIN steps s ON s.id = sc.step_id WHERE sc.deleted_at IS NULL ORDER BY sc.component_id');
     const work = by('recipe_id', 'SELECT * FROM step_work WHERE deleted_at IS NULL');
+    const ranges = by('recipe_id', 'SELECT * FROM item_ranges WHERE deleted_at IS NULL');
     return new Map(this.all('SELECT * FROM recipes').map((r) => {
       const c = components.get(r.id);
-      return [r.id, this.fullRecipe(r, c && (!c.deleted_at || c.deleted_at >= (r.deleted_at ?? '9')) ? c : undefined, items.get(r.id) ?? [], steps.get(r.id) ?? [], links.get(r.id) ?? [], work.get(r.id) ?? [])];
+      return [r.id, this.fullRecipe(r, c && (!c.deleted_at || c.deleted_at >= (r.deleted_at ?? '9')) ? c : undefined, items.get(r.id) ?? [], steps.get(r.id) ?? [], links.get(r.id) ?? [], work.get(r.id) ?? [], ranges.get(r.id) ?? [])];
     }));
   });
 
-  private fullRecipe(r: Row, c: Row | undefined, items: Row[], steps: Row[], links: Row[], works: Row[]): Recipe {
+  private fullRecipe(r: Row, c: Row | undefined, items: Row[], steps: Row[], links: Row[], works: Row[], ranges: Row[]): Recipe {
     const work = (id: string): Pick<Step, 'work'> => {
       const w = works.find((x) => x.id === id);
       return w ? { work: { key: w.key, kind: w.kind, min: w.min, estimate: !!w.estimate, after: JSON.parse(w.after), place: w.place, hint: w.hint, cues: JSON.parse(w.cues), evening: !!w.evening } } : {};
@@ -127,7 +128,10 @@ export class Store extends Tables {
     return {
       id: r.id, title: r.title, concept: r.concept, notes: r.notes, base_servings: r.base_servings,
       component: c ? { basis: c.basis, main_item: c.main_item, fridge_days: c.fridge_days, freezer: !!c.freezer, dish: !!c.dish, thaw: c.thaw, reheat: c.reheat } : null,
-      items: items.map((i) => clean<Item>(i, 'id', 'recipe_id', 'position', 'created_at', 'updated_at')),
+      items: items.map((i) => {
+        const g = ranges.find((x) => x.id === i.id);
+        return { ...clean<Item>(i, 'id', 'recipe_id', 'position', 'created_at', 'updated_at'), ...(g && { range: { least: g.least, most: g.most } }) };
+      }),
       steps: steps.map((s): Step => ({
         title: s.title, text: s.text, phase: s.phase, timer_s: s.timer_s,
         components: links.filter((l) => l.step_id === s.id).map((l) => l.component_id), ...work(s.id),
@@ -160,7 +164,8 @@ export class Store extends Tables {
         else this.markDeleted('dishes', id);
       } else this.markDeleted('components', id);
 
-      this.replace('recipe_items', 'recipe_id = ?', id, data.items.map((it, position) => ({ id: `${id}/${it.key}`, recipe_id: id, position, ...it })));
+      this.replace('recipe_items', 'recipe_id = ?', id, data.items.map(({ range, ...it }, position) => ({ id: `${id}/${it.key}`, recipe_id: id, position, ...it })));
+      this.replace('item_ranges', 'recipe_id = ?', id, data.items.flatMap(({ key, range }) => (range ? [{ id: `${id}/${key}`, recipe_id: id, ...range }] : [])));
       this.replace('steps', 'recipe_id = ?', id, data.steps.map(({ components, work, ...s }, position) => ({ id: `${id}/${position}`, recipe_id: id, position, ...s })));
       this.replace('step_components', 'step_id IN (SELECT id FROM steps WHERE recipe_id = ?)', id,
         data.steps.flatMap((s, i) => [...new Set(s.components)].map((c) => ({ id: `${id}/${i}/${c}`, step_id: `${id}/${i}`, component_id: c }))));

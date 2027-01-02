@@ -93,6 +93,15 @@ CREATE TABLE IF NOT EXISTS step_components (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- How far the amount of a food may change to fit a day to its targets, in percent. Without a row the app has a limit of its own.
+CREATE TABLE IF NOT EXISTS item_ranges (
+  id TEXT PRIMARY KEY, -- recipe id / key
+  recipe_id TEXT NOT NULL REFERENCES recipes(id),
+  least INTEGER NOT NULL, most INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS item_ranges_recipe ON item_ranges(recipe_id);
+
 -- What kind of work a step is, so the app can put steps in order. Either all steps of a recipe have it or none.
 CREATE TABLE IF NOT EXISTS step_work (
   id TEXT PRIMARY KEY, -- step id
@@ -135,6 +144,13 @@ CREATE TABLE IF NOT EXISTS plan_days (
   type TEXT CHECK (type IN ('gym', 'rest')),
   note TEXT NOT NULL,
   version INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+
+-- "OK as is": how far off its targets a day was when Marco said that it is fine. Nobody asks again unless it gets further off.
+CREATE TABLE IF NOT EXISTS day_okays (
+  id TEXT PRIMARY KEY REFERENCES plan_days(id),
+  gaps TEXT NOT NULL, -- JSON: {"kcal": 114}, over as plus and under as minus
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 

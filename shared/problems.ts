@@ -1,13 +1,13 @@
 // Finds what is wrong with the next days, and what of it is new since the last look. Only then Claude is asked by itself.
 import { formatFood } from './amounts.ts';
-import { addDays, isFine, type Check } from './plan.ts';
+import { addDays, type Check } from './plan.ts';
 import type { Kitchen } from './stock.ts';
 
 /** Days looked at, from today on. */
 export const AHEAD = 3;
 /** `size` is how bad it is, so that something that gets worse counts as new. */
 export type Problem = { id: string; kind: 'target' | 'expires' | 'missing'; date: string; size: number; /** What it is, without the day. */ what: string; /** Only for missing food. */ meal_id?: string };
-export type LookedAt = { date: string; checks: Check[]; meals: { id: string; version: number; role: string; eaten: unknown; recipe: { title: string } }[] };
+export type LookedAt = { date: string; /** Marco said it is fine as it is. */ okay?: boolean; checks: Check[]; meals: { id: string; version: number; role: string; eaten: unknown; recipe: { title: string } }[] };
 /** What there was at the last look. */
 export type Known = { sizes: Record<string, number>; /** Days that had targets. */ days: string[]; /** Versions of the meals. */ meals: Record<string, number> };
 
@@ -18,8 +18,8 @@ export function findProblems(days: LookedAt[], kitchen: Pick<Kitchen, 'foods' | 
   for (const d of days) {
     // Every meal is answered: nothing about this day can be changed any more.
     if (d.date === now && d.meals.length && d.meals.every((m) => m.eaten)) continue;
-    for (const c of d.checks) {
-      if (isFine(c, d.checks)) continue;
+    if (!d.okay) for (const c of d.checks) {
+      if (c.state === 'ok') continue;
       const size = c.state === 'over' ? c.value - c.max! : c.min! - c.value;
       out.push({ id: `${c.state}/${c.nutrient}/${d.date}`, kind: 'target', date: d.date, size, what: `${c.at_least ? 'at least ' : ''}${c.value}${UNIT[c.nutrient]}, ${c.at_least && c.state === 'under' ? 'up to ' : ''}${size}${c.nutrient === 'kcal' ? '' : ' g'} ${c.state === 'over' ? 'over' : 'under'} the target` });
     }

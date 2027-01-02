@@ -93,10 +93,23 @@ const noLentils = (plan: Plan) => plan.change(plan.kitchen().foods.find((f) => f
 /** Saturday, just before the shopping trip. */
 const SHOP = { path: '/shopping', later: { days: 1, time: '17:30', ate: [[0, ['dinner']], [1, SLOTS]] } } satisfies Partial<State>;
 
+/** An empty day, with everything Claude suggests for it. The app has worked out the amounts. */
+const planned = (plan: Plan, d: Day) => {
+  const meal = (role: string, data: object) => ({ kind: 'meal' as const, data: { date: d(7), role, ...data } });
+  const food = (key: string, ingredient_id: string, amount: number) => ({ key, ingredient_id, amount, unit: 'g' as const });
+  const day = [
+    { kind: 'day' as const, id: d(7), data: { type: 'gym' as const } }, meal('Breakfast', { recipe_id: 'overnight-oats' }), meal('Lunch', { recipe_id: 'salmon-squash' }),
+    meal('Snack', { title: 'Yoghurt with walnuts', items: [food('y', 'yoghurt', 200), food('w', 'walnuts', 20)] }), meal('Dinner', { recipe_id: 'chicken-rice-bowl' }),
+  ];
+  plan.propose(plan.fit(day).changes, 'A gym day with chicken and rice after training', false);
+};
+
 export const STATES: Record<string, State> = {
   today: { about: 'The evening of a day, dinner is still to come', path: '/' },
   week: { about: 'The plan of a week, with two suggestions', path: '/plan', fill: suggested },
+  suggestions: { about: 'All suggestions on their own page', path: '/suggestions', fill: suggested },
   day: { about: 'One day of the plan', path: (d) => `/day/${d(1)}` },
+  planned: { about: 'A whole day suggested by Claude, with amounts that fit the targets', path: (d) => `/day/${d(7)}`, fill: planned, then: async () => (await until(() => document.querySelector<HTMLElement>('.days-beside > :not([inert]) .day-line summary'))).click() },
   add: { about: 'Choosing a dish for a new meal', path: (d) => `/day/${d(1)}/new` },
   amount: { about: 'Changing an amount of a meal', path: (d) => `/meal/${d(1)}-lunch`, then: () => tap('80 g') },
   targets: { about: 'Targets and planning rules', path: '/targets' },
