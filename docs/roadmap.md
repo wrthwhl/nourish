@@ -479,6 +479,7 @@ What the cook flow taught, applied to all other pages: lists instead of cards, o
 - [x] "Ate out? Estimate it" stands at the top when logging food, and searching offers it too
 - [x] Before the boxes are filled, prep shows how much of the pot each meal takes
 - [x] A step that also cooks for a later meal says the whole amount, "150 g (50 g of it for this meal)", also for what it is cooked with, such as water
+- [x] Whoever prepares a recipe is told to leave the warming tip empty for food that is eaten cold, so it stands under Add and not under Warm
 
 **Forgotten and skipped meals** (Jan 1)
 - [x] Today asks about yesterday's open meals, "Dinner yesterday", with Eaten and Skipped. From the day after on only Plan, Pantry and the shopping list ask
