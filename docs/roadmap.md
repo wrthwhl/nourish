@@ -367,6 +367,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 
 ## What came out of the planning review (Marco, Jan 2)
 - [x] The week is one view: the two main meals of each day with a sign for lunch or dinner, all four values below (grey up to 5% off, orange up to 10%, red above), gym or rest as a sign. Days that are over are one line. A swipe turns the week (tried with simulated touches)
+- [x] The swipe between days and between weeks also works on the empty space below the content (found by Marco on the phone, fixed with simulated touches)
 - [x] The leaves of the bowl say what was taken: large for medicines, small for supplements. Pale until all of that kind is taken or skipped (Marco's idea, the details are not confirmed yet)
 - [x] With the phone turned sideways the week is a table with breakfast, lunch and dinner
 - [x] On a day signs stand for breakfast, lunch, dinner, snack and the like, and for kcal and protein. Breakfast, lunch and dinner change hands when a meal is moved
@@ -481,6 +482,7 @@ What the cook flow taught, applied to all other pages: lists instead of cards, o
 - [x] A step that also cooks for a later meal says the whole amount, "150 g (50 g of it for this meal)", also for what it is cooked with, such as water
 - [x] Cooked food from a box that is not warmed stands under Use on Today, not under Warm or Add. Whoever prepares a recipe is told to leave the warming tip empty for it
 - [x] Food in a box that a task turns into something else, such as a filling, is kept for that task and not reported as food without a meal. The app could do this already, but Claude wrote such tasks as plain text: now it is told to link them to a recipe of what they make (Jan 2)
+- [x] "2 slices" next to a food follows its amount: at half of it, it says "1 slice"
 
 **Forgotten and skipped meals** (Jan 1)
 - [x] Today asks about yesterday's open meals, "Dinner yesterday", with Eaten and Skipped. From the day after on only Plan, Pantry and the shopping list ask

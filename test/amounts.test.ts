@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatAmount, scale, doubled, nothingLeft, splitText, tickOff, toGrams, unscale } from '../shared/amounts.ts';
+import { formatAmount, noteFor, scale, doubled, nothingLeft, splitText, tickOff, toGrams, unscale } from '../shared/amounts.ts';
 
 test('scales from the servings a recipe is written for', () => {
   assert.equal(scale(20, 12, 24), 40);
@@ -57,4 +57,10 @@ test('a corrected amount ticks the food: in its step, or all of it', () => {
   assert.deepEqual(tickOff({ e: [2] }, 'e', 2), { e: [2] }, 'corrected twice');
   assert.deepEqual(tickOff({ e: [0] }, 'e'), { e: [-1] }, 'in the list of all ingredients');
   assert.deepEqual(tickOff({ e: [-1] }, 'e', 2), { e: [-1] }, 'already ticked for all steps');
+});
+
+test('a note that counts a food follows its amount, any other note stays', () => {
+  assert.deepEqual([1, 0.44, 0.5, 0.74, 2, 0.1, 0].map((by) => noteFor('2 slices', by)), ['2 slices', 'about 1 slice', '1 slice', 'about 1½ slices', '4 slices', 'less than half a slice', '']);
+  assert.equal(noteFor('1 slice', 2.9), 'about 3 slices');
+  for (const note of ['Soak overnight', '2 cm pieces', 'one pack', '']) assert.equal(noteFor(note, 0.5), note);
 });

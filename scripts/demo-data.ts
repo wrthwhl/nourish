@@ -109,7 +109,7 @@ const RECIPES: (Partial<RecipeInput> & { id: string })[] = [
   },
   {
     id: 'eggs-on-toast', title: 'Eggs and avocado on toast',
-    items: [item('e', 'egg', 2, { unit: 'pc' }), item('b', 'bread', 80), item('a', 'avocado', 70, { state: 'raw' }), item('s', 'spinach', 40, { state: 'raw' })],
+    items: [item('e', 'egg', 2, { unit: 'pc' }), item('b', 'bread', 80, { note: '2 slices' }), item('a', 'avocado', 70, { state: 'raw' }), item('s', 'spinach', 40, { state: 'raw' })],
     steps: [
       job('cook_now', 'Eggs', 'Boil {e}', 'boil', 'free', 7, { place: 'pot', hint: 'The yolk is just soft' }),
       job('cook_now', 'Toast', 'Toast {b}', 'toast', 'hands', 2),

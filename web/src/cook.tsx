@@ -3,7 +3,7 @@ import { createPortal } from 'preact/compat';
 import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
-import { nothingLeft, stepKeys, tickOff } from '../../shared/amounts.ts';
+import { noteFor, nothingLeft, stepKeys, tickOff } from '../../shared/amounts.ts';
 import { isAdded } from '../../shared/plan.ts';
 import type { Pan } from '../../shared/fresh.ts';
 import type { Along } from '../../shared/prep.ts';
@@ -366,7 +366,7 @@ function Checklist({ recipe, servings, progress, update, amount, below, along = 
                 <li key={i.key} class={amount && 'with-amount'}>
                   <button class="tick-off" role="checkbox" aria-checked={on} onClick={() => update({ used: { ...progress.used, [i.key]: on ? [] : [-1] } })}>
                     <span class="box">{on && '✓'}</span>
-                    <span class="name">{recipe.names[i.key]}{madeFrom(recipe, i) && <small class="note">{madeFrom(recipe, i)}</small>}{i.note && <small class="note">{i.note}</small>}</span>
+                    <span class="name">{recipe.names[i.key]}{madeFrom(recipe, i) && <small class="note">{madeFrom(recipe, i)}</small>}{i.note && <small class="note">{noteFor(i.note, servings / recipe.base_servings)}</small>}</span>
                     {!amount && <b>{itemAmount(recipe, i, servings)}</b>}
                   </button>
                   {amount?.(i, hand(i), true)}
