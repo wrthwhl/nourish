@@ -2,31 +2,36 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Ahead, DayView, MealView, Tonight } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
-import { dayMacros, today } from '../../shared/plan.ts';
-import { heightOf, overBy } from '../../shared/week.ts';
+import { type Check, dayMacros, today } from '../../shared/plan.ts';
+import { gapOf, heightOf, levelOf, overBy } from '../../shared/week.ts';
 import { WORDS, missingText, partsOf, startAt, toBuyText, wordOf } from '../../shared/today.ts';
 import type { Thaw } from '../../shared/stock.ts';
 import { inAll } from './along.tsx';
 import { load, post, useData, useLocal, useShared } from './data.ts';
 import { makes } from './meals.tsx';
 import { Link } from './nav.tsx';
-import { onDay, range, shortDate, shown, useChange } from './plan.tsx';
+import { gapText, onDay, shortDate, shown, useChange } from './plan.tsx';
 import { allThatIsLeft, namedAmount, shortName } from './recipe.tsx';
 import { VALUES, ValueSign, valueName } from './signs.tsx';
 import { offerUndo } from './undo.tsx';
 
-/** What was eaten so far, as four columns beside the title. The dashed line is the lower limit, the solid one the upper, at the same height for all. Only more than the upper one changes the color: less is not over yet. A tap leads to the numbers. */
+/** How far the day is, as four columns beside the title: filled with what was eaten, paler with what is still planned. The dashed line is the lower limit, the solid one the upper, at the same height for all. Below it says how far the whole day is off its target. Only more than the upper limit changes the color of what was eaten: less is not over yet. A tap leads to all numbers. */
 export function SoFar({ day }: { day: DayView }) {
   const eaten = dayMacros(day.meals.filter((m) => m.eaten?.status === 'eaten').map((m) => m.macros));
   const checks = VALUES.flatMap((n) => day.checks.find((c) => c.nutrient === n) ?? []);
   if (!checks.length) return null;
-  const said = checks.map((c) => `${shown(eaten, c.nutrient)} ${c.nutrient === 'kcal' ? 'kcal' : `g ${valueName(c.nutrient)}`} of ${range(c.min, c.max)}`).join(', ');
+  const said = checks.map((c) => `${c.nutrient === 'kcal' ? 'kcal' : valueName(c.nutrient)} ${shown(eaten, c.nutrient)} eaten, the whole day ${gapText(c)}`).join('. ');
+  const upTo = (value: number, c: Check) => ({ height: `${heightOf(value, c) * 100}%` });
   return (
-    <button class="so-far" aria-label={`Eaten so far: ${said}. Show the day total`} onClick={(e) => (e.currentTarget.closest('.days-beside > *') ?? document).querySelector('.day-total')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>
-      <span class="columns" aria-hidden="true">{checks.map((c) => {
-        const sign = <ValueSign n={c.nutrient} silent />;
-        return <span key={c.nutrient} class={overBy(eaten.totals[c.nutrient], c)}>{sign}<span class="full" style={{ clipPath: `inset(${(1 - heightOf(eaten.totals[c.nutrient], c)) * 100}% 0 0)` }}>{sign}</span></span>;
-      })}</span>
+    <button class="so-far" aria-label={`${said}. Show the day total`} onClick={(e) => (e.currentTarget.closest('.days-beside > *') ?? document).querySelector('.day-total')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>
+      <span class="columns" aria-hidden="true">{checks.map((c) => (
+        <span key={c.nutrient}>
+          <i class={`planned ${overBy(c.value, c)}`} style={upTo(c.value, c)} />
+          <i class={`eaten ${overBy(eaten.totals[c.nutrient], c)}`} style={upTo(eaten.totals[c.nutrient], c)} />
+          <ValueSign n={c.nutrient} silent />
+        </span>
+      ))}</span>
+      <span class="off-by" aria-hidden="true">{checks.map((c) => <small key={c.nutrient} class={levelOf(c)}>{c.state === 'ok' ? '✓' : `${c.state === 'over' ? '+' : '−'}${Math.round(gapOf(c))}${c.state === 'under' && c.at_least ? '?' : ''}`}</small>)}</span>
     </button>
   );
 }

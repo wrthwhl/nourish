@@ -396,19 +396,21 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 /* Stock and shopping */
 /* Today: how far the day is */
 /* Everything in rem, so the letters fit into the columns with large text, too. 50% and 80% are LOWER and UPPER of shared/week.ts. */
-.so-far { flex: none; }
-.so-far .columns { position: relative; display: flex; gap: 5px; height: 3.6rem; padding: 0 3px; }
-/* Over the filling the dashes are in the color of its letter, otherwise they would be lost there. */
-.so-far .columns::before, .so-far .columns::after, .so-far .full::after { content: ''; position: absolute; left: 0; right: 0; color: var(--ink); }
-.so-far .columns::before { z-index: 3; bottom: calc(80% - 1.5px); height: 3px; background: currentColor; }
-.so-far .columns::after { z-index: 1; }
-.so-far .columns::after, .so-far .full::after { bottom: calc(50% - 1px); height: 2px; background: repeating-linear-gradient(90deg, currentColor 0 6px, transparent 6px 10px); }
-.so-far .full::after { color: var(--on); }
-.so-far .columns > span { position: relative; width: 1.85rem; border-radius: 4px; overflow: hidden; background: linear-gradient(0deg, var(--line) 50%, color-mix(in srgb, var(--teal) 30%, var(--card)) 50% 80%, transparent 80%); color: var(--mute); --full: var(--teal); --on: var(--on-teal); }
-.so-far .columns > .some { --full: var(--some); --on: #1a1500; } .so-far .columns > .much { --full: var(--bad); --on: var(--card); }
-.so-far .full { position: absolute; z-index: 2; inset: 0; background: var(--full); color: var(--on); }
-.so-far .sign { position: absolute; width: auto; left: 0; right: 0; bottom: 3px; display: grid; place-items: center; font-weight: 700; line-height: 1.2; color: inherit; }
-@media (max-width: 22.4rem) { .so-far .columns { gap: 3px; } .so-far .columns > span { width: 1.4rem; } .so-far + .kind-button { padding: 0 9px 0 7px; gap: 4px; } }
+.so-far { --w: 1.85rem; flex: none; display: grid; gap: 4px; line-height: 1; }
+.so-far .columns, .so-far .off-by { display: flex; gap: 5px; padding: 0 3px; }
+.so-far .columns { position: relative; height: 2.9rem; }
+.so-far .columns::before, .so-far .columns::after { content: ''; position: absolute; z-index: 1; left: 0; right: 0; height: 2px; color: var(--mute); }
+.so-far .columns::before { bottom: calc(80% - 1px); background: currentColor; }
+.so-far .columns::after { bottom: calc(50% - 1px); background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 9px); }
+.so-far .columns > span { position: relative; width: var(--w); border-radius: 4px; overflow: hidden; background: linear-gradient(0deg, color-mix(in srgb, var(--line) 65%, transparent) 80%, transparent 80%); }
+.so-far i { --full: var(--teal); position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--full) 50%, var(--bg)); }
+.so-far i.planned { background: color-mix(in srgb, var(--full) 22%, var(--bg)); }
+.so-far i.some { --full: var(--some); } .so-far i.much { --full: var(--bad); }
+.so-far .sign { position: absolute; width: auto; left: 0; right: 0; bottom: 1px; display: grid; place-items: center; font-weight: 700; font-size: 0.9rem; line-height: 1.3; color: var(--ink); }
+.so-far small { width: var(--w); font-size: 0.8rem; line-height: 1; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; } .so-far small:not(.some, .much) { color: var(--mute); }
+/* The calories have the longest number. */
+.so-far .columns > :first-child, .so-far small:first-child { width: calc(var(--w) * 1.25); }
+@media (max-width: 22.4rem) { .so-far { --w: 1.5rem; } .so-far .columns, .so-far .off-by { gap: 2px; } .so-far small { letter-spacing: -0.03em; } .so-far + .kind-button { padding: 0 9px 0 7px; gap: 4px; } }
 .bar { display: block; position: relative; height: 8px; margin: 6px 0 4px; border-radius: 4px; overflow: hidden; background: var(--line); }
 .bar i { position: absolute; inset: 0 auto 0 0; background: var(--teal); border-radius: 4px; transition: width 0.4s cubic-bezier(0.2, 0, 0, 1); }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
