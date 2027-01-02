@@ -23,7 +23,7 @@ export function fattest(meals: MealFat[]): With | null {
 }
 
 /** One thing to take on a day. `at` is when it is reminded of if not ticked, null when it is only taken now and then. */
-export type Due = { id: string; name: string; dose: string; timing: Supplement['timing']; hint: string; at: string | null; with: With | null; remind: boolean; important: boolean; intake: Intake | null };
+export type Due = { id: string; name: string; dose: string; timing: Supplement['timing']; hint: string; at: string | null; with: With | null; remind: boolean; important: boolean; medicine: boolean; intake: Intake | null };
 
 export const takenOn = (s: Supplement, date: string) => s.from_date <= date && (!s.until_date || date <= s.until_date);
 
@@ -34,8 +34,18 @@ export function dueOn(date: string, supplements: Supplement[], intakes: Intake[]
     if (!intake && !takenOn(s, date)) return [];
     const eat = s.timing === 'fat' ? (meal === undefined ? (meal = fattest(meals())) : meal) : null;
     const at = s.timing === 'time' ? s.time : s.timing === 'fat' ? eat?.time ?? NO_MEAL : null;
-    return [{ id: s.id, name: s.name, dose: doseText(intake ? { ...s, amount: intake.amount } : s), timing: s.timing, hint: s.hint, at, with: eat, remind: s.remind, important: s.important, intake }];
+    return [{ id: s.id, name: s.name, dose: doseText(intake ? { ...s, amount: intake.amount } : s), timing: s.timing, hint: s.hint, at, with: eat, remind: s.remind, important: s.important, medicine: s.medicine, intake }];
   }).sort((a, b) => (a.at ?? '99').localeCompare(b.at ?? '99'));
+}
+
+/** Whether everything of a kind is taken or skipped, for the leaves of the bowl. Not what is only taken now and then. With one kind both leaves follow it, and with nothing to take both are done. */
+export function takenByKind(take: Pick<Due, 'at' | 'medicine' | 'intake'>[]): { medicine: boolean; supplement: boolean } {
+  const due = take.filter((d) => d.at);
+  const done = (medicine: boolean) => {
+    const own = due.filter((d) => d.medicine === medicine);
+    return (own.length ? own : due).every((d) => d.intake);
+  };
+  return { medicine: done(true), supplement: done(false) };
 }
 
 /** `doses` is how often it can still be taken. null: never counted. */
