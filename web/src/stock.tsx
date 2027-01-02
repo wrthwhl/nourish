@@ -12,6 +12,7 @@ import { parseNumber, useData, useDraft } from './data.ts';
 import { Link, goUp, swap } from './nav.tsx';
 import { PrepLink } from './prep.tsx';
 import { Back, ByClaude, newId, shortDate, useChange } from './plan.tsx';
+import { typeHere } from './typing.ts';
 import { One, useLater } from './unplanned.tsx';
 
 export const amount = (a: Amount) => formatAmount(a.amount, a.unit);
@@ -233,7 +234,7 @@ function Count({ lot, piece_g = null, done }: { lot: LotView; piece_g?: number |
       if (n != null) void set(factor === 1 ? n : draft === inPc() ? lot.left! : +(n * factor).toFixed(1), rough); // Rounded pieces must not change what nobody corrected.
     }}>
       {message && <p class="bad" role="alert">{message}</p>}
-      <input class="number" inputMode="decimal" autoFocus aria-label={`Amount in ${countable && pieces ? 'pieces' : unit}`} value={draft} onFocus={(e) => e.currentTarget.select()} onInput={(e) => setDraft(e.currentTarget.value)} />{' '}
+      <input class="number" inputMode="decimal" ref={typeHere} aria-label={`Amount in ${countable && pieces ? 'pieces' : unit}`} value={draft} onFocus={(e) => e.currentTarget.select()} onInput={(e) => setDraft(e.currentTarget.value)} />{' '}
       {dish && batch ? <select aria-label="Measured in" value={weighed ? 'g' : 'pc'} onChange={(e) => { const g = e.currentTarget.value === 'g'; setWeighed(g); setDraft(shown(g)); }}><option value="pc">portions</option><option value="g">g cooked</option></select>
         : countable ? <select aria-label="Measured in" value={pieces ? 'pc' : 'g'} onChange={(e) => { const pc = e.currentTarget.value === 'pc'; setPieces(pc); setDraft(pc ? inPc() : shown(false)); }}><option value="pc">pc</option><option value="g">g</option></select> : unit}
       <label class="row"><input type="checkbox" checked={rough} onChange={(e) => setRough(e.currentTarget.checked)} /> about</label>
@@ -328,7 +329,7 @@ function Freeze({ lot, busy, save }: { lot: LotView; busy: boolean; save: (part:
       setWrong('');
       if (await save(Math.min(lot.left!, n / factor))) setDraft(undefined);
     }}>
-      <input class="number" inputMode="decimal" autoFocus aria-label={`Freeze, in ${unit}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {unit} of {shown(left)}
+      <input class="number" inputMode="decimal" ref={typeHere} aria-label={`Freeze, in ${unit}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {unit} of {shown(left)}
       <button class="primary" disabled={busy}>Freeze</button>
       <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
       {wrong && <p class="bad" role="alert">{wrong}</p>}
@@ -347,7 +348,7 @@ function Batch({ batch: b, made }: { batch: NonNullable<LotView['batch']>; made:
       const n = parseNumber(draft);
       if (n && (await change({ kind: 'batch', id: b.id, base_version: b.version, data: { cooked_g: n } }))) setDraft(undefined);
     }}>
-      {made} gave <input class="number" inputMode="decimal" autoFocus aria-label="Cooked weight in g" value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> g cooked
+      {made} gave <input class="number" inputMode="decimal" ref={typeHere} aria-label="Cooked weight in g" value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> g cooked
       <button class="primary" disabled={busy}>Save</button>
       <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
       {message && <p class="bad" role="alert">{message}</p>}
@@ -383,7 +384,7 @@ function NewPack({ food, close, levels = false }: { food: Known; close: () => vo
       </div>
       {by === 'level' ? <p class="quiet">For oil, spices and the like: have it, running low or empty.</p> : (
         <div class="row">
-          <input class="number" inputMode="decimal" aria-label="Amount" autoFocus value={text} onInput={(e) => setText(e.currentTarget.value)} /> {by}
+          <input class="number" inputMode="decimal" aria-label="Amount" ref={typeHere} value={text} onInput={(e) => setText(e.currentTarget.value)} /> {by}
           <label class="row"><input type="checkbox" checked={rough} onChange={(e) => setRough(e.currentTarget.checked)} /> about</label>
         </div>
       )}
@@ -416,7 +417,7 @@ export function Pick({ placeholder, pick, other, boxes = [] }: { placeholder: st
   const cooked = q ? boxes.filter((b) => b.name.toLowerCase().includes(q)) : [];
   return (
     <>
-      <input class="search" type="search" placeholder={placeholder} aria-label={placeholder} autoFocus value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
+      <input class="search" type="search" placeholder={placeholder} aria-label={placeholder} ref={typeHere} value={search} onInput={(e) => setSearch(e.currentTarget.value)} />
       {(found.length > 0 || cooked.length > 0 || (q && other)) && (
         <ul class="rows pick">
           {cooked.map((b) => <li key={b.name}><button type="button" onClick={b.pick}>{b.name} <small class="quiet">cooked</small></button></li>)}

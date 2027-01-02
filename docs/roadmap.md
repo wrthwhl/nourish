@@ -478,6 +478,7 @@ What the cook flow taught, applied to all other pages: lists instead of cards, o
 - [x] Undo shows right after a suggestion is accepted, not only under "Changed by Claude"
 - [x] "≥ 1965" is no longer called too low: it says "up to 35 under", not in red, and a suggestion names what is not counted
 - [x] "Ate out? Estimate it" stands at the top when logging food, and searching offers it too
+- [x] A tap that opens a field also puts the cursor into it, so the keyboard comes up by itself. Before, that only worked for the first such field after opening the app, and never for texts such as steps and day notes (Jan 2)
 - [x] Before the boxes are filled, prep shows how much of the pot each meal takes
 - [x] A step that also cooks for a later meal says the whole amount, "150 g (50 g of it for this meal)", also for what it is cooked with, such as water
 - [x] Cooked food from a box that is not warmed stands under Use on Today, not under Warm or Add. Whoever prepares a recipe is told to leave the warming tip empty for it

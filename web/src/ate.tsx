@@ -10,6 +10,7 @@ import { forget, parseNumber, useData, useDraft } from './data.ts';
 import { NUTRIENT } from './macros.tsx';
 import { weekPath, swap } from './nav.tsx';
 import { Back, newId, shortDate, useChange } from './plan.tsx';
+import { typeHere } from './typing.ts';
 import { later } from './waiting.ts';
 
 type Chosen = { ingredient_id?: string; component_id?: string; name: string; fresh?: boolean; text: string; unit: Unit; units: Unit[] };
@@ -104,7 +105,7 @@ export function AtePage({ date }: { date: string }) {
         <>
           <section class="card">
             <h2>Estimate</h2>
-            <label class="field wide">What was it?<input autoFocus value={guess.title ?? ''} onInput={(e) => setGuess({ ...guess, title: e.currentTarget.value })} /></label>
+            <label class="field wide">What was it?<input ref={typeHere} value={guess.title ?? ''} onInput={(e) => setGuess({ ...guess, title: e.currentTarget.value })} /></label>
             {ESTIMATED.map((n) => <label class="field" key={n}>{NUTRIENT[n][0]}<span><input class="number" inputMode="decimal" placeholder="?" value={guess[n] ?? ''} onInput={(e) => setGuess({ ...guess, [n]: e.currentTarget.value })} /> {NUTRIENT[n][1]}</span></label>)}
             <p class="quiet">For all of it. Leave empty what you don't know.</p>
             <button type="button" class="link" onClick={() => setGuess(null)}>Choose foods instead</button>

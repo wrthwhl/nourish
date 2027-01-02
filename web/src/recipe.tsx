@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
 import type { MealView } from '../../server/plan.ts';
 import { formatAmount, formatFood, noteFor, scale, splitText, unscale } from '../../shared/amounts.ts';
@@ -12,6 +12,7 @@ import { ApiError, load, parseNumber, save, useData, useDraft, useLocal } from '
 import { MacroCard } from './macros.tsx';
 import { Link, go, goUp } from './nav.tsx';
 import { clock } from './timers.tsx';
+import { typeHere } from './typing.ts';
 import { WeighCard } from './weigh.tsx';
 
 export const PHASE: Record<Phase, string> = { batch: 'Batch', store: 'Store', reheat: 'Reheat', cook_now: 'Cook now', finish: 'Finish' };
@@ -225,9 +226,6 @@ function Amount({ recipe, item, servings }: { recipe: RecipeView; item: Item; se
   const field = `${recipe.id}/amount/${item.key}`;
   const [draft, setDraft] = useDraft<string | undefined>(field, undefined);
   const saving = useSave(recipe, field);
-  const input = useRef<HTMLInputElement>(null);
-  const editing = draft !== undefined;
-  useEffect(() => input.current?.select(), [editing]);
   const shown = +scale(item.amount, recipe.base_servings, servings).toFixed(2);
   if (draft === undefined) {
     return <button class="amount" aria-label={`Change amount of ${recipe.names[item.key]}`} onClick={() => {
@@ -245,7 +243,7 @@ function Amount({ recipe, item, servings }: { recipe: RecipeView; item: Item; se
   };
   return (
     <form class="amount-form" onSubmit={submit}>
-      <input class="number" inputMode="decimal" ref={input} aria-label={`Amount in ${item.unit}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {item.unit}
+      <input class="number" inputMode="decimal" ref={typeHere} aria-label={`Amount in ${item.unit}`} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} /> {item.unit}
       <button class="primary">Save</button>
       <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>
       <p class="quiet">Changes the recipe, so every planned meal with it. For one meal, change it on that meal.</p>
@@ -275,7 +273,7 @@ function EditableText({ recipe, label, name = label ?? '', value, show, required
       if (required && !draft.trim()) return;
       if (draft === value || (await saving.run(change(draft)))) setDraft(undefined);
     }}>
-      <textarea aria-label={label ?? 'Step text'} rows={Math.max(4, Math.ceil(draft.length / 38))} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} />
+      <textarea ref={typeHere} aria-label={label ?? 'Step text'} rows={Math.max(4, Math.ceil(draft.length / 38))} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} />
       {!label && <p class="quiet">{recipe.items.map((i) => `{${i.key}} ${recipe.names[i.key]}`).join(' · ')}</p>}
       {saving.message && <p class="bad">{saving.message}</p>}
       <button class="primary">Save</button> <button type="button" class="link" onClick={() => setDraft(undefined)}>Cancel</button>

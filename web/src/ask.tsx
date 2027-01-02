@@ -4,6 +4,7 @@ import type { ClaudeView } from '../../server/purse.ts';
 import { parseNumber, useData, useDraft, useLocal } from './data.ts';
 import { Back, useChange } from './plan.tsx';
 import { ALOUD, type TalkData } from './talk.tsx';
+import { typeHere } from './typing.ts';
 
 const dollars = (n: number) => `$${n.toFixed(2)}`;
 const month = () => new Date().toLocaleDateString('en-GB', { month: 'long', timeZone: 'Europe/Zurich' });
@@ -85,7 +86,7 @@ export function ClaudePage() {
             setWrong('');
             if (await run('claude', { limit_usd: n })) setLimit(undefined);
           }}>
-            $ <input class="number" inputMode="decimal" aria-label="Limit per month in dollars" autoFocus value={limit} onInput={(e) => setLimit(e.currentTarget.value)} /> a month
+            $ <input class="number" inputMode="decimal" aria-label="Limit per month in dollars" ref={typeHere} value={limit} onInput={(e) => setLimit(e.currentTarget.value)} /> a month
             <button class="primary" disabled={busy}>Save</button><button type="button" class="link" onClick={() => setLimit(undefined)}>Cancel</button>
           </form>
         )}
