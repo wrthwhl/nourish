@@ -129,7 +129,7 @@ const RECIPES: (Partial<RecipeInput> & { id: string })[] = [
   },
   {
     id: 'chicken-rice-bowl', title: 'Chicken, rice and broccoli', concept: 'After training.',
-    items: [cooked('c', 'seared-chicken', 180, { state: 'raw' }), item('r', 'rice', 80, { state: 'dry' }), item('b', 'broccoli', 200, { state: 'raw' }), item('o', 'olive-oil', 1, { unit: 'tsp' })],
+    items: [cooked('c', 'seared-chicken', 180, { state: 'raw' }), item('r', 'rice', 80, { state: 'dry', range: { least: 50, most: 200 } }), item('b', 'broccoli', 200, { state: 'raw' }), item('o', 'olive-oil', 1, { unit: 'tsp' })],
     steps: [
       job('cook_now', 'Rice', 'Boil {r}', 'rice', 'free', 12, { place: 'pot', hint: 'Tender, water gone' }),
       job('cook_now', 'Broccoli', 'Cut {b}', 'cut', 'hands', 2),
@@ -150,7 +150,7 @@ const RECIPES: (Partial<RecipeInput> & { id: string })[] = [
   },
   {
     id: 'chili-with-avocado', title: 'Chili with avocado and quark',
-    items: [cooked('ch', 'black-bean-chili', 1, { unit: 'pc' }), item('r', 'rice', 60, { state: 'dry' }), item('a', 'avocado', 50, { state: 'raw' }), item('q', 'quark', 50)],
+    items: [cooked('ch', 'black-bean-chili', 1, { unit: 'pc' }), item('r', 'rice', 60, { state: 'dry', range: { least: 50, most: 200 } }), item('a', 'avocado', 50, { state: 'raw' }), item('q', 'quark', 50)],
     steps: [
       job('cook_now', 'Rice', 'Boil {r}', 'rice', 'free', 12, { place: 'pot', hint: 'Tender, water gone' }),
       job('reheat', 'Chili', 'Warm {ch}', 'warm', 'free', 6, { place: 'pot 2', hint: 'Until steaming hot', components: ['black-bean-chili'] }),

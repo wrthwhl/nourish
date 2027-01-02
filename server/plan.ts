@@ -1,15 +1,16 @@
 // Reads and changes the weekly plan. Every change goes through apply(), so Claude's can be undone.
 import * as z from 'zod';
 import { DAY_DEFAULTS, MEAL_DEFAULTS, MEAL_TIME_DEFAULTS, RULES_ID, SHOPPING_DEFAULTS, STOCK_DEFAULTS, SUPPLEMENT_DEFAULTS, TARGET_DEFAULTS, TASK_DEFAULTS, batchSchema, daySchema, eatenSchema, intakeSchema, loggedSchema, mealSchema, mealTimeSchema, planChangeSchema, rulesSchema, shoppingSchema, stockSchema, supplementSchema, targetSchema, taskSchema, tickedSchema, weighedSchema, placeholderKeys, type Batch, type Day, type Eaten, type Food, type Item, type Intake, type Lot, type Supplement, type ShoppingItem, type Meal, type MealData, type MealTime, type Task, type PlanChange, type PlanChangeInput, type Ingredient, type Recipe, type Rules, type Target, type Unit, type Step } from '../shared/schema.ts';
-import { isDish, measure, servingMacros, type Lookup } from '../shared/macros.ts';
+import { isDish, itemMacros, measure, servingMacros, type Lookup } from '../shared/macros.ts';
 import { withFresh, type Fresh } from '../shared/fresh.ts';
 import { wholeTime } from '../shared/steps.ts';
 import { fits, type Fit } from '../shared/fits.ts';
 import { MOST, share, type Use } from '../shared/fix.ts';
 import { balance, foodKey } from '../shared/balance.ts';
+import { RANGE, fit, isWhole, whyOff, type Choice } from '../shared/fit.ts';
 import { hasSpare, homeFirst, lacking, type Dish } from '../shared/dishes.ts';
 import { migrosChanges, type MigrosView, type OnList } from '../shared/migros.ts';
-import { addDays, batchFor, checkDay, dayMacros, isAdded, mealMacros, mealRecipe, monday, offTarget, placeFor, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
+import { addDays, batchFor, checkDay, dayMacros, isAdded, mealMacros, mealRecipe, monday, offTarget, placeFor, TARGETS, stepsFit, targetFor, today, usualTime, type Check, type MealMacros, type Placed } from '../shared/plan.ts';
 import { formatAmount, formatFood, nothingLeft, scale } from '../shared/amounts.ts';
 import { lookBack, type Log } from '../shared/log.ts';
 import { isEnough, type Along, type Pantry, type PrepRecipe, type ToCook } from '../shared/prep.ts';
@@ -34,6 +35,8 @@ export type MealView = Meal & { can_cook: boolean; /** Whether the meal has its 
 export type DayView = { date: string; type: Day['type']; note: string; version: number | null; target: Target | null; meals: MealView[]; tasks: Task[]; take: Due[]; macros: MealMacros; checks: Check[] };
 /** Amounts that bring a day into its targets, and what they change in words. */
 export type Balance = { changes: PlanChangeInput[]; lines: { key: string; meal: string; food: string; was: string; now: string }[] };
+/** A day of a suggestion after its amounts were worked out. `line`: what is off and why. `other`: no amounts make it fit, but another dish may. */
+export type FittedDay = { date: string; fits: boolean; line: string | null; other: boolean; amounts: { meal: string; food: string; was: string; now: string }[] };
 export type ChangeView = {
   id: string; status: 'open' | 'accepted' | 'declined' | 'undone'; reason: string; created_at: string;
   /** False once something it touches was changed afterwards. */
@@ -88,7 +91,7 @@ export type SupplementsView = { today: string; supplements: SupplementView[]; ch
 const TABLE = { meal: 'meals', day: 'plan_days', target: 'day_targets', rules: 'planning_rules', eaten: 'meals_eaten', task: 'tasks', meal_time: 'meal_times', supplement: 'supplements', intake: 'intakes', stock: 'stock', shopping: 'shopping', batch: 'batches' } as const;
 const SCHEMA = { meal: mealSchema, day: daySchema, target: targetSchema, rules: rulesSchema, eaten: eatenSchema, task: taskSchema, meal_time: mealTimeSchema, supplement: supplementSchema, intake: intakeSchema, stock: stockSchema, shopping: shoppingSchema, batch: batchSchema };
 /** Everything a phone keeps a copy of. A deleted row has a new updated_at too. */
-const COPIED = [...Object.values(TABLE), 'ingredients', 'shop_sections', 'undated_foods', 'recipes', 'components', 'dishes', 'recipe_items', 'steps', 'step_components', 'step_work', 'meal_changes', 'meal_items', 'meal_cooks', 'meal_steps', 'task_cooks', 'batch_items', 'boxes', 'best_before', 'date_guesses', 'food_log', 'plan_changes', 'app_fixes'];
+const COPIED = [...Object.values(TABLE), 'ingredients', 'shop_sections', 'undated_foods', 'recipes', 'components', 'dishes', 'recipe_items', 'item_ranges', 'steps', 'step_components', 'step_work', 'meal_changes', 'meal_items', 'meal_cooks', 'meal_steps', 'task_cooks', 'batch_items', 'boxes', 'best_before', 'date_guesses', 'food_log', 'plan_changes', 'app_fixes'];
 /** SQLite has no true and false, only 1 and 0. */
 const YES_NO = ['rough', 'best_before', 'date_guess', 'reserve', 'wanted', 'exact', 'important', 'medicine', 'prescribed', 'remind'];
 /** How far back the history of a supplement is shown. */
@@ -817,6 +820,79 @@ export class Plan extends Tables {
         return { key: `${meal.id}/${item.key}`, meal: meal.role, food: meal.recipe.names[item.key] ?? item.key, was, now };
       }),
     };
+  }
+  /**
+   * Claude chooses the dishes, this works out their amounts: as few other amounts as possible, so each day meets its targets. Only in meals that
+   * are new or get another recipe, and nothing is saved. `said`: ids of foods whose amount Marco gave. `home`: no more than what is at home.
+   */
+  fit(input: PlanChangeInput[], said: string[] = [], home = false): { changes: PlanChangeInput[]; days: FittedDay[] } {
+    const changes = input.map((c) => (c.kind === 'meal' && !c.id ? { ...c, id: newId() } : c));
+    const fresh = new Map(changes.flatMap((c) => {
+      if (c.kind !== 'meal' || !c.data || c.data.estimate) return [];
+      const old = this.read('meal', c.id!) as Meal | undefined;
+      return !old || (c.data.recipe_id !== undefined && c.data.recipe_id !== old.recipe_id) ? [[c.id!, c.data] as const] : [];
+    }));
+    if (!fresh.size) return { changes, days: [] };
+    const { look, days, foods } = this.trial(changes, () => {
+      const look = this.lookup();
+      const dates = [...new Set([...fresh.keys()].map((id) => (this.read('meal', id) as Meal).date))].filter((d) => d >= today()).sort();
+      const weeks = [...new Set(dates.map(monday))].flatMap((d) => this.week(d, look).days);
+      return { look, days: dates.map((d) => weeks.find((x) => x.date === d)!), foods: new Map(this.calculate(this.lookup(), []).foods.map((f) => [f.key, f])) };
+    });
+    type Part = { meal: MealView; item: Item; choice: Choice; /** The boxes it comes from. */ box: string | null };
+    const parts = days.map((day) => day.meals.flatMap((meal) => (meal.eaten || !fresh.has(meal.id) ? [] : meal.recipe.items.flatMap((item): Part[] => {
+      const recipe = meal.recipe_id ? look.recipe(meal.recipe_id) as Recipe | undefined : undefined;
+      const own = recipe?.items.find((i) => i.key === item.key);
+      if ((item.unit !== 'g' && item.unit !== 'ml') || item.amount <= 0 || said.includes((item.component_id ?? item.ingredient_id)!) || fresh.get(meal.id)!.changes?.some((c) => c.key === item.key)) return [];
+      const { totals, gaps } = itemMacros(item, look);
+      if (gaps.some((g) => TARGETS.some(([n]) => g.nutrients.includes(n)))) return [];
+      const food = foods.get(foodKey(item));
+      const range = own?.range ?? RANGE;
+      const most = item.amount * range.most / 100;
+      // A box that is there keeps its amount, or is split.
+      const box = item.component_id && food?.lots.some((l) => l.left !== 0 && l.level !== 'empty') ? foodKey(item) : null;
+      return [{ meal, item, box, choice: {
+        amount: item.amount, least: item.amount * range.least / 100, per: TARGETS.map(([n]) => totals[n] / item.amount),
+        most: home && !box && !food?.lots.some((l) => l.level === 'have') ? Math.min(most, item.amount + (food?.lots ?? []).reduce((n, l) => n + (l.unit === item.unit ? l.spare ?? 0 : 0), 0)) : most,
+        ...(box && { only: [] }),
+      } }];
+    }))));
+    // Equal parts of what is in the boxes, for two or three of these meals.
+    const held = new Map<string, number>();
+    for (const [box, list] of Map.groupBy(parts.flat().filter((p) => p.box), (p) => p.box!)) {
+      const g = (foods.get(box)?.lots ?? []).reduce((n, l) => n + (l.unit === 'g' ? l.spare ?? 0 : 0), 0) + list.reduce((n, p) => n + p.item.amount, 0);
+      held.set(box, g);
+      for (const p of list) p.choice.only = [2, 3].filter((n) => n <= list.length).map((n) => Math.floor(g / n));
+    }
+    const run = () => days.map((day, i) => (day.target && isWhole(day, true) ? fit(day.macros.totals, day.target, parts[i]!.map((p) => p.choice)) : null));
+    let found = run();
+    const amount = (i: number, j: number) => found[i]?.get(j) ?? parts[i]![j]!.item.amount;
+    const short = [...held].filter(([box, g]) => parts.flatMap((list, i) => list.map((p, j) => (p.box === box ? amount(i, j) : 0))).reduce((n, a) => n + a, 0) > g + 0.5 && found.some((f, i) => [...f?.keys() ?? []].some((j) => parts[i]![j]!.box === box)));
+    if (short.length) {
+      // Together they would take more than there is.
+      for (const p of parts.flat()) if (short.some(([box]) => box === p.box)) p.choice.only = [];
+      found = run();
+    }
+    const fitted = changes.map((c): PlanChangeInput => {
+      if (c.kind !== 'meal' || !c.data || !fresh.has(c.id!)) return c;
+      const mine = new Map(parts.flatMap((list, i) => list.flatMap((p, j) => (p.meal.id === c.id && found[i]?.has(j) ? [[p.item.key, found[i]!.get(j)!] as const] : []))));
+      if (!mine.size) return c;
+      const own = [...mine].filter(([key]) => !isAdded(key)).map(([key, amount]) => ({ key, amount }));
+      return { ...c, data: {
+        ...c.data, ...(own.length && { changes: [...c.data.changes ?? [], ...own] }),
+        ...(c.data.items && { items: c.data.items.map((x) => ({ ...x, amount: mine.get(`added_${x.key}`) ?? x.amount })) }),
+      } };
+    });
+    /** Over its targets without the new dishes too, so no other dish helps. */
+    const tooMuch = (day: DayView) => offTarget(checkDay(dayMacros(day.meals.filter((m) => !fresh.has(m.id)).map((m) => m.macros)), day.target)).some((c) => c.state === 'over');
+    return { changes: fitted, days: days.map((day, i): FittedDay => {
+      const off = whyOff(day, !!found[i]);
+      const fits = !!found[i] && !off;
+      return {
+        date: day.date, fits, line: off?.line ?? (fits ? null : day.target ? 'Not planned to its end yet' : 'No targets for this day'), other: !!off && !off.unsure && !tooMuch(day),
+        amounts: [...found[i] ?? []].map(([j, g]) => { const { meal, item } = parts[i]![j]!; return { meal: meal.recipe.title, food: meal.recipe.names[item.key] ?? item.key, was: formatFood(item.amount, item.unit, !!item.component_id), now: formatFood(g, item.unit, !!item.component_id) }; }),
+      };
+    }) };
   }
   /** What the app changed by itself on the last two days and can still be undone. */
   fixes(): { id: string; text: string; meals: string[] }[] {

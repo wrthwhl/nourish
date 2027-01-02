@@ -468,3 +468,20 @@ test('every tool can be described to Claude', () => {
   // Said to Claude in full with every message.
   assert.ok(JSON.stringify(tools).length < 24_000, `${JSON.stringify(tools).length} letters`);
 });
+
+test('the app works out the amounts of a dish Claude chose, with what is at home', async () => {
+  start();
+  const D = addDays(T, 1);
+  const aim = (kcal_min: number, kcal_max: number) => app.plan.change([{ kind: 'target', id: `rest/${T}`, base_version: app.plan.targets()[0]?.version ?? null, data: { kcal_min, kcal_max } }]);
+  app.plan.change([{ kind: 'day', id: D, data: { type: 'rest' } }]);
+  const quark = (more = {}): Call[] => [['change_meals', { reason: 'Quark', asked: false, meals: [change(null, { date: D, role: 'Snack', add: [{ key: 'q', food: 'quark', amount: 300, unit: 'g', state: 'as_sold' }] })], ...more }]];
+  aim(575, 620); // dinner is 330, the quark 210
+  const after = (t: Awaited<ReturnType<typeof tell>>) => app.plan.suggestion(t.changes[0]!.id)!.days[0]!.after.macros.totals.kcal;
+  assert.equal(after(await tell('A snack for tomorrow?', quark(), 'Quark.')), 575);
+  assert.equal(after(await tell('Exactly 300 g of it', quark({ amounts_said: ['quark'], fits_not: true }), 'Quark.')), 540);
+  app.plan.change([{ kind: 'stock', id: 'q1', base_version: 1, data: { amount: 60 } }]);
+  next.push(quark(), 'Nothing fits.');
+  send('Something else?');
+  await finish();
+  assert.match(JSON.stringify(sent.at(-1).messages.at(-1)), /Nothing is suggested yet.*35 kcal under/);
+});

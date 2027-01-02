@@ -58,6 +58,12 @@ export const itemSchema = z.object({
   note: text,
 });
 
+/** How far the amount of a food may change when the app fits a day to its targets. */
+export const rangeSchema = z.object({ least: z.number().int().min(0).max(100), most: z.number().int().min(100).max(400) });
+/** In a recipe a food also says how far its amount may change. */
+const recipeItemSchema = itemSchema.extend({
+  range: rangeSchema.optional().describe('how far the app may change this amount to make a day fit the targets, in percent of the recipe. Set it for every food when you prepare a recipe: a lot for a side such as rice (50 to 200), little for spices, acid and what gives the dish its taste (90 to 110), 100 to 100 for what must stay. Whole pieces never change. Left out: 60 to 150'),
+});
 export const KINDS = ['hands', 'stay', 'free', 'away'] as const;
 /** What the app needs to put steps in order and to say "Wait" or "free". */
 export const workSchema = z.object({
@@ -144,7 +150,7 @@ const recipeFields = z.object({
   notes: z.string(),
   base_servings: z.number().positive().describe('the servings all amounts are written for'),
   component: componentSchema.nullable().describe('set when this recipe makes storable food.'),
-  items: z.array(itemSchema).describe('replaces the whole list'),
+  items: z.array(recipeItemSchema).describe('replaces the whole list'),
   steps: z.array(stepSchema).describe('replaces the whole list'),
 });
 export const recipeChange = recipeFields.partial().required({ id: true });
@@ -472,7 +478,7 @@ export type IngredientInput = z.input<typeof ingredientSchema>;
 export type Ingredient = z.output<typeof ingredientSchema> & Stamps;
 export type RecipeInput = z.input<typeof recipeSchema>;
 export type RecipeData = z.output<typeof recipeSchema>;
-export type Item = z.output<typeof itemSchema>;
+export type Item = z.output<typeof itemSchema> & { range?: z.output<typeof rangeSchema> };
 export type Step = z.output<typeof stepSchema>;
 export type Component = z.output<typeof componentSchema>;
 export type Recipe = RecipeData & Stamps;

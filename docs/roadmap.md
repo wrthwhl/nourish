@@ -361,6 +361,8 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Folded lists and links in lists are at least 44 px high to tap
 - [x] Back returns to the place in the list where you were. The page after the phone's own back swipe is no longer moved a second time (read in the code, not yet tried on a phone)
 - [x] A swipe turns the day on Today and on the other days, also from Sunday to Monday. It follows the finger. Meals and tasks keep their own swipe. The arrows between days are gone, the arrow keys work (tried with simulated touches, not yet on a phone)
+- [x] A plan fits before it is shown: Claude chooses the dishes, the app works out the amounts, so each suggested day meets its targets. If no amounts do, Claude has to choose another dish first. A day that cannot fit says in one line what is off and why
+- [ ] Say for the real recipes how far each food may change ("range"). Until then 60 to 150% of the recipe is the limit
 
 ## Missing dates in one list (story 26, Jan 1)
 - [x] The pantry says how many dates are missing. The list has every pack without one: what came today first, then the fridge, then the rest. Each date is saved at once, with Undo

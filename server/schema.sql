@@ -93,6 +93,15 @@ CREATE TABLE IF NOT EXISTS step_components (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
 ) STRICT;
 
+-- How far the amount of a food may change to fit a day to its targets, in percent. Without a row the app has a limit of its own.
+CREATE TABLE IF NOT EXISTS item_ranges (
+  id TEXT PRIMARY KEY, -- recipe id / key
+  recipe_id TEXT NOT NULL REFERENCES recipes(id),
+  least INTEGER NOT NULL, most INTEGER NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS item_ranges_recipe ON item_ranges(recipe_id);
+
 -- What kind of work a step is, so the app can put steps in order. Either all steps of a recipe have it or none.
 CREATE TABLE IF NOT EXISTS step_work (
   id TEXT PRIMARY KEY, -- step id

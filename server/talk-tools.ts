@@ -6,6 +6,7 @@ import { addDays, today } from '../shared/plan.ts';
 import { DAY_TYPES, LEVELS, PLACES, RULES_ID, STATES, UNITS, type PlanChangeInput } from '../shared/schema.ts';
 import { answerSchema, check } from './ask.ts';
 import { see, type App, type TalkContext } from './ask-context.ts';
+import { fittedText, refuseUnfit } from './fitted.ts';
 import type { DayView, Proposed } from './plan.ts';
 import { StoreError } from './tables.ts';
 
@@ -128,8 +129,11 @@ export const TOOLS = {
   }),
 
   change_meals: tool({
-    about: 'Change what is planned: foods and amounts of a meal, another recipe, another day, a new meal, or remove one. Give only what changes. All meals of one idea go into one call. Changes to more than one meal always become a suggestion. Only one suggestion is open for the same days, a newer one replaces it: if the user wants something extra and the day has to make room for it, both go into the same call.',
-    input: z.object({ reason, asked, meals }),
+    about: 'Change what is planned: foods and amounts of a meal, another recipe, another day, a new meal, or remove one. For a new dish of your own choice leave its amounts out: the app works them out, so the day meets the targets. Give only what changes. All meals of one idea go into one call. Changes to more than one meal always become a suggestion. Only one suggestion is open for the same days, a newer one replaces it: if the user wants something extra and the day has to make room for it, both go into the same call.',
+    input: z.object({ reason, asked, meals,
+      amounts_said: z.array(food).default([]).describe('foods whose amount the user said. All other amounts of a new dish are worked out by the app'),
+      fits_not: z.boolean().default(false).describe('true only after the app said that a day does not fit and no other dish helps'),
+    }),
     run: (i, d) => {
       const { app, state } = d;
       const { plan } = app;
@@ -149,7 +153,10 @@ export const TOOLS = {
       const ids = [...result.changes, ...removing].map((c) => c.id!);
       // Not left to Claude: more than one meal is never changed without a yes.
       const now = i.asked && !d.several && new Set([...ids, ...state.meals]).size === 1;
-      const c = plan.propose([...result.changes, ...times, ...removing], i.reason, now, joining(d));
+      const all = [...result.changes, ...times, ...removing];
+      const fitted = i.asked ? { changes: all, days: [] } : plan.fit(all, i.amounts_said, true);
+      if (!i.fits_not) refuseUnfit(fitted.days);
+      const c = plan.propose(fitted.changes, i.reason, now, joining(d));
       if (now) state.meals.push(...ids);
       const text = [
         ...result.meals.map(({ before, after }) => `${before ? 'Changed' : 'New'}: ${after.recipe.title}, ${shortDate(after.date)}`),
@@ -157,7 +164,7 @@ export const TOOLS = {
       ].join('. ');
       for (const id of now ? ids : []) forget(state, app, id);
       const days = now ? [...new Set([...result.meals.map((m) => m.after.date), ...named.map((m) => m.date)])].map((x) => dayNow(app, x)) : c.days.map((x) => `${x.date} would be: ${see(app).total(x.after)}`);
-      return done(d, c, now ? text : c.reason, [...(i.asked && !now ? ['It became a suggestion because more than one meal changes.'] : []), ...result.missing.map((m) => `${m}. It is on the shopping list once this is saved.`), ...days]);
+      return done(d, c, now ? text : c.reason, [...fittedText(fitted.days), ...(i.asked && !now ? ['It became a suggestion because more than one meal changes.'] : []), ...result.missing.map((m) => `${m}. It is on the shopping list once this is saved.`), ...days]);
     },
   }),
 

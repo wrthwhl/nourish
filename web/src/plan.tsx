@@ -1,4 +1,5 @@
 // The week and the day: what is planned, how it adds up, and what Claude suggests.
+import { whyOff } from '../../shared/fit.ts';
 import { Title, Turn } from './top.tsx';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -346,7 +347,8 @@ function IntoTarget({ day, ask }: { day: DayView; ask: boolean }) {
   const offline = useNet().offline;
   if (!found) return null;
   const data = found.fix;
-  if (!data) return ask && !offline ? <p><button class="link" onClick={() => openTalk(`${longDate(day.date)} is ${offTarget(day.checks).map((c) => `${Math.abs(c.value - (c.state === 'over' ? c.max! : c.min!))} ${SHORT[c.nutrient]} ${c.state}`).join(', ')}. What would bring it into the target?`)}>Ask Claude what would help</button></p> : null;
+  const off = whyOff(day);
+  if (!data) return <>{off && <p class="quiet">Doesn’t fit the targets: {off.line}</p>}{ask && !offline ? <p><button class="link" onClick={() => openTalk(`${longDate(day.date)} is ${offTarget(day.checks).map((c) => `${Math.abs(c.value - (c.state === 'over' ? c.max! : c.min!))} ${SHORT[c.nutrient]} ${c.state}`).join(', ')}. What would bring it into the target?`)}>Ask Claude what would help</button></p> : null}</>;
   return (
     <section class="into">
       <h2>Small changes bring it into the target</h2>
@@ -513,6 +515,7 @@ function Compare({ date, before, after }: ChangeView['meals'][number]) {
 }
 
 function Effect({ date, before, after }: ChangeView['days'][number]) {
+  const off = whyOff(after);
   const rows = TARGETS.filter(([n]) => Math.round(before.macros.totals[n]) !== Math.round(after.macros.totals[n]));
   if (!rows.length && before.type === after.type) return null;
   const open = [...new Set([before, after].flatMap((d) => d.macros.gaps).filter((g) => rows.some(([n]) => g.nutrients.includes(n))).map((g) => g.name))];
@@ -529,7 +532,8 @@ function Effect({ date, before, after }: ChangeView['days'][number]) {
         );
       })}
     </table></div>
-    {open.length > 0 && <p class="quiet">≥ means at least. Not counted: {open.join(', ')}</p>}</>
+    {open.length > 0 && <p class="quiet">≥ means at least. Not counted: {open.join(', ')}</p>}
+    {off && <p class="quiet">{shortDate(date)} doesn’t fit the targets: {off.line}</p>}</>
   );
 }
 
