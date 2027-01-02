@@ -407,12 +407,11 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .so-far .columns > :first-child { width: calc(var(--w) * 1.3); }
 .so-far i { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--full) 50%, var(--bg)); }
 .so-far .planned { background: color-mix(in srgb, var(--full) 22%, var(--bg)); }
-.so-far .of-column { position: absolute; left: 0; right: 0; bottom: 5px; display: flex; align-items: center; justify-content: center; gap: 2px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* Smaller than all other text, on purpose: the letter and the color come first, and the day total says it in full size. */
-.so-far .sign.value { width: auto; font-size: 0.9rem; } .so-far small { font-size: 0.65rem; font-weight: 600; }
-@media (max-width: 24rem) { .so-far .columns { --w: 2.05rem; gap: 2px; } .so-far .of-column { gap: 0; } .so-far + .kind-button { padding: 0 9px 0 7px; gap: 4px; } }
-/* No room side by side: the number goes between the two lines. */
-@media (max-width: 22.4rem) { .so-far .columns { --w: 1.5rem; } .so-far small { position: absolute; bottom: calc(2.275rem - 5px - 0.325rem); } }
+.so-far .of-column { position: absolute; left: 0; right: 0; bottom: 5px; display: flex; align-items: center; justify-content: center; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Between the two lines. Smaller than all other text, on purpose: the letter and the color come first, and the day total says it in full size. */
+.so-far .sign.value { width: auto; font-size: 0.9rem; } .so-far small { position: absolute; bottom: calc(2.275rem - 5px - 0.325rem); font-size: 0.65rem; font-weight: 600; }
+@media (max-width: 24rem) { .so-far .columns { --w: 2.05rem; gap: 2px; } .so-far + .kind-button { padding: 0 9px 0 7px; gap: 4px; } }
+@media (max-width: 22.4rem) { .so-far .columns { --w: 1.5rem; } }
 .bar { display: block; position: relative; height: 8px; margin: 6px 0 4px; border-radius: 4px; overflow: hidden; background: var(--line); }
 .bar i { position: absolute; inset: 0 auto 0 0; background: var(--teal); border-radius: 4px; transition: width 0.4s cubic-bezier(0.2, 0, 0, 1); }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
