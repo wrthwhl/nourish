@@ -8,6 +8,14 @@ import { gapOf, levelOf } from './week.ts';
 export type Uses = { name: string; use_by: string; best_before: boolean };
 /** Food that keeps longer is no reason to hurry. */
 const SOON = 7;
+/** So many days before its use-by date food is named on Today: early enough to still plan or freeze it. */
+const AHEAD = 3;
+/** Which food without a meal Today names: all that runs out today or tomorrow. Without any, what runs out next, so that there is never a long list. The rest stands in the pantry. */
+export function useSoon<T extends { use_by: string }>(unplanned: T[], now: string): T[] {
+  const urgent = unplanned.filter((u) => u.use_by <= addDays(now, 1));
+  const next = unplanned.map((u) => u.use_by).sort()[0];
+  return urgent.length || !next || next > addDays(now, AHEAD) ? urgent : unplanned.filter((u) => u.use_by === next);
+}
 
 /** Food at home that no meal needs and a change would use in time, what keeps shortest first. */
 export function usesUp(change: Parameters<typeof asksAbout>[0][number], foods: Kitchen['foods'], now: string): Uses[] {

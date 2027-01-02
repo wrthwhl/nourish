@@ -2,33 +2,36 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Ahead, DayView, MealView, Tonight } from '../../server/plan.ts';
 import { formatFood } from '../../shared/amounts.ts';
-import { dayMacros, today } from '../../shared/plan.ts';
+import { type Check, dayMacros, today } from '../../shared/plan.ts';
+import { gapOf, heightOf, levelOf } from '../../shared/week.ts';
 import { WORDS, missingText, partsOf, startAt, toBuyText, wordOf } from '../../shared/today.ts';
 import type { Thaw } from '../../shared/stock.ts';
 import { inAll } from './along.tsx';
 import { load, post, useData, useLocal, useShared } from './data.ts';
 import { makes } from './meals.tsx';
 import { Link } from './nav.tsx';
-import { Bar, onDay, range, shortDate, shown, useChange } from './plan.tsx';
+import { gapText, onDay, shortDate, shown, useChange } from './plan.tsx';
 import { allThatIsLeft, namedAmount, shortName } from './recipe.tsx';
+import { VALUES, ValueSign, valueName } from './signs.tsx';
 import { offerUndo } from './undo.tsx';
 
-/** What was eaten so far, against the targets of the day. */
+/** How far the day is, as four columns beside the title: filled with what was eaten, paler with what is still planned. The dashed line is the lower limit, the solid one the upper, at the same height for all. Color and number say how far the whole day is off its target, as in the week. A tap leads to all numbers. */
 export function SoFar({ day }: { day: DayView }) {
   const eaten = dayMacros(day.meals.filter((m) => m.eaten?.status === 'eaten').map((m) => m.macros));
+  const checks = VALUES.flatMap((n) => day.checks.find((c) => c.nutrient === n) ?? []);
+  if (!checks.length) return null;
+  const said = checks.map((c) => `${c.nutrient === 'kcal' ? 'kcal' : valueName(c.nutrient)} ${shown(eaten, c.nutrient)} eaten, the whole day ${gapText(c)}`).join('. ');
+  const upTo = (value: number, c: Check) => ({ height: `${heightOf(value, c) * 100}%` });
   return (
-    <section class="card so-far" aria-label="Eaten so far">
-      {(['kcal', 'protein_g'] as const).map((n) => {
-        const c = day.checks.find((x) => x.nutrient === n);
-        return (
-          <div key={n}>
-            <p><b>{shown(eaten, n)}</b> {n === 'kcal' ? 'kcal' : 'g protein'}</p>
-            {c && <Bar value={eaten.totals[n]} min={c.min} max={c.max} />}
-            {c && <small class="quiet">Target {range(c.min, c.max)}</small>}
-          </div>
-        );
-      })}
-    </section>
+    <button class="so-far" aria-label={`${said}. Show the day total`} onClick={(e) => (e.currentTarget.closest('.days-beside > *') ?? document).querySelector('.day-total')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>
+      <span class="columns" aria-hidden="true">{checks.map((c) => (
+        <span key={c.nutrient} class={levelOf(c)}>
+          <i class="planned" style={upTo(c.value, c)} />
+          <i style={upTo(eaten.totals[c.nutrient], c)} />
+          <span class="of-column"><ValueSign n={c.nutrient} silent />{c.state !== 'ok' && <small>{c.state === 'over' ? '+' : '−'}{Math.round(gapOf(c))}{c.state === 'under' && c.at_least && '?'}</small>}</span>
+        </span>
+      ))}</span>
+    </button>
   );
 }
 

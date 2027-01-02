@@ -400,14 +400,14 @@ test('an estimated use-by date is a limit, like on the pack before', () => {
 test('food no meal uses before its use-by date is named, and can be planned or frozen', () => {
   const names = () => plan.kitchen().unplanned.map((u) => [u.lot_id, u.amount.amount]);
   plan.change([
-    eggs('soon', 6, T, { use_by: addDays(T, 2) }), meal('m', addDays(T, 1), 2),
+    eggs('soon', 6, T, { use_by: addDays(T, 4) }), meal('m', addDays(T, 1), 2),
     lot('far', { ingredient_id: 'lentils', amount: 300, unit: 'g', use_by: addDays(T, 20) }), lot('crumbs', { ingredient_id: 'lentils', amount: 5, unit: 'g', use_by: T }),
     lot('best', { ingredient_id: 'lentils', amount: 300, unit: 'g', use_by: T, best_before: true }), lot('frozen', { ingredient_id: 'lentils', amount: 300, unit: 'g', use_by: T, place: 'freezer' }),
   ]);
   assert.deepEqual(names(), [['soon', 4], ['far', 300]]);
-  // Today only names what runs out today or tomorrow.
+  // Today names it three days ahead, not earlier.
   assert.deepEqual(plan.ahead().unplanned, []);
-  const back = plan.change([{ kind: 'stock', id: 'soon', base_version: 1, data: { use_by: addDays(T, 1) } }]);
+  const back = plan.change([{ kind: 'stock', id: 'soon', base_version: 1, data: { use_by: addDays(T, 3) } }]);
   assert.deepEqual(plan.ahead().unplanned.map((u) => u.lot_id), ['soon']);
   plan.change(back);
 
