@@ -7,7 +7,7 @@
 @media (prefers-color-scheme: dark) {
   :root { --bg: #0e1613; --card: #16211d; --ink: #e7efea; --mute: #9aaaa1; --line: #26352f; --acc: #f2c230; --teal: #4cc6b6; --on-teal: #06211d; --bad: #e8806a; --some: #f09a3e; --sug: #b99cf5; --sug-bg: #2a2140; }
 }
-/* Text: 0.8, 0.9, 1, 1.15, 1.4 and 1.6rem. Corners: 4px for lines, 8px for boxes to tick, 12px for what can be tapped, 16px for cards, or round. */
+/* Text: 0.8, 0.9, 1, 1.15, 1.4 and 1.6rem, only the numbers in the columns of Today are smaller. Corners: 4px for lines, 8px for boxes to tick, 12px for what can be tapped, 16px for cards, or round. */
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.45 'Manrope Variable', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
 main { max-width: 640px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px max(130px, calc(var(--dock, 0px) + 24px)); }
@@ -401,17 +401,18 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .so-far .columns::before, .so-far .columns::after { content: ''; position: absolute; z-index: 1; left: 0; right: 0; height: 2px; color: var(--mute); }
 .so-far .columns::before { bottom: calc(80% - 1px); background: currentColor; }
 .so-far .columns::after { bottom: calc(50% - 1px); background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 9px); }
-.so-far .columns > span { --full: var(--teal); position: relative; width: var(--w); border-radius: 4px; overflow: hidden; font-weight: 400; color: var(--ink); background: linear-gradient(0deg, color-mix(in srgb, var(--line) 65%, transparent) 80%, transparent 80%); }
-.so-far .columns > .some { --full: var(--some); font-weight: 700; } .so-far .columns > .much { --full: var(--bad); font-weight: 700; }
+.so-far .columns > span { --full: var(--teal); position: relative; width: var(--w); border-radius: 4px; overflow: hidden; color: var(--ink); background: linear-gradient(0deg, color-mix(in srgb, var(--line) 65%, transparent) 80%, transparent 80%); }
+.so-far .columns > .some { --full: var(--some); } .so-far .columns > .much { --full: var(--bad); }
 /* The calories have the longest number. */
 .so-far .columns > :first-child { width: calc(var(--w) * 1.3); }
 .so-far i { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--full) 50%, var(--bg)); }
 .so-far .planned { background: color-mix(in srgb, var(--full) 22%, var(--bg)); }
-.so-far .of-column { position: absolute; left: 0; right: 0; bottom: 5px; display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 0.8rem; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.so-far .sign.value { width: auto; } .so-far small { font-size: 0.8rem; letter-spacing: -0.02em; }
+.so-far .of-column { position: absolute; left: 0; right: 0; bottom: 5px; display: flex; align-items: center; justify-content: center; gap: 2px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Smaller than all other text, on purpose: the letter and the color come first, and the day total says it in full size. */
+.so-far .sign.value { width: auto; font-size: 0.9rem; } .so-far small { font-size: 0.65rem; font-weight: 600; }
 @media (max-width: 24rem) { .so-far .columns { --w: 2.05rem; gap: 2px; } .so-far .of-column { gap: 0; } .so-far + .kind-button { padding: 0 9px 0 7px; gap: 4px; } }
 /* No room side by side: the number goes between the two lines. */
-@media (max-width: 22.4rem) { .so-far .columns { --w: 1.5rem; } .so-far small { position: absolute; bottom: calc(2.275rem - 5px - 0.4rem); } }
+@media (max-width: 22.4rem) { .so-far .columns { --w: 1.5rem; } .so-far small { position: absolute; bottom: calc(2.275rem - 5px - 0.325rem); } }
 .bar { display: block; position: relative; height: 8px; margin: 6px 0 4px; border-radius: 4px; overflow: hidden; background: var(--line); }
 .bar i { position: absolute; inset: 0 auto 0 0; background: var(--teal); border-radius: 4px; transition: width 0.4s cubic-bezier(0.2, 0, 0, 1); }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
