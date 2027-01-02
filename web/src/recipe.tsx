@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RecipeView } from '../../server/db.ts';
 import type { MealView } from '../../server/plan.ts';
-import { formatAmount, formatFood, scale, splitText, unscale } from '../../shared/amounts.ts';
+import { formatAmount, formatFood, noteFor, scale, splitText, unscale } from '../../shared/amounts.ts';
 import { isDish } from '../../shared/macros.ts';
 import { shareText, type Fresh, type Pan } from '../../shared/fresh.ts';
 import { isEnough, type Along, type PotFor } from '../../shared/prep.ts';
@@ -183,7 +183,7 @@ function Items({ recipe, servings }: { recipe: RecipeView; servings: number }) {
                 <div class="name">
                   {item.component_id ? <Link to={`/r/${item.component_id}`}>{name}</Link> : name}
                   {!item.component_id && STATE[item.state] && <small> {STATE[item.state]}</small>}
-                  {item.note && <small class="note">{item.note}</small>}
+                  {item.note && <small class="note">{noteFor(item.note, servings / recipe.base_servings)}</small>}
                 </div>
                 <Amount recipe={recipe} item={item} servings={servings} />
               </div>

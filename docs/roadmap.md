@@ -480,6 +480,7 @@ What the cook flow taught, applied to all other pages: lists instead of cards, o
 - [x] Before the boxes are filled, prep shows how much of the pot each meal takes
 - [x] A step that also cooks for a later meal says the whole amount, "150 g (50 g of it for this meal)", also for what it is cooked with, such as water
 - [x] Cooked food from a box that is not warmed stands under Use on Today, not under Warm or Add. Whoever prepares a recipe is told to leave the warming tip empty for it
+- [x] "2 slices" next to a food follows its amount: at half of it, it says "1 slice"
 
 **Forgotten and skipped meals** (Jan 1)
 - [x] Today asks about yesterday's open meals, "Dinner yesterday", with Eaten and Skipped. From the day after on only Plan, Pantry and the shopping list ask

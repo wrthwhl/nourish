@@ -1,7 +1,7 @@
 // The weekly plan: turns a meal into what is really eaten, adds up days and compares them with the targets.
 // Everything here is calculated every time and never stored.
 import { itemMacros, measure, zero, type Gap, type Lookup, type Macros, type Totals } from './macros.ts';
-import { stepKeys } from './amounts.ts';
+import { noteFor, stepKeys } from './amounts.ts';
 import { NUTRIENTS, type Batch, type DayType, type Food, type Item, type MealData, type RecipeData, type Target } from './schema.ts';
 
 /** Today's date where Marco lives. Cloudflare's own clock runs on UTC. */
@@ -76,11 +76,13 @@ export function mealRecipe(meal: MealData, recipe: RecipeData | undefined, foods
     ...it, amount: meal.changes.find((c) => c.key === it.key)?.amount ?? +((it.amount * meal.servings) / recipe!.base_servings).toFixed(4),
   }));
   items.push(...meal.items.map((it) => ({ ...it, key: added(it.key), group: recipe ? 'Added' : '' })));
+  const planned = foods ? foods.map((f) => ({ group: recipe ? 'Added' : '', note: '', ...items.find((it) => it.key === f.key), ...f })) : items;
   return {
     recipe: {
       id: meal.id, title: meal.title || recipe?.title || meal.role, concept: '', notes: '', component: null,
       base_servings: meal.servings,
-      items: foods ? foods.map((f) => ({ group: recipe ? 'Added' : '', note: '', ...items.find((it) => it.key === f.key), ...f })) : items,
+      // "2 slices" was written for the amount in the recipe.
+      items: planned.map((it) => { const was = recipe?.items.find((r) => r.key === it.key)?.amount; return was ? { ...it, note: noteFor(it.note, it.amount / was) } : it; }),
       steps: meal.steps && stepsFit(meal.steps, items) ? meal.steps : recipe?.steps ?? [],
     },
     lost: foods ? [] : meal.changes.filter((c) => !recipe?.items.some((it) => it.key === c.key)).map((c) => c.key),
