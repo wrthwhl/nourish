@@ -31,6 +31,7 @@ Simplified on Dec 23, as Marco decided: 18 rules became 15. Two were added the s
 | 9d. Red is only for food past its use-by date. A meal planned after the date says so itself, and the pantry says once how many there are | Salmon until Saturday, planned for Monday | new, Jan 1 |
 | 10. Emergency packs are never planned | Two packs of chicken in the freezer | Marco's wish |
 | 10b. A cooking task that says how much it cooks needs food for all of it on its day. Meals on that day after it, and later ones while it keeps, eat from that pot. Without an amount only what planned meals need counts | Four portions of soup on Friday, two of them planned: the list has food for four | new, Dec 27 |
+| 10c. The same for a task that turns cooked food from a box into something else, if that is a recipe of its own and the task says how much. The box is then not reported as food without a meal. It is again when the task is removed, not needed or its day is over. Once it is made and weighed, the box is empty and the new food is in the pantry | Three portions of stew for eight pies on Saturday: no question about the stew | in tests, Jan 2 |
 | 11. Oil and spices only have "have it", "low" or "empty" | Olive oil: empty, so it is on the shopping list | yes |
 
 ## Cooked food
