@@ -242,6 +242,16 @@ body:has(.cooking form button.primary) .cook-buttons .primary { background: var(
 .use-row .fixed { padding: 0 12px; }
 .choice [aria-pressed='true'] { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
 .checks { width: 100%; border-collapse: collapse; font-size: 0.9rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The days beside the one on the screen. They take no height and start at the top of the screen, however far this day is scrolled. */
+.days-beside { position: relative; display: flex; align-items: flex-start; margin: 0 -16px; overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.days-beside::-webkit-scrollbar { display: none; }
+.days-beside.turning { min-height: calc(var(--at, 0px) + 100vh); }
+.days-beside > div { flex: 0 0 100%; min-width: 0; padding: 0 16px; scroll-snap-align: start; scroll-snap-stop: always; }
+.days-beside > [inert] { height: 0; contain: size layout; transform: translateY(var(--at, 0px)); }
+/* Data that arrives during a swipe must not change any size here: the browser would then go back to the day it came from. */
+.days-beside.turning > :not([inert]) { height: var(--tall); contain: size layout; }
+/* A row that cannot be swiped leaves the swipe to the day. */
+.days-beside .swipe.off .front { touch-action: auto; }
 /* A table that is too wide for a narrow phone or large text scrolls in its own place. */
 .scroll { overflow-x: auto; }
 .checks .off { font-weight: 700; }
@@ -480,6 +490,8 @@ summary { min-height: 44px; display: list-item; align-content: center; font-weig
 .put-away { margin-top: 20px; }
 
 /* Look back */
+/* Only for screen readers, and for the keyboard once it gets there. */
+.turn.unseen:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .turn button:disabled { opacity: 0.3; }
 .left-out a { color: var(--teal); font-weight: 700; white-space: nowrap; text-decoration: none; }
 .since { margin: 24px 0 0; }

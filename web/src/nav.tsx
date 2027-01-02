@@ -79,6 +79,14 @@ export function swap(path: string, move: Move = 'forward') {
   void open(path, move);
 }
 
+/** The page beside this one is already on the screen, such as after a swipe to the next day. Only the address is left to change. */
+export function settleOn(path: string) {
+  history.replaceState({ depth }, '', path);
+  settle();
+  scrollTo(0, 0);
+  flushSync(() => show(path));
+}
+
 /** Goes back if we came from inside the app, otherwise to the given page. */
 export function goUp(path: string) {
   if (depth > 0) history.back();

@@ -1,5 +1,6 @@
 // Talks to the API and keeps the last answers, so pages open at once and refresh in the background.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { createContext } from 'preact';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { keep, recall } from './keep.ts';
 
 const cache = new Map<string, unknown>();
@@ -127,9 +128,13 @@ export async function post<T = unknown>(path: string, body: object, reload: stri
   }
 }
 
+/** Set for a page that is drawn next to the one on the screen, such as tomorrow beside today. It shows what is known, and only asks the server for what is not. */
+export const Beside = createContext(false);
+
 export function useData<T>(path: string): { data?: T; error?: string } {
   const [, tick] = useState(0);
   const [error, setError] = useState<ApiError>();
+  const beside = useContext(Beside);
   useEffect(() => {
     let live = true;
     const refresh = () =>
@@ -137,6 +142,10 @@ export function useData<T>(path: string): { data?: T; error?: string } {
     const onChange = () => tick((n) => n + 1);
     const onVisible = () => document.visibilityState === 'visible' && refresh();
     listeners.add(onChange);
+    if (beside) {
+      if (peek(path) === undefined) refresh();
+      return () => { live = false; listeners.delete(onChange); };
+    }
     document.addEventListener('visibilitychange', onVisible);
     active.set(refresh, path);
     refresh();
@@ -146,7 +155,7 @@ export function useData<T>(path: string): { data?: T; error?: string } {
       active.delete(refresh);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [path]);
+  }, [path, beside]);
   const data = peek(path) as T | undefined;
   // Without internet the line on top already says it.
   return { data, error: error?.status !== 0 ? error?.message : data ? undefined : NO_PAGE };
