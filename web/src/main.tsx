@@ -1,6 +1,7 @@
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource-variable/manrope';
 import { render } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import { today } from '../../shared/plan.ts';
 import { load, logInAgain, useLoginExpired } from './data.ts';
 import { IngredientList, IngredientPage } from './ingredients.tsx';
@@ -34,6 +35,13 @@ function App() {
   const [, section, id] = path.split('/');
   const cooking = ['r', 'meal', 'prep'].includes(section!) && path.endsWith('/cook');
   const inIngredients = section === 'ingredients';
+  // Timers and Undo make the bar at the bottom taller. The page then gets longer, so that its end is never under it.
+  const dock = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const size = new ResizeObserver(() => document.documentElement.style.setProperty('--dock', `${dock.current!.offsetHeight}px`));
+    size.observe(dock.current!);
+    return () => size.disconnect();
+  }, []);
   return (
     <>
       <main>
@@ -65,7 +73,7 @@ function App() {
           : section === 'more' ? <MorePage />
           : <RecipeList />}</Safe>
       </main>
-      <div class="dock">
+      <div class="dock" ref={dock}>
         {useLoginExpired() && (
           <div class="login" role="alert">Your login has expired. <button class="primary" onClick={logInAgain}>Log in again</button></div>
         )}

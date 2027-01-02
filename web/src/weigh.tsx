@@ -21,7 +21,7 @@ const g = (n: number) => formatAmount(n, 'g');
 
 /** `rest`: only the part of a meal's food that is put away, not a batch of its own. */
 type Stored = { place: Place; use_by: string };
-type Extra = { draft?: string; rest?: boolean; onSaved?: (id: string) => void };
+type Extra = { draft?: string; rest?: boolean; /** The page for the boxes comes later: here only the weights. */ boxesNext?: boolean; onSaved?: (id: string) => void };
 /** On the recipe it opens with a tap, in the last step of cooking it is already open. A prep session keeps what was saved itself (`onSaved`). */
 export function WeighCard({ recipe, servings, open = false, ...extra }: { recipe: PrepRecipe; servings: number; open?: boolean } & Extra & Chosen) {
   const [shown, setShown] = useState(open);
@@ -35,7 +35,7 @@ const odd = (basis: 'dry' | 'raw', before: number, after: number, rest: boolean)
   basis === 'dry' ? (after < before ? `Less than the ${g(before)} that went in dry. Is that right?` : after > before * (rest ? 3 : 4) ? `That is a lot for ${g(before)} dry. Did more go in, or is the pot in it?` : '')
     : after > before * 1.1 ? `More than the ${g(before)} that went in raw. Is the pot in it?` : '';
 
-function Weigh({ recipe, basis, draft = '', rest = false, meals, onSaved }: { recipe: PrepRecipe; basis: number | null } & Extra & Chosen) {
+function Weigh({ recipe, basis, draft = '', rest = false, boxesNext = false, meals, onSaved }: { recipe: PrepRecipe; basis: number | null } & Extra & Chosen) {
   const c = recipe.component!;
   const field = `weigh/${recipe.id}${draft}`;
   const { message, busy, run } = useChange('kitchen', 'fixes');
@@ -64,7 +64,9 @@ function Weigh({ recipe, basis, draft = '', rest = false, meals, onSaved }: { re
       if (used.some((s) => s.place === 'fridge' && !s.use_by)) return setWrong('Give a use-by date.');
       setWrong('');
       const id = newId();
-      const boxes = (two ? [b - two, two] : [b]).map((cooked_g, i) => ({ cooked_g, place: stored[i]!.place, use_by: stored[i]!.place === 'fridge' ? stored[i]!.use_by : null }));
+      // What does not keep until its meal goes into the freezer, the rest into the fridge.
+      const cold = boxesNext && meals ? shares(meals.freeze, a, b).reduce((n, m) => n + m.g, 0) : 0;
+      const boxes = cold > 0 && cold < b ? [{ cooked_g: b - cold, place: 'fridge', use_by: stored[0]!.use_by }, { cooked_g: cold, place: 'freezer', use_by: null }] : (two ? [b - two, two] : [b]).map((cooked_g, i) => ({ cooked_g, place: stored[i]!.place, use_by: stored[i]!.place === 'fridge' ? stored[i]!.use_by : null }));
       if (await run('weighed', { id, component_id: recipe.id, basis_g: a, cooked_g: b, boxes, items })) (onSaved ?? setSaved)(id);
     }}>
       <h2>{rest ? 'Weigh what you put away' : 'Weigh what you cooked'}</h2>
@@ -75,13 +77,13 @@ function Weigh({ recipe, basis, draft = '', rest = false, meals, onSaved }: { re
       {second !== undefined && <label class="field">Of that in the second box<span><input class="number" inputMode="decimal" value={second} onInput={(e) => setSecond(e.currentTarget.value)} /> g</span></label>}
       {!rest && <ForMeals id={recipe.id} basis={a} cooked={b} boxes={second !== undefined} meals={meals} />}
       {dish && !rest && <Pot pot={pot} recipe={recipe} portions={a || recipe.base_servings} />}
-      {used.map(({ place, use_by }, i) => {
+      {(!boxesNext || c.fridge_days === null) && used.map(({ place, use_by }, i) => {
         const which = used.length > 1 ? `${i ? 'Second' : 'First'} box` : '';
         const weight = !which || !b || !two || two >= b ? '' : `, ${g(i ? two : b - two)}`;
         return (
           <div key={i} role="group" aria-label={which || 'The box'}>
             {which && <p><b>{which}</b>{weight}</p>}
-            {c.freezer && <label class="field">Freeze it<input type="checkbox" checked={place === 'freezer'} onChange={(e) => store(i, { place: e.currentTarget.checked ? 'freezer' : 'fridge' })} /></label>}
+            {c.freezer && !boxesNext && <label class="field">Freeze it<input type="checkbox" checked={place === 'freezer'} onChange={(e) => store(i, { place: e.currentTarget.checked ? 'freezer' : 'fridge' })} /></label>}
             {place === 'fridge' && <label class="field">Use by<input type="date" value={use_by} onChange={(e) => store(i, { use_by: e.currentTarget.value })} /></label>}
           </div>
         );
@@ -89,7 +91,7 @@ function Weigh({ recipe, basis, draft = '', rest = false, meals, onSaved }: { re
       {used.some((s) => s.place === 'fridge') && c.fridge_days === null && <p class="quiet">This recipe has no fridge days yet, so please choose a date.</p>}
       {(wrong || message) && <p class="bad" role="alert">{wrong || message}</p>}
       <button class="primary" disabled={busy}>Save</button>{' '}
-      <button type="button" class="link" onClick={() => setSecond(second === undefined ? '' : undefined)}>{second === undefined ? 'Split into 2 boxes' : 'Only one box'}</button>
+      {!boxesNext && <button type="button" class="link" onClick={() => setSecond(second === undefined ? '' : undefined)}>{second === undefined ? 'Split into 2 boxes' : 'Only one box'}</button>}
     </form>
   );
 }
@@ -165,7 +167,7 @@ function Pot({ pot, recipe, portions }: { pot: ReturnType<typeof usePot>; recipe
 }
 
 /** Says at once how much goes on the plate. */
-export function Weighed({ id, recipe, again }: { id: string; recipe: PrepRecipe; again?: () => void }) {
+export function Weighed({ id, recipe, again, boxesNext }: { id: string; recipe: PrepRecipe; again?: () => void; /** What is left over stands on the page for the boxes. */ boxesNext?: boolean }) {
   const { data } = useData<KitchenView>('kitchen');
   const [checking, setChecking] = useState(true);
   const boxes = data?.foods.find((f) => f.component_id === recipe.id)?.lots.filter((l) => l.batch_id === id) ?? [];
@@ -177,9 +179,9 @@ export function Weighed({ id, recipe, again }: { id: string; recipe: PrepRecipe;
       {batch && <p>{isDish(recipe) ? formatPortions(batch.basis_g) : `${g(batch.basis_g)} ${recipe.component!.basis}`} gave <b>{g(batch.cooked_g)}</b> cooked.</p>}
       {[...meals.values()].map((n) => <p key={n[0]!.meal_id}><Link to={`/meal/${n[0]!.meal_id}`}>{n[0]!.title}</Link>, {n[0]!.date === today() ? 'today' : shortDate(n[0]!.date)}: <b>{g(n.reduce((s, x) => s + x.g, 0))}</b></p>)}
       {checking && <Left ids={[id]} title="Taken out of your pantry" reload={[]} close={() => setChecking(false)} />}
-      <p><Link to={`/food/c/${recipe.id}`}>See the box</Link>{again && <> · <button class="link" onClick={again}>Another batch</button></>}</p>
+      {!boxesNext && <p><Link to={`/food/c/${recipe.id}`}>See the box</Link>{again && <> · <button class="link" onClick={again}>Another batch</button></>}</p>}
       <Fixes />
-      <NoMealYet list={data?.unplanned.filter((u) => u.batch_id === id) ?? []} />
+      {!boxesNext && <NoMealYet list={data?.unplanned.filter((u) => u.batch_id === id) ?? []} />}
     </section>
   );
 }

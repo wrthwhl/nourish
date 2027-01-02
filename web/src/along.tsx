@@ -84,10 +84,11 @@ export function PotChoice({ along: a, own, choice = {}, set }: { along: Along; o
         <button type="button" aria-pressed={!now} onClick={() => now && set({ ...choice, only: true })}>Only this meal<small>{much(own)}</small></button>
       </div>
       {now && (a.meals.length > 1 || a.frozen ? (
-        <div class="pot-meals" role="group" aria-label="Also for">
+        <details class="pot-meals">
+          <summary>Which meals?</summary>
           {a.meals.map((m) => <label key={m.id}><input type="checkbox" checked={!out.includes(m.id)} onChange={() => pick({ out: toggle(out, m.id) })} /> {m.title}, {shortDate(m.date)}</label>)}
           {a.frozen?.map((m) => <label key={m.id}><input type="checkbox" checked={freeze.includes(m.id)} onChange={() => pick({ freeze: toggle(freeze, m.id) })} /> <span>{m.title}, {shortDate(m.date)}<small class="note">Only if you freeze its part</small></span></label>)}
-        </div>
+        </details>
       ) : <p class="quiet">Also for {forWhom(a)}.</p>)}
     </div>
   );

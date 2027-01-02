@@ -9,7 +9,7 @@ import { isDish, measure } from '../../shared/macros.ts';
 import { isAdded, sameStep, today } from '../../shared/plan.ts';
 import { missingText, toBuyText, unknownFood } from '../../shared/today.ts';
 import type { Item, MealData, Nutrient, Unit } from '../../shared/schema.ts';
-import { canBox, inPot, isMore, withFresh, type Pan } from '../../shared/fresh.ts';
+import { canBox, inPot, isMore, withFresh, type Pan, type Pot } from '../../shared/fresh.ts';
 import { mainItem, potFor, servingsFor, type Along, type PotFor } from '../../shared/prep.ts';
 import { AlongCard, PanChoice, PotChoice, PutRest } from './along.tsx';
 import { BoxRest, MealAmount, PotAmount, plainKey, useMealEdit } from './amount.tsx';
@@ -24,6 +24,7 @@ import { MealTimeCard } from './task.tsx';
 import { Back, Dishes, NoteCard, longDate, onDay, useChange, withArticle } from './plan.tsx';
 import { StepText, itemAmount, madeFrom, shareOf, shortName, type Progress, type Rest, type Update } from './recipe.tsx';
 import { WeighCard, Weighed } from './weigh.tsx';
+import { Boxes } from './boxes.tsx';
 import { Fixes } from './fixes.tsx';
 import { LateFood } from './unplanned.tsx';
 
@@ -71,7 +72,7 @@ function CookMeal({ meal, progress, update: save }: { meal: MealView; progress: 
     });
     const kept = (next.rest ?? now.rest ?? []).filter((r) => (r.food ? !inPan[r.key] : open.some((p) => p.key === r.key) && !passed.some((x) => x.key === r.key)));
     const rest = [...kept, ...passed, ...foods];
-    return next.cooked ? { ...next, rest, fresh: [], along: [], pots: {}, sizes: {}, potFor: {}, pan: {} } : { ...next, rest };
+    return next.cooked ? { ...next, rest, fresh: [], along: [], pots: {}, sizes: {}, potFor: {}, pan: {}, boxing: false, frozen: {} } : { ...next, rest };
   });
   const View = recipe.steps.length ? Cook : Gather;
   const { steps } = recipe;
@@ -82,18 +83,21 @@ function CookMeal({ meal, progress, update: save }: { meal: MealView; progress: 
     if (before.current.text !== text) update({ step: sameStep(before.current.steps, steps, progress.step), used: {} });
     before.current = { text, steps };
   }, [text]);
-  const named = new Set(steps.flatMap((s) => stepKeys(s.text)));
+  /** The later meals a pot is for. */
+  const laterOf = (p: Pot) => { const a = all.find((x) => x.component_id === p.recipe.id); return a ? potFor(a, choices[a.component_id])?.meals ?? [] : []; };
+  const filled = pots.filter((p) => p.whole > p.own);
+  const boxes = filled.length > 0 ? filled.map((p) => <Boxes key={p.key} pot={p} batch_id={weighed[p.key]} meals={laterOf(p)} frozen={progress.frozen?.[p.key] ?? []} set={(ids) => update({ frozen: { ...progress.frozen, [p.key]: ids } })} />) : undefined;
   const atStep = (index: number, last: boolean) => pots.map((p) => {
     const a = all.find((x) => x.component_id === p.recipe.id);
     const id = weighed[p.key];
-    const chosen = a ? potFor(a, choices[a.component_id])?.meals ?? [] : [];
+    const chosen = laterOf(p);
     const meals = { keep: [meal.id, ...chosen.map((m) => m.id)], freeze: chosen.filter((m) => a?.frozen?.includes(m)) };
     return (
       <Fragment key={p.key}>
-        {last && !named.has(p.key) && <p>On your plate: <StepText text={`{${p.key}}`} recipe={recipe} servings={meal.servings} /></p>}
+        {last && !stepKeys(steps[index]!.text).includes(p.key) && <p>On your plate: <StepText text={`{${p.key}}`} recipe={recipe} servings={meal.servings} /></p>}
         {index === p.from && a && !id && <PotChoice along={a} own={p.own} choice={choices[a.component_id]} set={(c) => update({ potFor: { ...choices, [a.component_id]: c }, sizes: without(progress.sizes, p.key), pan: without(pan, p.key) })} />}
-        {id ? index === p.at && <Weighed id={id} recipe={p.recipe} />
-          : p.whole > p.own && (index === p.at || last) && <WeighCard recipe={p.recipe} servings={servingsFor(p.recipe, p.whole)} open meals={meals} draft={`/${meal.id}/${p.whole}`} onSaved={(id) => { update({ pots: { ...weighed, [p.key]: id } }); void load(`meals/${meal.id}`).catch(() => {}); }} />}
+        {id ? index === p.at && <Weighed id={id} recipe={p.recipe} boxesNext />
+          : p.whole > p.own && (index === p.at || last) && <WeighCard recipe={p.recipe} servings={servingsFor(p.recipe, p.whole)} open meals={meals} draft={`/${meal.id}/${p.whole}`} boxesNext onSaved={(id) => { update({ pots: { ...weighed, [p.key]: id }, frozen: { ...progress.frozen, [p.key]: meals.freeze.map((m) => m.id) } }); void load(`meals/${meal.id}`).catch(() => {}); }} />}
       </Fragment>
     );
   });
@@ -146,7 +150,7 @@ function CookMeal({ meal, progress, update: save }: { meal: MealView; progress: 
       {inPan && p && <PanChoice name={shortName(recipe, i).replace(/^./, (c) => c.toLowerCase())} pan={p} state={i.state} busy={busy} set={(eat) => void eatAll(item.key, eat)} />}
     </>;
   };
-  return <View key={text} atStep={atStep} stops={pots.filter((p) => p.whole > p.own).map((p) => p.at)} recipe={recipe} home={`/meal/${meal.id}`} servings={meal.servings} progress={progress} update={update} message={message} along={along}
+  return <View key={text} atStep={atStep} boxes={boxes} stops={pots.filter((p) => p.whole > p.own).map((p) => p.at)} recipe={recipe} home={`/meal/${meal.id}`} servings={meal.servings} progress={progress} update={update} message={message} along={along}
     amount={amount} pan={Object.fromEntries(Object.entries(extra).filter(([k]) => !pots.some((p) => p.key === k)))} below={below} />;
 }
 

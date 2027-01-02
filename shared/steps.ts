@@ -121,7 +121,8 @@ export function pagesOf(steps: Step[], skip: number[] = [], stops: number[] = []
   const pages: (Pick<Page, 'steps' | 'timer' | 'head'> & { jobs: Timed[] })[] = [];
   let open: Timed[] = [];
   const add = (js: Timed[], head: number | null) => pages.push({ jobs: js, steps: js.map((j) => j.i), timer: js.find((j) => j.kind !== 'hands')?.i ?? null, head });
-  const close = () => {
+  /** `stop`: what the page is about, when it ends for something else than a timer. */
+  const close = (stop?: Timed) => {
     if (!open.length) return;
     const timed = open.find((j) => j.kind !== 'hands');
     const lines = open.filter((j) => !j.list);
@@ -130,14 +131,14 @@ export function pagesOf(steps: Step[], skip: number[] = [], stops: number[] = []
       const part = lines.splice(0, timed ? Math.min(LINES, lines.length - 1) : LINES);
       add(part, part.length === 1 ? part[0]!.i : null);
     }
-    const head = timed ?? lists[0] ?? lines.reduce((a, b) => (b.min > a.min ? b : a));
+    const head = timed ?? stop ?? lists[0] ?? lines.reduce((a, b) => (b.min > a.min ? b : a));
     add([...lines, ...lists], head.i);
     open = [];
   };
   for (const j of list) {
     if (open.length && j.start > Math.max(...open.map((o) => o.end)) + 1 + EPS) close();
     open.push(j);
-    if (j.kind !== 'hands' || stops.includes(j.i)) close();
+    if (j.kind !== 'hands' || stops.includes(j.i)) close(j);
   }
   close();
   const timers = list.filter((j) => j.kind !== 'hands');

@@ -109,6 +109,7 @@ export const STATES: Record<string, State> = {
   },
   prep: { about: 'Choosing what to cook for several days', path: '/prep', then: () => tap('Black bean chili', 'main button, main [role=checkbox]') },
   along: { about: 'A meal whose lentils are cooked for later meals, too', path: (d) => `/meal/${d(1)}-dinner`, fill: noLentils },
+  tonight: { about: 'A dinner that cooks lentils for later meals, too, on its own evening', path: (d) => `/meal/${d(1)}-dinner`, fill: noLentils, later: { days: 1, time: '17:30', ate: [[0, ['dinner']], [1, SLOTS]] } },
   cooking: { about: 'Cooking two things at once, second page', path: '/prep', then: () => inPrep(1) },
   weigh: { about: 'Weighing what was cooked', path: '/prep', then: async () => { await inPrep(3); await weigh('120', '300'); } },
   box: { about: 'Cooked food in the fridge that no meal uses', path: '/food/c/black-bean-chili' },

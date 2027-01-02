@@ -34,13 +34,15 @@ type Cooking = {
   atStep?: (index: number, last: boolean) => ComponentChildren;
   /** Steps after which something is asked, such as the weight of a pot: nothing else stands on their page after them. */
   stops?: number[];
+  /** After the last step: what goes into which box. */
+  boxes?: ComponentChildren;
   /** Several recipes at once: the ingredients added up, each with its keys in the recipe. */
   lines?: Line[];
   /** Something else than going back to the page it came from. */
   done?: () => void;
 };
 export type Line = { key: string; name: string; note?: string; lack?: string; amount: ComponentChildren; items: string[] };
-export function Cook({ recipe, home, servings, progress, update, amount, below, message, along = [], pan = {}, atStep, stops, lines, done }: Cooking) {
+export function Cook({ recipe, home, servings, progress, update, amount, below, message, along = [], pan = {}, atStep, stops, boxes, lines, done }: Cooking) {
   const awake = useScreenOn();
   const [view, setView] = useState<View>('step');
   const all = recipe.steps.map((_, i) => i);
@@ -112,12 +114,17 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
     return { ...progress.used, [key]: on ? [...rest, index] : rest };
   };
   const used = (i: Item) => () => update((now) => ({ used: tickOff(now.used, i.key, index) }));
+  const finish = () => {
+    update({ step: 0, used: {}, cooked: true });
+    finished(home);
+  };
   const next = () => {
     if (last && done) return done();
-    if (last) {
-      update({ step: 0, used: {}, cooked: true });
-      return finished(home);
+    if (last && boxes) {
+      transition('next-step', () => update({ boxing: true }));
+      return scrollTo(0, 0);
     }
+    if (last) return finish();
     let used = progress.used;
     for (const i of page.steps) for (const k of stepKeys(recipe.steps[i]!.text)) used = { ...used, [k]: [...new Set([...(used[k] ?? []), i])] };
     setWaitsAt(null);
@@ -143,6 +150,29 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
   };
   // In the order in which they are cooked, what belongs to the evening before first.
   const listed = planned ? [...all.filter((i) => !inOrder.includes(i) && recipe.steps[i]!.work!.evening), ...inOrder, ...all.filter((i) => !inOrder.includes(i) && !recipe.steps[i]!.work!.evening)] : all;
+
+  const total = pages.length + (boxes ? 1 : 0);
+  const bar = (on: number) => (
+    <div class="progress" role="progressbar" aria-label="Steps" aria-valuemin={1} aria-valuemax={total} aria-valuenow={on}>
+      {Array.from({ length: total }, (_, n) => <i key={n} class={n < on ? 'on' : ''} />)}
+    </div>
+  );
+  if (boxes && progress.boxing) return (
+    <div class="cooking">
+      <header><button class="back" onClick={leave}>‹ Close</button></header>
+      {bar(total)}
+      <article class="step">
+        <p class="step-head"><span class="phase store">{PHASE.store}</span> <span class="quiet">Page {total} of {total}</span></p>
+        <h1>Fill the boxes</h1>
+        {boxes}
+      </article>
+      <Awake {...awake} />
+      <CookButtons>
+        <button onClick={() => { transition('previous-step', () => update({ boxing: false })); scrollTo(0, 0); }}>Back</button>
+        <button class="primary" onClick={finish}>Done ✓</button>
+      </CookButtons>
+    </div>
+  );
 
   return (
     <div class="cooking">
@@ -172,11 +202,9 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
         </ol>
       )}
       {view === 'step' && <>
-      <div class="progress" role="progressbar" aria-label="Steps" aria-valuemin={1} aria-valuemax={pages.length} aria-valuenow={at + 1}>
-        {pages.map((p, n) => <i key={p.steps[0]} class={n <= at ? 'on' : ''} />)}
-      </div>
+      {bar(at + 1)}
       <article class="step" aria-live="polite">
-        <p class="step-head"><span class={`phase ${step.phase}`}>{PHASE[step.phase]}</span> <span class="quiet">{planned ? 'Page' : 'Step'} {at + 1} of {pages.length}</span></p>
+        <p class="step-head"><span class={`phase ${step.phase}`}>{PHASE[step.phase]}</span> <span class="quiet">{planned ? 'Page' : 'Step'} {at + 1} of {total}</span></p>
         {passed.map((i) => <p class="quiet" key={i}>Skipped, left out of this meal: {recipe.steps[i]!.title || `step ${i + 1}`} <button class="link" onClick={() => open(i)}>Show</button></p>)}
         {planned && waiting ? <Waiting page={page} recipe={recipe} servings={servings} place={place} next={coming && comingStep && { title: comingName!, text: <StepText text={comingStep.text.split('\n')[0]!} recipe={recipe} servings={servings} whole={wholeAt(recipe, along, coming.steps[0]!, servings, pan)} /> }} />
           : planned ? <Lines cooking={{ recipe, servings, amount, below, along, pan }} page={page} title={head ? head.title : 'Get ready'} place={place} started={started} used={(i, key) => () => update((now) => ({ used: tickOff(now.used, key, i) }))} /> : <>
@@ -205,6 +233,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
         {!(planned && waiting) && page.steps.map((i, n) => <Fragment key={i}>{atStep?.(i, last && n === page.steps.length - 1)}</Fragment>)}
         {last && along.map((a) => <PutAway key={a.component_id} along={a} />)}
         {page.steps.some((i) => recipe.steps[i]!.phase === 'store') && recipe.component && <><WeighCard recipe={recipe} servings={servings} open /><Storage component={recipe.component} /></>}
+        {last && boxes && <section class="coming" aria-label="Next step"><p><b>Next: Fill the boxes</b></p></section>}
         {coming && comingStep && !(planned && waiting) && (
           <section class="coming" aria-label="Next step">
             <p><b>{!then || !(main || page.timer !== null) ? 'Next' : !planned ? (waiting ? 'When it rings' : 'Next') : `Next, ${then.left ? `at ${clock(then.left)} left` : 'when it rings'}${of === null || page.timer !== null ? '' : ` (${recipe.steps[of]!.title})`}`}: {comingName}</b>{comingStep.timer_s && <span> · {clock(comingStep.timer_s)}</span>}</p>
@@ -219,7 +248,7 @@ export function Cook({ recipe, home, servings, progress, update, amount, below, 
       <CookButtons>
         {view === 'step' ? <>
           <button disabled={at === 0 && !(waiting && !own)} onClick={previous}>Back</button>
-          <button class={(page.timer !== null && !own?.done) || (waiting && !main?.done) ? '' : 'primary'} onClick={goOn}>{last ? 'Done ✓' : waiting && !main?.done ? 'Go on early' : 'Next'}</button>
+          <button class={(page.timer !== null && !own?.done) || (waiting && !main?.done) ? '' : 'primary'} onClick={goOn}>{last && !boxes ? 'Done ✓' : waiting && !main?.done ? 'Go on early' : 'Next'}</button>
         </> : <button class="primary whole" onClick={() => { setView('step'); scrollTo(0, 0); }}>Back to step {at + 1}</button>}
       </CookButtons>
     </div>
