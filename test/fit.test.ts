@@ -24,7 +24,7 @@ test('the amounts of a day: as few changes as possible, each as small as possibl
   assert.deepEqual(solved({ kcal_min: 600 }, rice, meat)?.map(([i]) => i), [0, 1]);
   assert.equal(solved({ kcal_min: 900 }, rice, meat), null, 'never further than the food may go');
   assert.equal(solved({ kcal_min: 470 }, food(80, RICE, { most: 80 })), null);
-  assert.deepEqual(solved({ kcal_min: 400, protein_max: 20 }, rice, meat), [], 'more protein does no harm while the calories fit');
+  assert.deepEqual(solved({ kcal_min: 350, protein_max: 30 }, rice, meat)?.map(([i]) => i), [1], 'too much protein counts like the rest');
   assert.deepEqual(solved({ kcal_max: 250 }, food(360, [1, 0, 0, 0.2], { only: [200, 180] })), null, 'half a box would be too little');
   assert.deepEqual(solved({ kcal_max: 300 }, food(360, [1, 0, 0, 0.2], { least: 150, only: [180] })), [[0, 180]], 'a box only changes as a whole part');
 });

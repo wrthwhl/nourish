@@ -337,7 +337,7 @@ One Claude on every screen instead of a box for each task (Marco, Dec 26). It li
 - [x] Claude sees the steps of the planned meals when the app asks by itself
 - [x] Tests, also with the real minute in Cloudflare's engine. The made-up Claude in the demo answers too
 - [x] Test with the real Claude on Dec 27 (`test/ai/run.ts`, four cases, three times each): 10 of 12, $0.48. Once it changed two meals instead of one, once it wanted less protein although the calories were fine
-- [x] So too much protein is no problem any more while the calories are not over
+- [x] So too much protein is no problem any more while the calories are not over (since Jan 2 it counts like the rest: too much of it raises the question what the calories come from)
 - [x] Published on Dec 27
 - [ ] See for a week whether it speaks up too often
 

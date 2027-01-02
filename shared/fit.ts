@@ -38,9 +38,9 @@ function amountsOf(c: Choice): number[] {
  * Empty when it fits already, null when no amounts do.
  */
 export function fit(totals: Totals, target: Target, choices: Choice[]): Map<number, number> | null {
-  // As `checkDay` compares them: whole numbers. More protein does no harm while the calories fit.
+  // As `checkDay` compares them: whole numbers.
   const low = TARGETS.map(([, name]) => (target[`${name}_min`] ?? -Infinity) - 0.5);
-  const high = TARGETS.map(([n, name]) => (n === 'protein_g' ? Infinity : (target[`${name}_max`] ?? Infinity) + 0.5 - 1e-6));
+  const high = TARGETS.map(([, name]) => (target[`${name}_max`] ?? Infinity) + 0.5 - 1e-6);
   const start = MAIN.map((n) => totals[n]);
   if (start.every((v, i) => v >= low[i]! && v <= high[i]!)) return new Map();
   const all = choices.map((c, at) => ({ c, at, amounts: amountsOf(c) })).filter((o) => o.amounts.length && o.c.per.some((p) => p));

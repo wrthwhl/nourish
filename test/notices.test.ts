@@ -67,11 +67,11 @@ const eaten = (id: string, status: 'eaten' | 'skipped') => app.plan.change([{ ki
 const question = () => sent.at(-1).messages[0].content[1].text as string;
 const less = (text = 'Less quark tonight.'): Answer => ({ text, meals: [{ id: 'q', date: null, role: null, title: null, recipe_id: null, amounts: [{ key: 'added_q', amount: 50 }], add: [], steps: null }] });
 
-test('too much protein is only a problem when the calories are over too', async () => {
+test('too much protein is a problem like the rest, also while the calories fit', async () => {
   await start();
   app.plan.change([{ kind: 'target', id: `rest/${addDays(T, -9)}`, base_version: 1, data: { kcal_max: 500, protein_max: 1 } }]);
   const over = () => findProblems(app.plan.week(T).days.filter((d) => d.date === T), app.plan.kitchen(), T).filter((p) => p.kind === 'target').map((p) => p.id.split('/')[1]);
-  assert.deepEqual(over(), []);
+  assert.deepEqual(over(), ['protein_g']);
   snack(200);
   assert.deepEqual(over().sort(), ['kcal', 'protein_g']);
 });
